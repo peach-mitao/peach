@@ -2537,6 +2537,11 @@
     },
     "organize": {
       "unverifiedBatch": "Renames on the mounted {{locations}} can't be verified in the cloud, so the whole batch was not run. Use the official verified channel (for example organize_library_dirs.py --pikpak-webdav)",
+      "invalidMode": "Unknown organize method.",
+      "linkScopeRequired": "Links require a local source directory and a separate destination directory.",
+      "linkScopesOverlap": "The download and destination directories must not overlap.",
+      "linkLocalOnly": "Links are supported only for local filesystem mounts.",
+      "linkDestinationOffline": "The destination directory is not available on this machine.",
       "scopeNotDirectory": "The organize path must be a directory path.",
       "scopeTraversal": "The organize path can't contain parent-directory jumps or null characters.",
       "scopeNotAbsolute": "The organize path must be an absolute directory path inside the selected location, without parent-directory jumps.",
@@ -3741,6 +3746,10 @@
         "tooLong": "Path too long"
       },
       "failure": {
+        "linkFailed": "Link operation failed: {{error}}",
+        "linkLedgerRolledBack": "Database write failed; the new link was removed.",
+        "linkLedgerStuck": "Database write failed and the link could not be removed. Check both paths.",
+        "linkUnverified": "Couldn't verify the library link. Check both paths before retrying.",
         "sourceMissing": "Source file not found",
         "renameFailed": "Rename failed: {{error}}",
         "ledgerRolledBack": "Database write failed; the original name was restored: {{error}}",

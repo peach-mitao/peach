@@ -38,6 +38,9 @@ export interface OrganizeJob {
   total?: number;
   /** 执行那一趟落的读数。回滚那一趟没有 `moved`，有 `restored`。 */
   moved?: number;
+  linked?: number;
+  symlink_fallbacks?: number;
+  mode?: 'move' | 'hardlink' | 'symlink';
   restored?: number;
   failed?: number;
   error?: string;
@@ -56,6 +59,7 @@ export interface OrganizePlanRow { current_path: string; target_path: string; ac
 
 export interface OrganizePlan {
   path?: string;
+  mode?: 'move' | 'hardlink' | 'symlink';
   counts: { change?: number; unchanged?: number; [key: string]: number | undefined };
   reasons: Record<string, number>;
   /** 跳过原因原文 → code（`server:labels.organize.skip.<id>`）；没有的照原文显示。 */
@@ -66,7 +70,8 @@ export interface OrganizePlan {
 }
 
 /** 这一次要整理什么：来源与两份模板。 */
-export interface OrganizeRequest { location: string; file_template: string; dir_template: string; path: string }
+export interface OrganizeRequest { location: string; file_template: string; dir_template: string; path: string;
+  mode: 'move' | 'hardlink' | 'symlink'; target_root: string }
 
 /** 执行还是回滚。两条都起同一个后台任务，结果落在同一格里。 */
 export type OrganizeCommand = { kind: 'apply'; request: OrganizeRequest } | { kind: 'rollback' };
@@ -122,7 +127,8 @@ export function planSummary(plan: OrganizePlan): string {
     return [t('cleanup:organize.planNothing'), ...(skipped ? [t('cleanup:organize.planSkipped', { reasons: skipped })] : [])]
       .join(t('cleanup:shared.sentenceGap'));
   }
-  return t('cleanup:organize.planChanges', { count: Number(plan.counts.change), unchanged: count(plan.counts.unchanged) })
+  return t(plan.mode && plan.mode !== 'move' ? 'cleanup:organize.planLinks' : 'cleanup:organize.planChanges',
+    { count: Number(plan.counts.change), unchanged: count(plan.counts.unchanged) })
     + (skipped ? t('cleanup:organize.planChangesSkipped', { reasons: skipped }) : '') + t('cleanup:shared.sentenceEnd');
 }
 
@@ -130,8 +136,11 @@ export function planSummary(plan: OrganizePlan): string {
 export function organizeOutcome(job: OrganizeJob): { text: string; failed: number; rollback: boolean } {
   const rollback = job.restored !== undefined;
   const failed = Number(job.failed || 0);
-  const done = Number(rollback ? job.restored : job.moved || 0);
+  const done = Number(rollback ? job.restored : (job.moved || 0) + (job.linked || 0));
   const text = t(rollback ? 'cleanup:organize.rolledBack' : 'cleanup:organize.organized', { count: done })
+    + (!rollback && job.linked ? t('cleanup:organize.linksCreated', { count: job.linked }) : '')
+    + (!rollback && job.symlink_fallbacks && job.mode === 'hardlink'
+      ? t('cleanup:organize.symlinkFallbacks', { count: job.symlink_fallbacks }) : '')
     + (failed ? t(rollback ? 'cleanup:organize.rollbackFailedRows' : 'cleanup:organize.organizeFailedRows', { count: failed }) : '')
     + t('cleanup:shared.sentenceEnd');
   return { text, failed, rollback };

@@ -143,6 +143,15 @@ def _registered_paths(connection, location, root):
             {key: ScanPathConflict(entries) for key, entries in groups.items() if len(entries) > 1})
 
 
+def _organize_sources(connection, location, root):
+    """Paths retained solely for torrent seeding are already represented by their library link."""
+    declared = PureWindowsPath(root)
+    return {str(PureWindowsPath(path)).casefold(): asset_id for asset_id, path in connection.execute(
+        'SELECT l.asset_id,l.source_path FROM organize_link l JOIN asset a ON a.id=l.asset_id '
+        'WHERE l.location=? AND a.path=l.target_path', (location,))
+        if PureWindowsPath(path).is_relative_to(declared)}
+
+
 def _open_ledger(db_path):
     """扫描用的账本连接：忙等时长与 `LedgerDatabase.connect` 一致，并核对日志模式真的是 WAL。
 
@@ -453,6 +462,9 @@ def ingest_path(
     connection = _open_ledger(db_path)
     try:
         registered, conflicts = _registered_paths(connection, location, str(ledger_dir))
+        linked_source = _organize_sources(connection, location, str(ledger_dir)).get(str(ledger_path).casefold())
+        if linked_source is not None:
+            return IngestResult(location, str(ledger_path), True, stat.st_size, asset_id=linked_source)
         if str(ledger_path).casefold() in conflicts:
             raise conflicts[str(ledger_path).casefold()]
         from .file_identity import FileIdentityIndex
@@ -863,6 +875,7 @@ def _scan_location(
     connection = _open_ledger(db_path)
     try:
         registered, conflicts = timings.call('ledger_index', _registered_paths, connection, location, root)
+        linked_sources = _organize_sources(connection, location, root)
         from .file_identity import FileIdentityIndex
         identities = FileIdentityIndex(db_path) if location == 'local' and not remote else None
         relocator = record_rehome.CodeRelocator(connection, location, root, walk_root,
@@ -890,6 +903,10 @@ def _scan_location(
                 if cursor is not None and name <= cursor:
                     continue
                 ledger_path = str(ledger_root.joinpath(*relative, name))
+                if ledger_path.casefold() in linked_sources:
+                    # Keep the original name available for same-directory subtitle pairing.
+                    here[name] = (None, None)
+                    continue
                 if is_sidecar(name, videos, artwork_dir=artwork_dir,
                               path=ledger_path, library_roots=library_roots):
                     skipped += 1

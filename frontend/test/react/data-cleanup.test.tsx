@@ -734,7 +734,7 @@ describe('整理', () => {
     await click(buttonNamed('预览', host));
     await settle();
     expect(server.posts('/api/organize/preview')).toEqual([
-      { location: 'local', path: '', file_template: '{code} {title}', dir_template: '' },
+      { location: 'local', path: '', file_template: '{code} {title}', dir_template: '', mode: 'move', target_root: '' },
     ]);
     expect(server.posts('/api/settings')).toEqual([]);
     expect(host.textContent).toContain('2 个文件会改名或移动，5 个已经就是目标名字；跳过 缺番号 1。');
@@ -754,11 +754,35 @@ describe('整理', () => {
     expect(seen.map((options) => options.title)).toEqual(['整理文件']);
     expect(seen[0]!.body).toContain('「本地」上的全部文件');
     expect(server.posts('/api/organize/apply')).toEqual([
-      { location: 'local', path: '', file_template: '{code}', dir_template: '', confirm: true },
+      { location: 'local', path: '', file_template: '{code}', dir_template: '', mode: 'move', target_root: '', confirm: true },
     ]);
     expect(server.posts('/api/settings')).toEqual([
       { organizeTemplates: { local: { file: '{code}', dir: '' } } },
     ]);
+  });
+
+  it('硬链接方式需要独立目标目录，并把方式与目标传给预览和执行', async () => {
+    const seen = confirmWith(true);
+    const server = organizeServer();
+    queryClient.setQueryData(['organize'], organizeIdle);
+    const host = await wrap(<OrganizeCard toast={vi.fn()} failure={vi.fn()} />);
+    await type(host.querySelector<HTMLInputElement>('input[name="organize-path"]'), 'R:\\media\\downloads');
+    await choose(host.querySelector('[aria-label="整理方式"]'), '硬链接（跨盘改用符号链接）');
+    const target = host.querySelector<HTMLInputElement>('input[name="organize-target"]');
+    expect(target).not.toBeNull();
+    await type(target, 'R:\\media\\library');
+    expect(host.querySelector<HTMLInputElement>('input[placeholder="留空表示直接放入目标目录"]')).not.toBeNull();
+    await click(buttonNamed('预览', host));
+    await settle();
+    expect(server.posts('/api/organize/preview')[0]).toMatchObject({
+      location: 'local', path: 'R:\\media\\downloads', mode: 'hardlink', target_root: 'R:\\media\\library',
+    });
+    await click(buttonNamed('执行整理', host));
+    await settle();
+    expect(seen[0]?.body).toContain('下载原件留在原处继续做种');
+    expect(server.posts('/api/organize/apply')[0]).toMatchObject({
+      mode: 'hardlink', target_root: 'R:\\media\\library', confirm: true,
+    });
   });
 
   it('路径选择与输入共用预览范围；编辑路径后须重新预览', async () => {

@@ -74,12 +74,16 @@ export function OrganizeCard(
   const edit = (patch: Partial<{ file: string; dir: string }>) => { setDraft({ ...fields, ...patch }); preview.reset() };
   const [scope, setScope] = useState({ location: '', path: '' });
   const path = scope.location === location ? scope.path : '';
+  const [mode, setMode] = useState<'move' | 'hardlink' | 'symlink'>('move');
+  const [destination, setDestination] = useState({ location: '', path: '' });
+  const targetRoot = destination.location === location ? destination.path : '';
   const scopeRef = useRef({ location, path });
   scopeRef.current = { location, path };
-  const [invalid, setInvalid] = useState<'file' | 'dir' | 'path' | null>(null);
+  const [invalid, setInvalid] = useState<'file' | 'dir' | 'path' | 'target' | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const dirInput = useRef<HTMLInputElement>(null);
   const pathInput = useRef<HTMLInputElement>(null);
+  const targetInput = useRef<HTMLInputElement>(null);
   const example = useQuery({
     queryKey: ['organize-example', fields.file, fields.dir],
     queryFn: ({ signal }) => fetchOrganizeExample(fields.file, fields.dir, signal),
@@ -97,15 +101,17 @@ export function OrganizeCard(
     input?.setSelectionRange(next.caret, next.caret);
   });
 
-  const request = () => ({ location, path: path.trim(), file_template: fields.file.trim(), dir_template: fields.dir.trim() });
+  const request = () => ({ location, path: path.trim(), file_template: fields.file.trim(), dir_template: fields.dir.trim(),
+    mode, target_root: mode === 'move' ? '' : targetRoot.trim() });
   const preview = useMutation({
     mutationFn: previewOrganize,
     /* 模板不合法时错误就出在两个框里的一个，所以除了说原因还要指出是哪一格。 */
     onError: (cause) => {
-      const target = /整理路径/.test(errorMessage(cause)) ? 'path'
+      const target = /目标目录|destination|重叠|overlap/.test(errorMessage(cause)) ? 'target'
+        : /整理路径/.test(errorMessage(cause)) ? 'path'
         : DIRECTORY_TEMPLATE_ERROR.test(errorMessage(cause)) ? 'dir' : 'file';
       setInvalid(target);
-      (target === 'path' ? pathInput : target === 'dir' ? dirInput : fileInput).current?.focus();
+      (target === 'target' ? targetInput : target === 'path' ? pathInput : target === 'dir' ? dirInput : fileInput).current?.focus();
     },
   });
   const picker = useMutation({
@@ -115,6 +121,15 @@ export function OrganizeCard(
       setScope({ location: sent.location, path: picked.path });
       setInvalid(null); preview.reset();
       pathInput.current?.focus();
+    },
+  });
+  const targetPicker = useMutation({
+    mutationFn: ({ initial }: { initial: string }) => pickOrganizeFolder(initial),
+    onSuccess: (picked) => {
+      if (!picked.path) return;
+      setDestination({ location, path: picked.path });
+      setInvalid(null); preview.reset();
+      targetInput.current?.focus();
     },
   });
   const job = useBackgroundJob<OrganizeJob, OrganizeCommand, OrganizeData>({
@@ -163,7 +178,10 @@ export function OrganizeCard(
     const sent = preview.variables;
     if (!sent || !plan || !changes) return;
     void confirmModal({
-      title: t('cleanup:tools.organize'), body: APPLY_BODY(name, sent.path), confirmLabel: t('cleanup:tools.organize'),
+      title: t('cleanup:tools.organize'),
+      body: sent.mode === 'move' ? APPLY_BODY(name, sent.path)
+        : t('cleanup:organize.applyBodyLink', { path: sent.path, target: sent.target_root }),
+      confirmLabel: t('cleanup:tools.organize'),
       /* 确认执行时保存该来源的模板。 */
       onConfirm: async () => {
         await job.start.mutateAsync({ kind: 'apply', request: sent });
@@ -232,6 +250,7 @@ export function OrganizeCard(
               onSelectionChange={(key) => {
                 if (key === null) return;
                 setChosen(String(key)); setScope({ location: String(key), path: '' });
+                setDestination({ location: String(key), path: '' }); setMode('move');
                 setInvalid(null); preview.reset(); picker.reset(); focused.current = false;
               }}>
               {locations.map((row) => (
@@ -252,11 +271,34 @@ export function OrganizeCard(
         </div>
         <p className="text-caption-1-regular text-text-secondary">{ORGANIZE_SCOPE_HINT}</p>
         {picker.isError ? <Note tone="error" title={t('cleanup:organize.pickerFailed')}>{errorMessage(picker.error)}{t('cleanup:organize.pickerFallback')}</Note> : null}
+        <Select aria-label={t('cleanup:organize.modeLabel')} prefix={t('cleanup:organize.modeLabel')}
+          className="w-fit min-w-48" selectedKey={mode}
+          onSelectionChange={(key) => {
+            if (key === null) return;
+            setMode(String(key) as typeof mode); setInvalid(null); preview.reset();
+          }}>
+          <SelectItem id="move" textValue={t('cleanup:organize.modeMove')}>{t('cleanup:organize.modeMove')}</SelectItem>
+          {location === 'local' ? <SelectItem id="hardlink" textValue={t('cleanup:organize.modeHardlink')}>{t('cleanup:organize.modeHardlink')}</SelectItem> : null}
+          {location === 'local' ? <SelectItem id="symlink" textValue={t('cleanup:organize.modeSymlink')}>{t('cleanup:organize.modeSymlink')}</SelectItem> : null}
+        </Select>
+        {mode !== 'move' ? <>
+          <p className="text-caption-1-regular text-text-secondary">{t('cleanup:organize.linkHint')}</p>
+          <div className="flex min-w-0 items-end gap-2">
+            <Input label={t('cleanup:organize.targetRoot')} name="organize-target" className="min-w-0 flex-1" value={targetRoot}
+              ref={targetInput} isInvalid={invalid === 'target'}
+              onChange={(value) => { setDestination({ location, path: value }); setInvalid(null); preview.reset() }} />
+            <IconButton icon={FolderSearchIcon} aria-label={t('cleanup:organize.chooseTarget')}
+              {...busyProps(targetPicker.isPending)}
+              onClick={() => targetPicker.mutate({ initial: targetRoot || locations.find((row) => row.location === location)?.roots[0] || '' })} />
+          </div>
+          {targetPicker.isError ? <Note tone="error" title={t('cleanup:organize.pickerFailed')}>{errorMessage(targetPicker.error)}</Note> : null}
+        </> : null}
         <Input label={t('cleanup:organize.fileTemplate')} placeholder="{code}[ {title}]" value={fields.file} ref={fileInput}
           spellCheck="false" isInvalid={invalid === 'file'}
           onFocus={() => { setTarget('file'); focused.current = true }}
           onChange={(value) => changeTemplates({ file: value })} />
-        <Input label={t('cleanup:organize.dirTemplate')} placeholder={t('cleanup:organize.dirTemplatePlaceholder')} value={fields.dir} ref={dirInput}
+        <Input label={t('cleanup:organize.dirTemplate')} placeholder={t(mode === 'move'
+          ? 'cleanup:organize.dirTemplatePlaceholder' : 'cleanup:organize.dirTemplateLinkPlaceholder')} value={fields.dir} ref={dirInput}
           spellCheck="false" isInvalid={invalid === 'dir'}
           onFocus={() => { setTarget('dir'); focused.current = true }}
           onChange={(value) => changeTemplates({ dir: value })} />

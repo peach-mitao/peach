@@ -250,6 +250,10 @@ def record(
             found = connection.execute(
                 "SELECT id FROM asset WHERE location=? AND path=?",
                 (location, sidecar.video)).fetchone()
+            if found is None:
+                found = connection.execute(
+                    'SELECT asset_id FROM organize_link WHERE location=? AND source_path=?',
+                    (location, sidecar.video)).fetchone()
             asset_id = found[0] if found else None
         pairing = sidecar.pairing if asset_id is not None else ORPHAN
         orphans += pairing == ORPHAN
