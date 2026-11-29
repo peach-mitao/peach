@@ -199,6 +199,16 @@
 <langSet xml:lang="zh-Hans"><tig><term>整理</term></tig></langSet>
 <langSet xml:lang="en"><tig><term>Organize</term><note from="translator">Organize 覆盖重命名和移动两件事。</note></tig></langSet>
 </termEntry>
+<termEntry id="concept.organize.hardlink" weblate-flags="terminology">
+<descrip>保留下载原件以继续做种，在同一文件系统建立指向同一文件内容的媒体库目录项。</descrip>
+<langSet xml:lang="zh-Hans"><tig><term>硬链接</term></tig></langSet>
+<langSet xml:lang="en"><tig><term>Hard link</term></tig></langSet>
+</termEntry>
+<termEntry id="concept.organize.symlink" weblate-flags="terminology">
+<descrip>跨文件系统时指向下载原件的媒体库目录项；原件删除后链接会失效。</descrip>
+<langSet xml:lang="zh-Hans"><tig><term>符号链接</term></tig></langSet>
+<langSet xml:lang="en"><tig><term>Symbolic link</term></tig></langSet>
+</termEntry>
 <termEntry id="concept.organize.forbidden.0">
 <langSet xml:lang="zh-Hans"><tig><term>整理</term></tig></langSet>
 <langSet xml:lang="en"><tig><term>Rename &amp; move</term><termNote type="administrativeStatus">forbidden</termNote></tig></langSet>

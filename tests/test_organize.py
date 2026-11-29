@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import errno
 import sqlite3
 import json
 import subprocess
@@ -463,6 +464,60 @@ class ApplyTests(unittest.TestCase):
         with closing(sqlite3.connect(self.db_path)) as connection:
             return organize.apply_plan(connection, plan["rows"],
                                        generated_root=self.holder)
+
+    def test_hardlink_keeps_download_and_rollback_removes_only_library_link(self):
+        source = self._file('downloads/movie.mp4')
+        (self.media / 'library').mkdir()
+        old = r'R:\media\downloads\movie.mp4'
+        new = r'R:\media\library\ABC-001.mp4'
+        _seed(self.db_path, [dict(id=1, path=old, name='movie.mp4', code='ABC-001')])
+        plan = _plan(self.db_path, path=r'R:\media\downloads', target_root=r'R:\media\library',
+                     mode='hardlink', file_template='{number}')
+        self.assertEqual((plan['counts']['change'], plan['rows'][0]['action']), (1, 'hardlink'))
+        report = self._apply(plan)
+        target = self.media / 'library/ABC-001.mp4'
+        self.assertEqual((report['linked'], report['failed']), (1, 0))
+        self.assertTrue(source.exists())
+        self.assertEqual((source.stat().st_dev, source.stat().st_ino),
+                         (target.stat().st_dev, target.stat().st_ino))
+        with closing(sqlite3.connect(self.db_path)) as connection:
+            self.assertEqual(connection.execute('SELECT path FROM asset WHERE id=1').fetchone()[0], new)
+            self.assertEqual(connection.execute('SELECT source_path FROM organize_link WHERE asset_id=1').fetchone()[0], old)
+            result = organize.rollback_batch(connection, report['log_path'])
+            self.assertEqual((result['restored'], result['failed']), (1, 0))
+            self.assertEqual(connection.execute('SELECT path FROM asset WHERE id=1').fetchone()[0], old)
+            self.assertIsNone(connection.execute('SELECT 1 FROM organize_link WHERE asset_id=1').fetchone())
+        self.assertTrue(source.exists())
+        self.assertFalse(target.exists())
+
+    def test_link_plan_rejects_overlapping_directories(self):
+        self._file('downloads/movie.mp4')
+        _seed(self.db_path, [dict(id=1, path=r'R:\media\downloads\movie.mp4', name='movie.mp4', code='ABC-001')])
+        with self.assertRaises(organize.OrganizeError):
+            _plan(self.db_path, path=r'R:\media\downloads', target_root=r'R:\media\downloads\library',
+                  mode='hardlink', file_template='{number}')
+
+    def test_link_plan_does_not_overwrite_existing_destination(self):
+        self._file('downloads/movie.mp4')
+        self._file('library/ABC-001.mp4')
+        _seed(self.db_path, [dict(id=1, path=r'R:\media\downloads\movie.mp4', name='movie.mp4', code='ABC-001')])
+        plan = _plan(self.db_path, path=r'R:\media\downloads', target_root=r'R:\media\library',
+                     mode='hardlink', file_template='{number}')
+        result = self._apply(plan)
+        self.assertEqual((result['linked'], result['failed']), (0, 1))
+        self.assertEqual((self.media / 'library/ABC-001.mp4').read_text(encoding='utf-8'), 'x')
+
+    def test_cross_filesystem_hardlink_falls_back_to_relative_symlink(self):
+        source = self._file('downloads/movie.mp4')
+        target = self.media / 'library/movie.mp4'
+        with mock.patch.object(media_io.os, 'link', side_effect=OSError(errno.EXDEV, 'cross-device link')):
+            kind = media_io.create_organize_link(str(source), str(target), 'hardlink')
+        self.assertEqual(kind, 'symlink')
+        self.assertTrue(target.is_symlink())
+        self.assertFalse(os.path.isabs(os.readlink(target)))
+        self.assertEqual(media_io.organize_link_kind(str(source), str(target)), 'symlink')
+        self.assertEqual(media_io.remove_organize_link(str(source), str(target), kind), 'ok')
+        self.assertTrue(source.exists())
 
     def _three_rows(self):
         for name in ('a', 'b', 'c'):

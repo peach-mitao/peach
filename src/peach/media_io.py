@@ -908,6 +908,61 @@ def move(source, target, case_only=False, rename=True):
     return 'ok'
 
 
+def create_organize_link(source, target, mode):
+    """Create a library entry without touching a seeding source; never replace a target."""
+    import errno
+    import stat
+    try:
+        info = os.lstat(source)
+    except FileNotFoundError:
+        return 'missing'
+    if not stat.S_ISREG(info.st_mode):
+        return 'missing'
+    if os.path.lexists(target):
+        return 'taken'
+    Path(target).parent.mkdir(parents=True, exist_ok=True)
+    if mode == 'symlink':
+        os.symlink(os.path.relpath(source, Path(target).parent), target)
+        return 'symlink'
+    if mode != 'hardlink':
+        raise ValueError('invalid organize link mode')
+    try:
+        os.link(source, target)
+        return 'hardlink'
+    except OSError as error:
+        if error.errno != errno.EXDEV:
+            raise
+    os.symlink(os.path.relpath(source, Path(target).parent), target)
+    return 'symlink'
+
+
+def organize_link_kind(source, target):
+    """Return the actual link type only when it still points at the seeding file."""
+    import stat
+    try:
+        source_info, target_info = os.stat(source), os.lstat(target)
+    except FileNotFoundError:
+        return ''
+    if not stat.S_ISREG(source_info.st_mode):
+        return ''
+    if stat.S_ISLNK(target_info.st_mode):
+        return 'symlink' if Path(target).resolve() == Path(source).resolve() else ''
+    if stat.S_ISREG(target_info.st_mode) and (source_info.st_dev, source_info.st_ino) == (
+            target_info.st_dev, target_info.st_ino):
+        return 'hardlink'
+    return ''
+
+
+def remove_organize_link(source, target, kind):
+    """Remove only the link we created, after checking its current identity."""
+    if not os.path.lexists(target):
+        return 'missing'
+    if organize_link_kind(source, target) != kind:
+        return 'changed'
+    os.unlink(target)
+    return 'ok'
+
+
 #: `MountWorker` 能执行的操作：名字 → (模块, 函数)，在子进程里用到时才导入。
 #: 带 `progress` 参数的操作中途报进度，父进程据此重新计时。
 SERVED = {
@@ -917,6 +972,9 @@ SERVED = {
     'stat': ('peach.media_io', 'stat_of'),
     'probe': ('peach.media_io', 'probe'),
     'move': ('peach.media_io', 'move'),
+    'organize_link': ('peach.media_io', 'create_organize_link'),
+    'organize_link_kind': ('peach.media_io', 'organize_link_kind'),
+    'remove_organize_link': ('peach.media_io', 'remove_organize_link'),
     'boxes': ('peach.mp4repair', 'top_level_boxes'),
     'layout': ('peach.mp4repair', 'read_layout'),
     'stage': ('peach.mp4recover', 'stage_replacement'),

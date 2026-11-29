@@ -2537,6 +2537,11 @@
     },
     "organize": {
       "unverifiedBatch": "来源 {{locations}} 的挂载改名无法核验云端结果，整批未执行；须经官方核验通道（如 organize_library_dirs.py --pikpak-webdav）",
+      "invalidMode": "整理方式无效",
+      "linkScopeRequired": "链接整理需要本地下载目录和独立的目标目录",
+      "linkScopesOverlap": "下载目录和目标目录不能相互包含",
+      "linkLocalOnly": "链接整理仅支持本地文件系统挂载",
+      "linkDestinationOffline": "这台机器无法访问目标目录",
       "scopeNotDirectory": "整理路径必须是目录路径",
       "scopeTraversal": "整理路径不能包含上级目录跳转或空字符",
       "scopeNotAbsolute": "整理路径须为所选来源内的绝对目录路径，不能包含上级目录跳转",
@@ -3741,6 +3746,10 @@
         "tooLong": "路径过长"
       },
       "failure": {
+        "linkFailed": "链接操作失败：{{error}}",
+        "linkLedgerRolledBack": "数据库写入失败，已移除新建链接。",
+        "linkLedgerStuck": "数据库写入失败且无法移除链接，请核对两个路径。",
+        "linkUnverified": "无法核验媒体库链接，请核对两个路径后重试。",
         "sourceMissing": "源文件不存在",
         "renameFailed": "改名失败：{{error}}",
         "ledgerRolledBack": "数据库写入失败，已改回原名：{{error}}",

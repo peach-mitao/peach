@@ -144,6 +144,29 @@ class WindowsShapeTests(_ScanCase):
 class PosixShapeTests(_ScanCase):
     """macOS：账本里写 `R:\\media\\...`，遍历的是挂载点，读取侧按挂载表翻回去。"""
 
+    def test_organized_download_source_is_not_imported_again(self):
+        options = dict(declared_roots={'local': ('R:\\media',)}, mounts={'local': (self.media,)}, windows=False)
+        (self.media / '创作者/sub/a.srt').write_text('1\n00:00:00,000 --> 00:00:01,000\nhello', encoding='utf-8')
+        self._scan('R:\\media', **options)
+        source = self.media / '创作者/sub/a.mp4'
+        target = self.media / 'library/a.mp4'
+        target.parent.mkdir()
+        os.link(source, target)
+        old = r'R:\media\创作者\sub\a.mp4'
+        new = r'R:\media\library\a.mp4'
+        with closing(sqlite3.connect(self.db)) as connection, connection:
+            asset_id = connection.execute('SELECT id FROM asset WHERE path=?', (old,)).fetchone()[0]
+            connection.execute('UPDATE asset SET path=? WHERE id=?', (new, asset_id))
+            connection.execute('INSERT INTO organize_link(asset_id,location,source_path,target_path,kind) '
+                               'VALUES(?,?,?,?,?)', (asset_id, 'local', old, new, 'hardlink'))
+        result, _ = self._scan('R:\\media', **options)
+        self.assertEqual(result.new_ids, ())
+        with closing(sqlite3.connect(self.db)) as connection:
+            self.assertEqual(connection.execute('SELECT count(*) FROM asset WHERE medium=\'video\'').fetchone()[0], 1)
+            self.assertEqual(connection.execute('SELECT asset_id FROM asset_subtitle WHERE name=\'a.srt\'').fetchone()[0], asset_id)
+        ingested = scan.ingest_path(self.db, 'local', old, **options)
+        self.assertEqual((ingested.asset_id, ingested.new), (asset_id, False))
+
     def test_webm_is_registered_as_video_and_full_scan_repairs_existing_rows(self):
         options = dict(declared_roots={'local': ('R:\\media',)}, mounts={'local': (self.media,)}, windows=False)
         (self.media / 'clip.WeBM').write_bytes(b'webm')
@@ -504,6 +527,7 @@ class CaseOnlyRenameTests(_ScanCase):
 
     def test_both_spellings_present_on_a_case_sensitive_disk_are_left_alone(self):
         sub = self.media / '创作者' / 'sub'
+        self.scan()
         (sub / 'A.mp4').write_bytes(b'1' * 10)
         if not (sub / 'a.mp4').exists() or (sub / 'A.mp4').samefile(sub / 'a.mp4'):
             self.skipTest('文件系统不区分大小写，两种写法是同一个文件')

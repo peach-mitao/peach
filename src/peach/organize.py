@@ -31,7 +31,7 @@ from .task_retry import transient_delay
 from .organize_templates import MAX_PATH, TemplateError, clean_filename, example_path, render, validate_template
 from . import media_io
 from .platform import (is_windows_path, location_mounts, location_roots, resolve_root,
-                       translate_ledger_path, within_root)
+                       translate_ledger_path, within_root, UNMAPPED_ROOT)
 from .review_csv import write_rows
 from .fsutil import atomic_write_text
 from .user_messages import UserFacingError, UserOSError, nested_message
@@ -235,10 +235,59 @@ def scope_path(location: str, path: str = '', roots=None) -> str:
     return canonical
 
 
+def _organize_destination(location: str, selected_path: str, target_root: str,
+                          declared, mode: str) -> str:
+    """Validate a link destination and its filesystem boundary before planning any rows."""
+    if mode not in {'move', 'hardlink', 'symlink'}:
+        raise OrganizeError('errors.organize.invalidMode')
+    if mode == 'move':
+        return ''
+    destination = scope_path(location, target_root, declared)
+    if location != 'local' or not selected_path or not destination:
+        raise OrganizeError('errors.organize.linkScopeRequired')
+    source_scope, destination_scope = PureWindowsPath(selected_path), PureWindowsPath(destination)
+    if source_scope.is_relative_to(destination_scope) or destination_scope.is_relative_to(source_scope):
+        raise OrganizeError('errors.organize.linkScopesOverlap')
+    native_paths = (_media_path(selected_path), _media_path(destination))
+    if any(not isinstance(value, Path) or within_root(value, UNMAPPED_ROOT) for value in native_paths):
+        raise OrganizeError('errors.organize.linkLocalOnly')
+    if not root_online(native_paths[1]):
+        raise OrganizeError('errors.organize.linkDestinationOffline')
+    return destination
+
+
+def _render_target(row, values: dict[str, str], file_template: str, dir_template: str,
+                   selected_path: str, root: str, destination: str, mode: str) -> tuple[str | None, str]:
+    """Render one asset's target path and action; missing required fields have no target."""
+    path = str(row['path'])
+    current_dir = ntpath.dirname(path)
+    target_dir = destination or current_dir
+    missing: set[str] = set()
+    if dir_template:
+        rendered, absent = render(dir_template, values, directory=True)
+        missing |= absent
+        if not rendered:
+            return None, ''
+        target_dir = ntpath.join(destination or selected_path or root, *rendered.split('/'))
+    name = str(row['name'] or ntpath.basename(path))
+    target_name = clean_filename(name)
+    if file_template:
+        rendered, absent = render(file_template, values)
+        missing |= absent
+        if not rendered:
+            return None, ''
+        target_name = rendered + _extension(name)
+    if missing:
+        return None, ''
+    action = mode if destination else 'rename' if target_dir == current_dir else 'move'
+    return ntpath.join(target_dir, target_name), action
+
+
 def build_plan(connection: sqlite3.Connection, *, location: str,
                file_template: str = "", dir_template: str = "",
                roots=None, online: bool | None = None,
-               asset_ids: Sequence[int] | None = None, path: str = '') -> dict:
+               asset_ids: Sequence[int] | None = None, path: str = '',
+               mode: str = 'move', target_root: str = '') -> dict:
     """按目录范围与可选模板生成逐文件整理计划。
 
     返回 `{"rows": [...], "counts": {...}}`：`rows` 只含会变的行与被跳过的行，
@@ -253,6 +302,8 @@ def build_plan(connection: sqlite3.Connection, *, location: str,
     dir_template = validate_template(dir_template, directory=True)
     declared = dict(location_roots() if roots is None else roots)
     selected_path = scope_path(location, path, declared)
+    destination = _organize_destination(location, selected_path, target_root, declared, mode)
+    link_mode = bool(destination)
     rows = _rows(connection, location, asset_ids)
     if selected_path:
         selected = PureWindowsPath(selected_path)
@@ -282,6 +333,10 @@ def build_plan(connection: sqlite3.Connection, *, location: str,
     # 已经躺着另一条记录，都在预览里就说清楚，而不是等执行到一半才报一行失败。
     claimed = {str(path).casefold(): int(aid) for aid, path in connection.execute(
         'SELECT id,path FROM asset WHERE location=? AND path IS NOT NULL', (location,))}
+    if link_mode:
+        claimed.update((str(source).casefold(), int(aid)) for aid, source in connection.execute(
+            'SELECT l.asset_id,l.source_path FROM organize_link l JOIN asset a ON a.id=l.asset_id '
+            'WHERE l.location=? AND a.path=l.target_path', (location,)))
 
     for row in rows:
         path = str(row["path"])
@@ -294,33 +349,15 @@ def build_plan(connection: sqlite3.Connection, *, location: str,
             skip(row, SKIP_OFFLINE)
             continue
         values = placeholder_values(row, performers.get(int(row["id"]), []))
-        current_dir = ntpath.dirname(path)
-        target_dir = current_dir
-        missing: set[str] = set()
-        if dir_template:
-            rendered, absent = render(dir_template, values, directory=True)
-            missing |= absent
-            if not rendered:
-                skip(row, SKIP_MISSING_FIELD)
-                continue
-            target_dir = ntpath.join(selected_path or root, *rendered.split("/"))
-        name = str(row["name"] or ntpath.basename(path))
-        target_name = clean_filename(name)
-        if file_template:
-            rendered, absent = render(file_template, values)
-            missing |= absent
-            if not rendered:
-                skip(row, SKIP_MISSING_FIELD)
-                continue
-            target_name = rendered + _extension(name)
-        if missing:
+        target, action = _render_target(row, values, file_template, dir_template,
+                                        selected_path, root, destination, mode)
+        if target is None:
             skip(row, SKIP_MISSING_FIELD)
             continue
-        target = ntpath.join(target_dir, target_name)
         if target == path:
             counts["unchanged"] += 1
             continue
-        if ntpath.splitdrive(target)[0].casefold() != ntpath.splitdrive(path)[0].casefold():
+        if not link_mode and ntpath.splitdrive(target)[0].casefold() != ntpath.splitdrive(path)[0].casefold():
             skip(row, SKIP_CROSS_VOLUME, target)
             continue
         if len(target) > MAX_PATH:
@@ -330,13 +367,14 @@ def build_plan(connection: sqlite3.Connection, *, location: str,
         if occupant is not None and occupant != int(row["id"]):
             skip(row, SKIP_TARGET_EXISTS, target)
             continue
-        claimed.pop(path.casefold(), None)
+        if not link_mode:
+            claimed.pop(path.casefold(), None)
         claimed[target.casefold()] = int(row["id"])
         counts["change"] += 1
         plan.append({
             "asset_id": row["id"], "location": location, "current_path": path,
             "target_path": target,
-            "action": "rename" if target_dir == current_dir else "move", "reason": "",
+            "action": action, "reason": "",
         })
     return _plan(plan, counts, reasons)
 
@@ -606,6 +644,106 @@ def _settle_moved(connection, asset_id, old_path, new_path):
     return "ok"
 
 
+def _link_kind(old_path: str, new_path: str, worker: media_io.MountWorker) -> str:
+    return worker.call('organize_link_kind', str(_media_path(old_path)), str(_media_path(new_path)))
+
+
+def _record_link(connection: sqlite3.Connection, asset_id: int, old_path: str,
+                 new_path: str, kind: str) -> bool:
+    try:
+        if not _update_row(connection, asset_id, old_path, new_path):
+            raise OrganizeError('errors.organize.rowChanged')
+        connection.execute('INSERT INTO organize_link(asset_id,location,source_path,target_path,kind) '
+                           'VALUES(?,?,?,?,?)', (asset_id, 'local', old_path, new_path, kind))
+        connection.commit()
+        return True
+    except Exception:
+        connection.rollback()
+        return False
+
+
+def _settle_link(connection: sqlite3.Connection, asset_id: int, ledger_path: str | None,
+                 old_path: str, new_path: str, mode: str, worker: media_io.MountWorker,
+                 *, pending: dict, save: Callable[[], None]) -> str:
+    """Journal a source identity before linking, then commit the link and ledger path."""
+    key = str(asset_id)
+    source, target = _media_path(old_path), _media_path(new_path)
+    if not isinstance(source, Path) or not isinstance(target, Path):
+        return _failure('labels.organize.failure.linkUnverified')
+    try:
+        existing = _link_kind(old_path, new_path, worker)
+        alias = connection.execute('SELECT source_path,target_path,kind FROM organize_link WHERE asset_id=?',
+                                   (asset_id,)).fetchone()
+        if ledger_path == new_path and alias and tuple(alias) == (old_path, new_path, existing):
+            return existing
+        if ledger_path != old_path or alias:
+            return _failure('errors.organize.rowChanged')
+        present, identity = _file_identity(old_path, worker)
+        if not present or identity is None:
+            return _failure('labels.organize.failure.sourceMissing')
+        intent = pending.get(key)
+        if intent:
+            if intent != {'from': old_path, 'to': new_path, 'identity': identity, 'mode': mode}:
+                return _failure('labels.organize.failure.linkUnverified')
+        else:
+            if existing:
+                return _skipped(SKIP_TARGET_EXISTS)
+            pending[key] = {'from': old_path, 'to': new_path, 'identity': identity, 'mode': mode}
+            save()
+        if existing:
+            # A previous process created the link but stopped before committing the ledger.
+            if mode == 'symlink' and existing != 'symlink':
+                return _failure('labels.organize.failure.linkUnverified')
+            kind = existing
+        else:
+            kind = worker.call('organize_link', str(source), str(target), mode)
+            if kind == 'missing':
+                pending.pop(key, None)
+                return _failure('labels.organize.failure.sourceMissing')
+            if kind == 'taken':
+                pending.pop(key, None)
+                return _skipped(SKIP_TARGET_EXISTS)
+        if _record_link(connection, asset_id, old_path, new_path, kind):
+            return kind
+        removed = worker.call('remove_organize_link', str(source), str(target), kind)
+        if removed in {'ok', 'missing'}:
+            pending.pop(key, None)
+        return _failure('labels.organize.failure.linkLedgerRolledBack' if removed in {'ok', 'missing'}
+                        else 'labels.organize.failure.linkLedgerStuck')
+    except OSError as error:
+        return _failure('labels.organize.failure.linkFailed', {'error': str(error)},
+                        retry_after=transient_delay(error))
+
+
+def _rollback_link(connection: sqlite3.Connection, entry: dict, worker: media_io.MountWorker) -> str:
+    asset_id = int(entry['asset_id'])
+    old_path, new_path, kind = str(entry['old_path']), str(entry['new_path']), str(entry['kind'])
+    source, target = _media_path(old_path), _media_path(new_path)
+    if not isinstance(source, Path) or not isinstance(target, Path):
+        return _failure('labels.organize.failure.linkUnverified')
+    current = connection.execute('SELECT path FROM asset WHERE id=?', (asset_id,)).fetchone()
+    if current is None or current[0] not in {old_path, new_path}:
+        return _failure('errors.organize.rowChanged')
+    try:
+        actual = _link_kind(old_path, new_path, worker)
+        if actual and actual != kind:
+            return _failure('labels.organize.failure.linkUnverified')
+        if current[0] == new_path:
+            if actual != kind:
+                return _failure('labels.organize.failure.linkUnverified')
+            if not _update_row(connection, asset_id, new_path, old_path):
+                connection.rollback()
+                return _failure('errors.organize.rowChanged')
+            connection.execute('DELETE FROM organize_link WHERE asset_id=? AND source_path=? AND target_path=?',
+                               (asset_id, old_path, new_path))
+            connection.commit()
+        removed = worker.call('remove_organize_link', str(source), str(target), kind)
+        return 'ok' if removed in {'ok', 'missing'} else _failure('labels.organize.failure.linkUnverified')
+    except OSError as error:
+        return _failure('labels.organize.failure.linkFailed', {'error': str(error)},
+                        retry_after=transient_delay(error))
+
+
 def apply_plan(connection: sqlite3.Connection, rows: Sequence[dict], *,
                generated_root: Path | str, progress: Callable[..., None] | None = None,
                stamp: str | None = None) -> dict:
@@ -618,7 +756,7 @@ def apply_plan(connection: sqlite3.Connection, rows: Sequence[dict], *,
     记失败，剩下的换新进程照做。每条做完先记日志再报进度，取消从进度回调抛出，
     在两条之间生效。
     """
-    movable = [row for row in rows if row.get("action") in {"rename", "move"}]
+    movable = [row for row in rows if row.get("action") in {"rename", "move", "hardlink", "symlink"}]
     refuse_unverified(path for row in movable for path in (row["current_path"], row["target_path"]))
     log_path = batch_log_dir(generated_root) / (
         f"organize-{stamp or time.strftime('%Y%m%d-%H%M%S')}.json")
@@ -643,13 +781,19 @@ def apply_plan(connection: sqlite3.Connection, rows: Sequence[dict], *,
                                              (int(row['asset_id']),)).fetchone()
                 if current is None or current[1] is not None:
                     outcome = _failure('labels.organize.failure.assetGone')
+                elif row['action'] in {'hardlink', 'symlink'}:
+                    outcome = (_settle_link(connection, int(row['asset_id']), current[0], old_path, new_path,
+                                            row['action'], worker, pending=pending, save=save)
+                               if row.get('location') == 'local' else
+                               _failure('labels.organize.failure.linkUnverified'))
                 else:
                     outcome = _settle(connection, int(row["asset_id"]), current[0], old_path, new_path, worker,
                                       pending=pending, save=save)
-                if outcome == "ok":
+                if outcome in {"ok", "hardlink", "symlink"}:
                     pending.pop(str(row["asset_id"]), None)
                     entries.append({"asset_id": int(row["asset_id"]),
-                                    "old_path": old_path, "new_path": new_path})
+                                    "old_path": old_path, "new_path": new_path,
+                                    **({'kind': outcome} if outcome != 'ok' else {})})
                 else:
                     failures.append({"asset_id": int(row["asset_id"]),
                                      "path": old_path, **_reason_fields(outcome),
@@ -661,7 +805,9 @@ def apply_plan(connection: sqlite3.Connection, rows: Sequence[dict], *,
     finally:
         save()
     prune_batches(generated_root)
-    return {"moved": len(entries), "failed": len(failures), "failures": failures[:50],
+    return {"moved": len(entries), "linked": sum('kind' in entry for entry in entries),
+            "symlink_fallbacks": sum(entry.get('kind') == 'symlink' for entry in entries),
+            "failed": len(failures), "failures": failures[:50],
             "batch": log_path.name, "log_path": str(log_path)}
 
 
@@ -681,8 +827,9 @@ def rollback_batch(connection: sqlite3.Connection, log_path: Path | str, *,
     with media_io.MountWorker() as worker:
         for index, entry in enumerate(reversed(entries), 1):
             current = connection.execute('SELECT path FROM asset WHERE id=?', (int(entry['asset_id']),)).fetchone()
-            outcome = _settle(connection, int(entry["asset_id"]), current[0] if current else None,
-                              str(entry["new_path"]), str(entry["old_path"]), worker, pending=pending, save=save)
+            outcome = (_rollback_link(connection, entry, worker) if 'kind' in entry else
+                       _settle(connection, int(entry["asset_id"]), current[0] if current else None,
+                               str(entry["new_path"]), str(entry["old_path"]), worker, pending=pending, save=save))
             if outcome == "ok":
                 pending.pop(str(entry["asset_id"]), None)
                 restored.append(entry)
