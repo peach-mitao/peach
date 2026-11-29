@@ -54,6 +54,8 @@ describe('沉浸模式', () => {
     const { page } = opened;
     const releases: (() => void)[] = [];
     try {
+      // 这一例专门检查等待阶段的舞台形状；关掉提前缓冲，让第二条在划动时才开始加载。
+      await page.addInitScript(() => localStorage.setItem('peach.settings.v1', JSON.stringify({ immersePreloadCount: 0 })));
       const items: Item[] = await page.evaluate(async () =>
         (await (await fetch('/api/items?limit=60&offset=0&thumb=')).json()).items);
       const wide = items.find((item) => item.width > item.height);

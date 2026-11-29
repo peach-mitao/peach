@@ -111,6 +111,11 @@ body[data-immerse-open]{overflow:hidden}
   [data-immerse-ui] [data-immerse-title]{font-size:var(--fs-md)}
   [data-immerse-close]{top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right))}
 }
+/* 六枚动作键在矮屏上收紧，不盖住标题和底部进度条。 */
+@media (max-width:760px) and (max-height:700px){
+  [data-immerse-actions]{bottom:64px;gap:9px}
+  [data-immerse-actions] [data-immerse-label]{display:none}
+}
 
 /* ── #585：长按倍速角标、字幕键与字幕菜单、全屏与横置 ── */
 /* 内容层：平时就是外框的整块画布，里面的绝对定位照旧按视口排。 */
@@ -150,9 +155,10 @@ body[data-immerse-open]{overflow:hidden}
    全屏样式钉死，只能转它包着的这一层。这里的 vw/vh 指物理视口。 */
 [data-immerse][data-landscape] [data-immerse-rot]{inset:auto;left:50%;top:50%;width:100vh;height:100vw;
   transform:translate(-50%,-50%) rotate(-90deg)}
-/* 横过来之后画面只剩手机宽那么高，动作列五枚收小一档才放得下。 */
+/* 横过来之后画面只剩手机宽那么高，动作列收小一档并隐藏标签。 */
 [data-immerse][data-landscape] [data-immerse-stage][data-wide] [data-immerse-actions]{right:12px;bottom:16px;width:52px;gap:8px}
 [data-immerse][data-landscape] [data-immerse-circle]{width:40px;height:40px}
 [data-immerse][data-landscape] [data-immerse-circle] svg{width:20px;height:20px}
 [data-immerse][data-landscape] [data-immerse-action]{gap:2px;font-size:var(--fs-xs)}
+[data-immerse][data-landscape] [data-immerse-label]{display:none}
 [data-immerse][data-landscape] [data-immerse-ui]{left:16px;right:82px;bottom:18px;width:auto}

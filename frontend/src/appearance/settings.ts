@@ -88,6 +88,8 @@ export interface AppSettings extends BrowsePreferences {
   afterPlayback: AfterPlayback;
   /** 离片尾不到这个百分比就当看完，下次从头播；0 表示只有播完才从头。 */
   resumeRestartPercent: number;
+  /** 沉浸模式预备的后续条数；只对紧邻的一条缓冲视频。 */
+  immersePreloadCount: number;
   uiSounds: boolean;
   feedAutoScroll: boolean;
   /** 首页的新作那一行；人物页的那一行不归它管。 */
@@ -126,6 +128,7 @@ export interface AppSettings extends BrowsePreferences {
 
 export const DEFAULT_SETTINGS = {
   batchSize: 60, defaultSort: 'seed', defaultSortDirection: '', sortDefaultsVersion: 3, hoverDelaySeconds: 5, seekSeconds: 10,
+  immersePreloadCount: 4,
   searchHistoryLimit: 10, relatedLimit: 20, feedLimit: 12, javLayout: 'big', homeLayout: 'small', javImage: 'cover',
   followLayout: 'default', followPageSize: 20, peopleLayout: 'big', photoSize: 'small', photoLayout: 'masonry', ambientMode: true, miniplayer: true,
   pictureInPictureMode: 'auto',
@@ -170,6 +173,7 @@ export function normalizeAppSettings(raw: unknown): { settings: AppSettings; mig
   settings.doubleTapPercent = gestures.doubleTapPercent;
   settings.autoFullscreen = gestures.autoFullscreen;
   settings.seekSeconds = boundedPreference(+(settings.seekSeconds as number), 1, 300, 10);
+  settings.immersePreloadCount = boundedPreference(+(settings.immersePreloadCount as number), 0, 5, 4);
   delete settings.loginDays;
   delete settings.metadataRefreshDays;
   settings.ambientMode = settings.ambientMode !== false;

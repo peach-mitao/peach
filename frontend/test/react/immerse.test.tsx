@@ -30,12 +30,13 @@ type ActFlag = { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
 beforeAll(async () => { await import('../../src/react/router/router') }, REACT_IMPORT_TIMEOUT_MS);
 
-interface Mounted { video: HTMLVideoElement; item: ImmerseItem; session: string; dispose: ReturnType<typeof vi.fn> }
+interface Mounted { video: HTMLVideoElement; item: ImmerseItem; session: string; prepared: boolean; dispose: ReturnType<typeof vi.fn> }
 
 const player = vi.hoisted(() => ({
   mounted: [] as Mounted[],
   cancelled: [] as string[],
   sessions: 0,
+  plans: [] as { id: number; session: string }[],
   /** 每条片子的画面尺寸；没登记的按竖屏。 */
   dims: new Map<number, [number, number]>(),
   load: new Map<number, Promise<unknown>>(),
@@ -62,11 +63,15 @@ vi.mock('../../src/player', async (importOriginal) => {
     ...actual,
     newStreamSession: () => `s${++player.sessions}`,
     cancelStreamSession: (session: string) => { player.cancelled.push(session) },
+    playableStreamSource: (item: ImmerseItem, session: string) => {
+      player.plans.push({ id: item.id, session });
+      return Promise.resolve({ src: `/stream?id=${item.id}&session=${session}`, type: 'video/mp4' });
+    },
     streamSpeedBits: () => 0,
-    mountPlayer: (video: HTMLVideoElement, options: { item: ImmerseItem; session: string; onLoaded?: () => void }) => {
+    mountPlayer: (video: HTMLVideoElement, options: { item: ImmerseItem; session: string; preparedSource?: Promise<unknown>; onLoaded?: () => void }) => {
       fakeMedia(video, player.dims.get(options.item.id) ?? [1080, 1920]);
-      const dispose = vi.fn();
-      player.mounted.push({ video, item: options.item, session: options.session, dispose });
+      const dispose = vi.fn(() => { player.cancelled.push(options.session) });
+      player.mounted.push({ video, item: options.item, session: options.session, prepared: !!options.preparedSource, dispose });
       void Promise.resolve(player.load.get(options.item.id)).then(() => options.onLoaded?.());
       return dispose;
     },
@@ -90,6 +95,7 @@ interface Server {
   details?: Record<number, Partial<DetailItem>>;
   /** 某条详情由用例放行。 */
   hold?: Map<number, Promise<unknown>>;
+  related?: ImmerseItem[];
 }
 
 function serve(server: Server) {
@@ -97,11 +103,12 @@ function serve(server: Server) {
   const json = (body: unknown) => ({ ok: true, status: 200, json: async () => structuredClone(body) });
   const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
     if (init?.method === 'POST') {
-      const body = JSON.parse(String(init.body)) as { id: number; kind?: string };
+      const body = JSON.parse(String(init.body)) as { id: number; kind?: string; liked?: boolean; reason?: string };
       if (url === '/api/feedback') {
         if (body.kind === 'o') return json({ feedback: null, o_count: 3 });
         return json({ feedback: body.kind, o_count: 2 });
       }
+      if (url === '/api/preference') return json({ liked: !!body.liked, like_reason: body.reason || '' });
       return json({ ok: true });
     }
     if (url.startsWith('/api/items?')) {
@@ -109,6 +116,7 @@ function serve(server: Server) {
       drawn += 1;
       return json({ items });
     }
+    if (url.startsWith('/api/related?')) return json({ items: server.related || [] });
     const id = Number(/^\/api\/item\?id=(\d+)/.exec(url)?.[1]);
     if (id) {
       await server.hold?.get(id);
@@ -133,6 +141,7 @@ function makeHost(): HostMock {
   return {
     filters: vi.fn<ImmerseHost['filters']>(() => ({ q: '', orient: 'portrait', thumb: '0' })),
     seekSeconds: vi.fn<ImmerseHost['seekSeconds']>(() => 10),
+    preloadCount: vi.fn<NonNullable<ImmerseHost['preloadCount']>>(() => 0),
     sourceOffline: vi.fn<ImmerseHost['sourceOffline']>((location) => location === 'gone'),
     displayName: vi.fn<ImmerseHost['displayName']>((item) => `片名 ${String(item.name)}`),
     route: vi.fn<ImmerseHost['route']>(),
@@ -211,7 +220,7 @@ const root = () => q('[data-immerse]')!;
 const track = () => q('[data-immerse-track]')!;
 const meta = () => q('[data-immerse-author]>span')!.textContent;
 const routed = () => host.route.mock.calls.map(([id]) => id);
-const current = () => player.mounted.at(-1)!;
+const current = () => player.mounted.find(entry => entry.video === api?.activeVideo()) ?? player.mounted.at(-1)!;
 
 /** 等一件事成立：换条要走两帧动画加 210ms 落位，都在 act 里等完。 */
 async function until(condition: () => boolean, ms = 2_000) {
@@ -231,9 +240,9 @@ const key = (name: string, target: EventTarget = document) => act(async () => {
   target.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
 });
 
-/** 下一条出画：地址栏写到它、加载提示收起、只剩一格。 */
+/** 下一条出画：地址栏写到它、加载提示收起；下一格可同时在舞台外缓冲。 */
 const shown = (id: number) => until(() => routed().at(-1) === id && !!q('[data-immerse-loader]')?.hidden
-  && document.querySelectorAll('[data-immerse-slide]').length === 1 && current().item.id === id);
+  && current().item.id === id);
 
 function touch(type: string, x: number, y: number) {
   const event = new Event(type, { bubbles: true, cancelable: true });
@@ -252,6 +261,8 @@ const swipe = (...steps: [string, number, number][]) => act(async () => {
 beforeEach(async () => {
   player.mounted = [];
   player.cancelled = [];
+  player.plans = [];
+  player.load.clear();
   player.dims.clear();
   // 洗牌恒等：j 总取 i，片单顺序就是服务端给的顺序。
   vi.spyOn(Math, 'random').mockReturnValue(0.999);
@@ -400,6 +411,26 @@ describe('片单与起播', () => {
 });
 
 describe('关闭与流会话', () => {
+  it('按设置提前准备后续条目，只缓冲紧邻的一条，切入时复用同一会话', async () => {
+    host.preloadCount!.mockReturnValue(2);
+    const fetcher = serve({ draws: [[1, 2, 3, 4].map(id => row(id))] });
+    await open();
+    await until(() => player.mounted.some(entry => entry.item.id === 2));
+    expect(player.mounted.map(entry => entry.item.id)).toEqual([1, 2]);
+    expect(player.plans.map(entry => entry.id)).toEqual([2, 3]);
+    expect(gets(fetcher, '/api/item?id=')).toBe(3);
+    const next = player.mounted.find(entry => entry.item.id === 2)!;
+    expect(next.prepared).toBe(true);
+    await key('ArrowDown');
+    await shown(2);
+    expect(api.activeVideo()).toBe(next.video);
+    expect(player.plans.filter(entry => entry.id === 2)).toHaveLength(1);
+    expect(player.mounted.filter(entry => entry.item.id === 2)).toHaveLength(1);
+    await act(async () => api.close());
+    expect(player.cancelled).toContain(next.session);
+    expect(player.cancelled).toContain(player.plans.find(entry => entry.id === 4)?.session);
+  });
+
   it('关闭键拆掉每一格的播放器、解开锁滚，交回壳', async () => {
     serve({ draws: [[row(1), row(2)]] });
     await open();
@@ -422,8 +453,10 @@ describe('关闭与流会话', () => {
     await shown(2);
     expect(first.dispose).toHaveBeenCalledTimes(1);
     expect(current().dispose).not.toHaveBeenCalled();
+    const second = current();
     await act(async () => { window.dispatchEvent(new Event('pagehide')) });
-    expect(player.cancelled).toEqual([current().session]);
+    expect(player.cancelled).toContain(first.session);
+    expect(player.cancelled).toContain(second.session);
   });
 
   it('关掉之后在途的那一条不再挂播放器', async () => {
@@ -444,6 +477,21 @@ describe('动作键', () => {
   const grid = (): GridPage => ({ items: [{ id: 1, name: 'clip-1.mp4', feedback: null, o_count: 2 }], offset: 0 } as unknown as GridPage);
   const card = () => queryClient.getQueryData<{ pages: GridPage[] }>(catalogKey('q=', 0))!.pages[0]!.items[0]!;
   const action = (label: string) => q<HTMLButtonElement>(`[data-immerse-actions] button[aria-label="${label}"]`)!;
+
+  it('喜欢写入偏好并把片单中相似的视频提到下一条', async () => {
+    const fetcher = serve({ draws: [[1, 2, 3, 4].map(id => row(id))], related: [row(3), row(2)] });
+    await open();
+    await until(() => !!q('[data-immerse-actions] button[aria-label="喜欢"]'));
+    await click(action('喜欢'));
+    await until(() => action('取消喜欢').getAttribute('aria-pressed') === 'true');
+    expect(posts(fetcher).filter(([url]) => url === '/api/preference')).toEqual([
+      ['/api/preference', { id: 1, liked: true, reason: '' }],
+    ]);
+    expect(queryClient.getQueryData<DetailItem>(itemKey(1))?.liked).toBe(true);
+    await until(() => gets(fetcher, '/api/related?') === 1);
+    await key('ArrowDown');
+    await shown(3);
+  });
 
   it('看过写进同一份详情：详情缓存与目录卡一起换，按下态与字样跟着', async () => {
     const fetcher = serve({ draws: [[row(1), row(2)]] });

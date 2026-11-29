@@ -886,6 +886,12 @@ function PlaybackRows({ host: current, epoch }: Omit<GroupProps, 'tab'>) {
               onApply={(value) => { settings.resumeRestartPercent = boundedPreference(value, 0, 20, 5); save() }} />
           </div>
         </Row>
+        <Row title={t('settings:playbackEnd.immersePreload')} description={t('settings:playbackEnd.immersePreloadHelp')}>
+          <SelectField id="immersePreloadSetting" label={t('settings:playbackEnd.immersePreload')} epoch={epoch}
+            options={Array.from({ length: 6 }, (_, count) => [String(count), count ? String(count) : t('settings:playbackEnd.immersePreloadOff')] as Choice)}
+            value={String(settings.immersePreloadCount)}
+            onPick={value => { settings.immersePreloadCount = boundedPreference(Number(value), 0, 5, 4); save() }} />
+        </Row>
         <Row title={t('settings:pictureInPicture.title')} description={t('settings:pictureInPicture.help')}>
           <SelectField id="pictureInPictureSetting" label={t('settings:pictureInPicture.title')} epoch={epoch}
             options={PICTURE_IN_PICTURE_MODES.map(mode => [mode, t(`settings:pictureInPicture.${mode}`)] as Choice)}
