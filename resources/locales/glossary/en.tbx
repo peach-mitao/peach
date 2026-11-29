@@ -799,6 +799,11 @@
 <langSet xml:lang="zh-Hans"><tig><term>喜欢</term></tig></langSet>
 <langSet xml:lang="en"><tig><term>Like</term><note from="translator">用户定 Like / Dislike：一对词，Dislike 最短，放得进窄按钮。 取消喜欢 = Remove like，绝不写 Unfavorite（那是「收藏」）。</note></tig></langSet>
 </termEntry>
+<termEntry id="concept.immerse.preload" weblate-flags="terminology">
+<descrip>沉浸模式在切换前准备后续条目的详情与播放方案，并只缓冲紧邻的一条视频。</descrip>
+<langSet xml:lang="zh-Hans"><tig><term>预备后续视频</term></tig></langSet>
+<langSet xml:lang="en"><tig><term>Prepare upcoming videos</term><note from="translator">设置项描述包含播放方案预取和单条缓冲；避免让用户误以为会同时下载多条完整视频。</note></tig></langSet>
+</termEntry>
 <termEntry id="concept.like.1" weblate-flags="terminology">
 <descrip>给作品的口味反馈，会改推荐权重。界面上「不喜欢」「不合口味」是同一个动作的两种说法。</descrip>
 <langSet xml:lang="zh-Hans"><tig><term>不合口味</term></tig></langSet>

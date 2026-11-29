@@ -777,6 +777,7 @@
     "western": "Western"
   },
   "immerse": {
+    "like": "Like",
     "castMore": " ({{total, number}} in all)",
     "climaxCount": "Climaxes {{num}}",
     "detailFailed": "Couldn't load video details",

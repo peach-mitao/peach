@@ -1127,6 +1127,9 @@
     "waitingBrowser": "等你在浏览器窗口里登录 PikPak"
   },
   "playbackEnd": {
+    "immersePreload": "沉浸模式预备后续视频",
+    "immersePreloadHelp": "提前读取后续条目的详情和播放方案，仅缓冲紧邻的一条视频。弱网或流量受限时可关闭。",
+    "immersePreloadOff": "关闭",
     "next": "顺序播放",
     "repeatAll": "列表循环",
     "repeatOne": "单片循环",

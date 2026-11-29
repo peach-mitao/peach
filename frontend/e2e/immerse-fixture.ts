@@ -28,11 +28,10 @@ export const muteVideos = (page: Page) => page.addInitScript(() => {
     .observe(document, { childList: true, subtree: true });
 });
 
-/** 只剩一格、加载提示收起、这一格的 video 有画面可出。 */
+/** 当前格出画、加载提示收起；下一格可能同时在舞台外缓冲。 */
 export const settledClip = (page: Page) => page.waitForFunction(() =>
-  document.querySelectorAll('[data-immerse-track] [data-immerse-slide]').length === 1
-  && Boolean(document.querySelector<HTMLElement>('[data-immerse-loader]')?.hidden)
-  && (document.querySelector<HTMLVideoElement>('[data-immerse-track] [data-immerse-slide] video')?.readyState ?? 0) >= 2,
+  Boolean(document.querySelector<HTMLElement>('[data-immerse-loader]')?.hidden)
+  && (document.querySelector<HTMLVideoElement>('[data-immerse-active] video')?.readyState ?? 0) >= 2,
 undefined, { timeout: 20_000 });
 
 /** 深链进沉浸模式，等第一条出画。 */
@@ -42,7 +41,7 @@ export async function openImmerse(page: Page, id: number): Promise<void> {
 }
 
 /** 当前出画那一格的 video。 */
-export const currentVideo = '[data-immerse-track] [data-immerse-slide] video.vjs-tech';
+export const currentVideo = '[data-immerse-track] [data-immerse-active] video.vjs-tech';
 
 /** 桌面横屏的动作列贴在画面外侧，并与画面垂直居中。 */
 export async function assertLandscapeActions(page: Page): Promise<void> {

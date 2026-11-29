@@ -1138,6 +1138,9 @@
     "waitingBrowser": "Waiting for you to sign in to PikPak in the browser window"
   },
   "playbackEnd": {
+    "immersePreload": "Prepare upcoming immersive videos",
+    "immersePreloadHelp": "Fetch details and stream plans ahead; buffer only the next video. Turn off on slow or metered networks.",
+    "immersePreloadOff": "Off",
     "next": "Play in order",
     "repeatAll": "Repeat list",
     "repeatOne": "Repeat one",

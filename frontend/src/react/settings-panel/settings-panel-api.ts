@@ -62,6 +62,7 @@ export interface PanelSettings {
   autoChineseSubtitles: boolean;
   afterPlayback: AfterPlayback;
   resumeRestartPercent: number;
+  immersePreloadCount: number;
   miniplayer: boolean;
   pictureInPictureMode: PictureInPictureMode;
   seekSeconds: number;

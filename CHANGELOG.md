@@ -18,6 +18,8 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ### Added / 新增
 
+- **Playback**: Prepare upcoming immersive videos for quicker switching, adjust preloading, and like a video to see more similar works (#786). / **播放**：沉浸模式提前准备后续视频，可调整预备数量；喜欢作品后优先看到相似内容（#786）。
+
 - **Interface**: Search official setup and troubleshooting guides from the AI Assistant and open the source pages. / **界面**：AI 助手可查询官方安装与排障说明，并打开原文。
 - **Settings**: Connect OpenCode from AI settings and open its usage page there (#898). / **配置**：在 AI 配置中接入 OpenCode，并从服务卡打开用量页面（#898）。
 

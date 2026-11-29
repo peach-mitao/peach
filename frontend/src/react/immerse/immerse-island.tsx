@@ -26,15 +26,15 @@ import { avatarInner, representativeOf } from '@peach/card-art';
 import { fmtDur, realDuration } from '@peach/legacy/core';
 import { CastPopover } from '../components/cast-popover';
 
-import { apiSend } from '../../api';
+import { apiGet, apiSend } from '../../api';
 import {
   cancelStreamSession, createSeekPreview, fmtSpeed, gestureSettings, lockLandscape, mountPlayer, newStreamSession,
-  PLAYER_SPINNER_HTML, seekVideoBy, streamSpeedBits, SubtitleControls, subtitleIcon, subtitlePanels, toggleVideoPlayback,
-  type Panels, type SeekPreview,
+  playableStreamSource, PLAYER_SPINNER_HTML, seekVideoBy, streamSpeedBits, SubtitleControls, subtitleIcon, subtitlePanels, toggleVideoPlayback,
+  type Panels, type PlayerSource, type SeekPreview,
 } from '../../player';
 import { replaceCatalogItem } from '../catalog-grid/catalog-grid';
 import {
-  FEEDBACK_URL, feedbackReceipt, fetchItem, identityGroups, ItemGone, itemKey, type DetailItem,
+  FEEDBACK_URL, PREFERENCE_URL, feedbackReceipt, fetchItem, identityGroups, ItemGone, itemKey, type DetailItem,
 } from '../item-detail/item-detail';
 import { queryClient } from '../query';
 import {
@@ -103,6 +103,15 @@ let switching = false;
 let extension: Promise<void> | null = null;
 let current: Slide | null = null;
 const slides = new Set<Slide>();
+interface Prepared {
+  item: ImmerseItem;
+  session: string;
+  source: Promise<PlayerSource>;
+  slide: Slide | null;
+  ready: Promise<void> | null;
+}
+const prepared = new Map<number, Prepared>();
+let recommendationSerial = 0;
 let loadingLabel = '';
 let loadingItem: ImmerseItem | null = null;
 let ticker = 0;
@@ -161,7 +170,7 @@ function setLoading(label: string | null, item: ImmerseItem | null = null): void
 
 /* ── 每一格 ── */
 
-function createSlide(offset: number): Slide {
+function createSlide(offset: number, session = newStreamSession()): Slide {
   const el = document.createElement('div');
   el.dataset.immerseSlide = '';
   if (offset) el.style.transform = `translateY(${offset}%)`;
@@ -172,7 +181,6 @@ function createSlide(offset: number): Slide {
   video.preload = 'auto';
   el.append(video);
   dom!.track.append(el);
-  const session = newStreamSession();
   let leave = () => {};
   const gone = new Promise<void>((resolve) => { leave = resolve });
   const slide: Slide = { el, video, session, release: () => cancelStreamSession(session), disposed: false, gone, leave };
@@ -181,10 +189,10 @@ function createSlide(offset: number): Slide {
 }
 
 /** 挂上这一格的播放器；片源交给 video 之后兑现（拆得更早就随拆兑现）。 */
-function loadSlide(slide: Slide, item: ImmerseItem): Promise<void> {
+function loadSlide(slide: Slide, item: ImmerseItem, source?: Promise<PlayerSource>): Promise<void> {
   return new Promise((resolve) => {
     slide.release = mountPlayer(slide.video, {
-      kind: 'immerse', item, session: slide.session, onLoaded: resolve,
+      kind: 'immerse', item, session: slide.session, preparedSource: source, onLoaded: resolve,
       resumeRestartPercent: immerseHost().resumeRestartPercent?.(),
       onEnded: () => { if (view.open) void step(1) },
       /* 字幕菜单跟着这一格的播放器走：轨道、加载文件、在线搜索与外观和舞台同一套。CC 键是这一格私有的
@@ -227,6 +235,46 @@ function waitReady(slide: Slide): Promise<void> {
     const timer = setTimeout(done, READY_TIMEOUT_MS);
     void slide.gone.then(done);
   });
+}
+
+/** 只让紧邻的下一条在轨道外预缓冲；更远的 N-1 条只取详情与播放方案。 */
+function warmNext(entry: Prepared): void {
+  if (entry.slide || !dom) return;
+  const slide = createSlide(100, entry.session);
+  entry.slide = slide;
+  applyFit(slide.video);
+  entry.ready = loadSlide(slide, entry.item, entry.source).then(() => waitReady(slide));
+}
+
+function discardPrepared(entry: Prepared): void {
+  prepared.delete(entry.item.id);
+  if (entry.slide) disposeSlide(entry.slide);
+  else void cancelStreamSession(entry.session);
+}
+
+function primeAhead(): void {
+  if (!view.open || !dom || !list.length) return;
+  const count = Math.max(0, Math.min(5, immerseHost().preloadCount?.() ?? 4));
+  const wanted: ImmerseItem[] = [];
+  for (let offset = 1; offset <= count && offset < list.length; offset++) {
+    const item = list[(index + offset) % list.length]!;
+    if (!wanted.some((earlier) => earlier.id === item.id)) wanted.push(item);
+  }
+  const keep = new Set(wanted.map((item) => item.id));
+  for (const entry of [...prepared.values()]) {
+    // 队列因点赞重排时，旧的预缓冲格必须离轨；被取消的会话不可继续复用。
+    if (!keep.has(entry.item.id) || (entry.slide && entry.item.id !== wanted[0]?.id)) discardPrepared(entry);
+  }
+  for (const item of wanted) {
+    if (prepared.has(item.id)) continue;
+    const session = newStreamSession();
+    // 预读取失败不影响这一条真正切入时的直读回退，也不弹出与当前播放无关的错误。
+    void ensureDetail(item.id).catch(() => {});
+    const source = playableStreamSource(item, session);
+    prepared.set(item.id, { item, session, source, slide: null, ready: null });
+  }
+  const first = wanted[0] && prepared.get(wanted[0].id);
+  if (first) warmNext(first);
 }
 
 /* ── 铺满还是完整显示 ── */
@@ -324,7 +372,11 @@ async function show(position: number, direction = 0): Promise<void> {
   if (!item || switching) return;
   const mine = generation;
   switching = true;
-  setLoading(direction ? t('catalog:immerse.switching') : t('catalog:immerse.loading'), item);
+  const entry = prepared.get(item.id);
+  if (entry) prepared.delete(item.id);
+  if (!entry?.slide || entry.slide.video.readyState < 3) {
+    setLoading(direction ? t('catalog:immerse.switching') : t('catalog:immerse.loading'), item);
+  } else setLoading(null);
   let incoming: Slide | null = null;
   try {
     void ensureDetail(item.id).catch((error: unknown) => {
@@ -334,11 +386,11 @@ async function show(position: number, direction = 0): Promise<void> {
     });
     const old = current, sliding = !!(direction && old);
     if (!sliding) disposeSlide(old);
-    const next = createSlide(sliding ? (direction > 0 ? 100 : -100) : 0);
+    const next = entry?.slide ?? createSlide(sliding ? (direction > 0 ? 100 : -100) : 0, entry?.session);
     incoming = next;
-    applyFit(next.video);
-    await loadSlide(next, item);
-    await waitReady(next);
+    next.el.style.transform = sliding ? `translateY(${direction > 0 ? 100 : -100}%)` : '';
+    if (!entry?.slide) applyFit(next.video);
+    await (entry?.ready ?? loadSlide(next, item, entry?.source).then(() => waitReady(next)));
     if (next.disposed) return;
     setStage(isWide(next.video, item));
     if (sliding && old) {
@@ -353,6 +405,7 @@ async function show(position: number, direction = 0): Promise<void> {
     }
     if (next.disposed) return;
     current = next;
+    next.el.dataset.immerseActive = '';
     incoming = null;
     next.video.play()?.catch(() => {});
     index = position;
@@ -363,13 +416,14 @@ async function show(position: number, direction = 0): Promise<void> {
     setLoading(null);
   } catch (error) {
     disposeSlide(incoming);
+    if (entry && !incoming) void cancelStreamSession(entry.session);
     if (mine === generation) {
       setLoading(null);
       if (!current) close();
       immerseHost().failure(t('catalog:immerse.videoFailed'), error);
     }
   } finally {
-    if (mine === generation) switching = false;
+    if (mine === generation) { switching = false; primeAhead() }
   }
 }
 
@@ -377,7 +431,7 @@ function extendQueue(mine: number): Promise<void> {
   if (extension) return extension;
   draw += 1;
   extension = fetchDraw().then(more => {
-    if (mine === generation) list = extendList(list, more);
+    if (mine === generation) { list = extendList(list, more); if (!switching) primeAhead() }
   }).catch(() => {
     // 续取失败就在已有的那一批里绕回。
   }).finally(() => {
@@ -390,11 +444,11 @@ async function step(direction: number): Promise<void> {
   if (switching || !view.open) return;
   const mine = generation;
   const position = index + direction;
-  setLoading(t('catalog:immerse.switching'), list[position] ?? null);
   // 队列尾部在后台续取，只有目标条目尚未在队列里时才等待。
   if (position >= list.length - 3) {
     const pending = extendQueue(mine);
     if (!list[position]) {
+      setLoading(t('catalog:immerse.switching'));
       switching = true;
       await pending;
       if (mine !== generation) return;
@@ -444,6 +498,7 @@ async function open(startId: number | null): Promise<void> {
 
 /** 拆掉所有格、收起提示与手势的中间态。 */
 function teardown(): void {
+  recommendationSerial++;
   clearInterval(ticker);
   ticker = 0;
   clearTap();
@@ -453,6 +508,7 @@ function teardown(): void {
   seekPreview?.dispose();
   seekPreview = null;
   endPress();
+  for (const entry of [...prepared.values()]) discardPrepared(entry);
   [...slides].forEach(disposeSlide);
   switching = false;
   extension = null;
@@ -764,6 +820,65 @@ function ImmerseAction({ kind, glyph, label, id }: { kind: FeedbackKind; glyph: 
   );
 }
 
+interface PreferenceResult { liked: boolean; like_reason?: string }
+
+async function saveLike(id: number, liked: boolean, reason: string): Promise<PreferenceResult> {
+  const result = await apiSend<PreferenceResult>(PREFERENCE_URL, { id, liked, reason });
+  queryClient.setQueryData<DetailItem>(itemKey(id), before => before
+    ? { ...before, liked: result.liked, like_reason: result.like_reason || '' } : before);
+  replaceCatalogItem(id, { liked: result.liked });
+  return result;
+}
+
+/** 点赞后将相似片提前；有筛选时只重排片单，全部馆藏时还可补入新的相似片。 */
+async function promoteRelated(id: number, mine: number, serial: number): Promise<void> {
+  try {
+    const result = await apiGet<{ items?: ImmerseItem[] }>(`/api/related?id=${id}&limit=24`);
+    if (mine !== generation || serial !== recommendationSerial || !view.open) return;
+    const related = (result.items || []).filter(item => playable(item, immerseHost().sourceOffline));
+    const rank = new Map(related.map((item, order) => [item.id, order]));
+    const before = list.slice(0, index + 1);
+    const remaining = list.slice(index + 1);
+    remaining.sort((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity));
+    const baseline = new Set(['sort', 'limit', 'offset', 'count', 'thumb']);
+    const unfiltered = [...new URLSearchParams(query).keys()].every(key => baseline.has(key));
+    const seen = new Set(list.map(item => item.id));
+    const extra = unfiltered ? related.filter(item => !seen.has(item.id)).slice(0, 8) : [];
+    list = before.concat(extra, remaining);
+    primeAhead();
+  } catch { /* 推荐读取失败不影响点赞；原随机队列继续播放。 */ }
+}
+
+function LikeAction({ id }: { id: number | null }) {
+  const full = useDetail(id);
+  const mutation = useMutation({
+    mutationFn: async (target: number) => {
+      const before = await ensureDetail(target);
+      const previous = { liked: !!before.liked, reason: before.like_reason || '' };
+      const result = await saveLike(target, !previous.liked, previous.reason);
+      return { result, previous };
+    },
+    onSuccess: ({ result, previous }, target) => {
+      immerseHost().toast(t(result.liked ? 'catalog:detailFeedback.likeSaved' : 'catalog:detailFeedback.likeRemoved'), {
+        undo: async () => { recommendationSerial++; await saveLike(target, previous.liked, previous.reason) },
+      });
+      const serial = ++recommendationSerial;
+      if (result.liked) void promoteRelated(target, generation, serial);
+    },
+    onError: error => immerseHost().failure(t('catalog:detailFeedback.saveLike'), error),
+  });
+  const liked = !!full?.liked;
+  const label = t(liked ? 'catalog:detailFeedback.removeLike' : 'catalog:immerse.like');
+  return <div data-immerse-action="">
+    <button type="button" data-immerse-circle="" title={label} aria-label={label} aria-pressed={liked}
+      {...(mutation.isPending ? { 'aria-busy': true, 'aria-disabled': true } as const : {})}
+      onClick={() => { if (id != null && !mutation.isPending) mutation.mutate(id) }}>
+      <svg viewBox="0 0 24 24"><use href="#i-thumbs-up" /></svg>
+    </button>
+    <span data-immerse-label="">{t('catalog:immerse.like')}</span>
+  </div>;
+}
+
 /* ── 作者与标题 ── */
 
 function Caption({ shown }: { shown: Shown | null }) {
@@ -856,6 +971,7 @@ function ImmerseView({ view: at }: { view: View }) {
           <div ref={track} data-immerse-track="" onClick={clickTrack} onPointerDown={pressStart} />
           <span ref={holdHint} data-immerse-hold="" role="status" />
           <div data-immerse-actions="">
+            <LikeAction id={id} />
             {ACTIONS.map((action) => <ImmerseAction key={action.kind} {...action} id={id} />)}
             <div data-immerse-action="">
               <button type="button" data-immerse-circle="" data-immerse-glyph="" data-immerse-subtitles=""

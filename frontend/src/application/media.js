@@ -285,6 +285,7 @@ mediaState.immerseHost = {
   filters:()=>mediaState.immerseScope??state,
   seekSeconds:()=>preferencesState.appSettings.seekSeconds,
   resumeRestartPercent:()=>preferencesState.appSettings.resumeRestartPercent,
+  preloadCount:()=>preferencesState.appSettings.immersePreloadCount,
   sourceOffline:key=>preferencesState.sourceOffline(key),
   displayName:it=>javDisplayName(it),
   /* 每换一条用 replace 写地址：每划一下都往历史里塞一条，后退键就废了。 */

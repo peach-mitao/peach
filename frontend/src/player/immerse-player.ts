@@ -26,6 +26,8 @@ export interface ImmersePlayerOptions {
   item: PlayerItem;
   /** 这一格的流会话（`newStreamSession()`）。 */
   session: string;
+  /** 后续视频提前解析的播放方案；切换时复用同一会话，不再请求一次。 */
+  preparedSource?: Promise<PlayerSource>;
   resumeRestartPercent?: number;
   /** 放完之后（沉浸模式接着放下一条）。 */
   onEnded?: () => void;
@@ -51,7 +53,7 @@ export function mountImmersePlayer(video: HTMLVideoElement, options: ImmersePlay
   }, { once: true, signal: playback.signal });
   video.addEventListener('play', () => trackPlaybackPosition(key, video), { once: true, signal: playback.signal });
   let player: VjsPlayer | null = null, released = false;
-  void Promise.all([playableStreamSource(item, session), ensureVideojs().catch(() => null)]).then(([source, vjs]) => {
+  void Promise.all([options.preparedSource ?? playableStreamSource(item, session), ensureVideojs().catch(() => null)]).then(([source, vjs]) => {
     if (released) return;
     const direct = directStreamSource(item, session);
     const segmented = String(source.type || '').includes('mpegurl');

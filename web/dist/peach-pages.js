@@ -2,7 +2,7 @@
 (function() {
 	try {
 		var e = typeof globalThis < "u" ? globalThis : typeof window < "u" ? window : typeof global < "u" ? global : typeof self < "u" ? self : {}, t = new e.Error().stack;
-		t && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[t] = "a54ca60f-a17d-4c7f-9c5b-32aa99019aee", e._sentryDebugIdIdentifier = "sentry-dbid-a54ca60f-a17d-4c7f-9c5b-32aa99019aee");
+		t && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[t] = "35397d66-59c9-4d5a-9c3e-2930b9211209", e._sentryDebugIdIdentifier = "sentry-dbid-35397d66-59c9-4d5a-9c3e-2930b9211209");
 	} catch {}
 })();
 var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescriptor, r = Object.getOwnPropertyNames, i = Object.getPrototypeOf, a = Object.prototype.hasOwnProperty, o = (e, t, n) => () => {
@@ -2287,6 +2287,7 @@ var Ue = "peach.settings.v1", We = {
 		western: "Western"
 	},
 	immerse: {
+		like: "Like",
 		castMore: " ({{total, number}} in all)",
 		climaxCount: "Climaxes {{num}}",
 		detailFailed: "Couldn't load video details",
@@ -7393,6 +7394,9 @@ var Ue = "peach.settings.v1", We = {
 		waitingBrowser: "Waiting for you to sign in to PikPak in the browser window"
 	},
 	playbackEnd: {
+		immersePreload: "Prepare upcoming immersive videos",
+		immersePreloadHelp: "Fetch details and stream plans ahead; buffer only the next video. Turn off on slow or metered networks.",
+		immersePreloadOff: "Off",
 		next: "Play in order",
 		repeatAll: "Repeat list",
 		repeatOne: "Repeat one",
@@ -11099,6 +11103,7 @@ var Ue = "peach.settings.v1", We = {
 		western: "西方"
 	},
 	immerse: {
+		like: "喜欢",
 		castMore: " 等 {{total, number}} 人",
 		climaxCount: "高潮 {{num}}",
 		dislike: "不喜欢",
@@ -15852,6 +15857,9 @@ var Ue = "peach.settings.v1", We = {
 		waitingBrowser: "等你在浏览器窗口里登录 PikPak"
 	},
 	playbackEnd: {
+		immersePreload: "沉浸模式预备后续视频",
+		immersePreloadHelp: "提前读取后续条目的详情和播放方案，仅缓冲紧邻的一条视频。弱网或流量受限时可关闭。",
+		immersePreloadOff: "关闭",
 		next: "顺序播放",
 		repeatAll: "列表循环",
 		repeatOne: "单片循环",
@@ -45521,6 +45529,7 @@ var _6 = [
 	sortDefaultsVersion: 3,
 	hoverDelaySeconds: 5,
 	seekSeconds: 10,
+	immersePreloadCount: 4,
 	searchHistoryLimit: 10,
 	relatedLimit: 20,
 	feedLimit: 12,
@@ -45576,7 +45585,7 @@ function S6(e) {
 		"desc"
 	], ""), n.hoverDelaySeconds = j3(+n.hoverDelaySeconds, 0, 60, 5), n.hoverPreview = n.hoverPreview !== !1;
 	let o = i6(n);
-	n.touchGestures = o.touchGestures, n.holdRate = o.holdRate, n.swipeSeconds = o.swipeSeconds, n.doubleTapPercent = o.doubleTapPercent, n.autoFullscreen = o.autoFullscreen, n.seekSeconds = j3(+n.seekSeconds, 1, 300, 10), delete n.loginDays, delete n.metadataRefreshDays, n.ambientMode = n.ambientMode !== !1, n.theaterMode = n.theaterMode === !0, n.groupCollapse = n.groupCollapse !== !1, n.detailAutoplay = n.detailAutoplay !== !1, n.autoChineseSubtitles = n.autoChineseSubtitles === !0, n.afterPlayback = x6(n.afterPlayback, a6, "next"), n.resumeRestartPercent = j3(+n.resumeRestartPercent, 0, 20, 5), n.miniplayer = n.miniplayer !== !1, n.pictureInPictureMode = x6(n.pictureInPictureMode, o6, "auto"), n.uiSounds = n.uiSounds !== !1, n.feedAutoScroll = n.feedAutoScroll !== !1, n.feedNewRows = n.feedNewRows !== !1, n.homeShortsLimit = n.homeShortsLimit === 0 ? 0 : j3(+n.homeShortsLimit, 6, 60, 18), n.homeTiers = n.homeTiers !== !1, n.homePreviewOnly = n.homePreviewOnly === !0, n.containHomeScroll = n.containHomeScroll === !0, n.completionPrompt = n.completionPrompt !== !1, n.searchRecommendations = n.searchRecommendations !== !1, n.ingestNotices = n.ingestNotices !== !1, n.ingestToasts = t.ingestToasts ?? n.ingestNotices, n.ingestToasts = n.ingestToasts !== !1, n.browserNotices = t.browserNotices === !0;
+	n.touchGestures = o.touchGestures, n.holdRate = o.holdRate, n.swipeSeconds = o.swipeSeconds, n.doubleTapPercent = o.doubleTapPercent, n.autoFullscreen = o.autoFullscreen, n.seekSeconds = j3(+n.seekSeconds, 1, 300, 10), n.immersePreloadCount = j3(+n.immersePreloadCount, 0, 5, 4), delete n.loginDays, delete n.metadataRefreshDays, n.ambientMode = n.ambientMode !== !1, n.theaterMode = n.theaterMode === !0, n.groupCollapse = n.groupCollapse !== !1, n.detailAutoplay = n.detailAutoplay !== !1, n.autoChineseSubtitles = n.autoChineseSubtitles === !0, n.afterPlayback = x6(n.afterPlayback, a6, "next"), n.resumeRestartPercent = j3(+n.resumeRestartPercent, 0, 20, 5), n.miniplayer = n.miniplayer !== !1, n.pictureInPictureMode = x6(n.pictureInPictureMode, o6, "auto"), n.uiSounds = n.uiSounds !== !1, n.feedAutoScroll = n.feedAutoScroll !== !1, n.feedNewRows = n.feedNewRows !== !1, n.homeShortsLimit = n.homeShortsLimit === 0 ? 0 : j3(+n.homeShortsLimit, 6, 60, 18), n.homeTiers = n.homeTiers !== !1, n.homePreviewOnly = n.homePreviewOnly === !0, n.containHomeScroll = n.containHomeScroll === !0, n.completionPrompt = n.completionPrompt !== !1, n.searchRecommendations = n.searchRecommendations !== !1, n.ingestNotices = n.ingestNotices !== !1, n.ingestToasts = t.ingestToasts ?? n.ingestNotices, n.ingestToasts = n.ingestToasts !== !1, n.browserNotices = t.browserNotices === !0;
 	let s = t.notificationLimits, c = { ...y6 };
 	for (let e of Object.keys(y6)) c[e] = j3(s?.[e] ?? NaN, 0, 10, y6[e]);
 	return n.notificationLimits = c, n.showFeedbackButton = n.showFeedbackButton !== !1, n.topToolbar = g6(n.topToolbar), n.feedHideGroupCompilations = n.feedHideGroupCompilations !== !1, n.feedHideSoloCompilations = n.feedHideSoloCompilations === !0, n.feedHideExcerpts = n.feedHideExcerpts !== !1, n.searchHistoryLimit = j3(+n.searchHistoryLimit, 0, 50, 10), n.relatedLimit = j3(+n.relatedLimit, 0, 60, 20), n.feedLimit = j3(+n.feedLimit, 1, 100, 12), Object.assign(n, k3(n)), n.theme = x6(n.theme, _6, "system"), n.localAppearance = n.localAppearance === !0, n.catalogView = n.catalogView === "list" ? "list" : "cards", n.followLayout = n.followLayout === "table" ? "table" : "default", n.photoLayout = n.photoLayout === "fixed" ? "fixed" : "masonry", n.followPageSize = j3(+n.followPageSize, 1, 200, 20), n.recentTags = Array.isArray(n.recentTags) ? n.recentTags.filter((e) => typeof e == "string" && e.trim() && e.length <= 512).slice(0, 12) : [], n.queueSort = Object.fromEntries(Object.entries({
@@ -60771,4 +60780,4 @@ Lt(), dF();
 var pF = document.getElementById("peach-page"), mF = pF ? fF[pF.dataset.page ?? ""] : void 0;
 pF && mF && (0, Kt.createRoot)(pF).render(/* @__PURE__ */ (0, K.jsx)(y3, { children: /* @__PURE__ */ (0, K.jsx)(mF, { data: { ...pF.dataset } }) }));
 
-//# debugId=a54ca60f-a17d-4c7f-9c5b-32aa99019aee
+//# debugId=35397d66-59c9-4d5a-9c3e-2930b9211209
