@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 import time
+import unicodedata
 from functools import cache, lru_cache
 from pathlib import PureWindowsPath
 
@@ -284,9 +285,35 @@ def _promo_neighbour_counts(rows) -> dict[str, int]:
 
 
 @cache
+def _promo_attachment_data(path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _known_copy_name(name: str) -> str:
+    item = _windows_path(unicodedata.normalize('NFKC', name).casefold())
+    stem = re.sub(r'\s+|\(\d+\)$', '', item.stem.strip())
+    return stem + item.suffix
+
+
+@cache
+def _known_promo_copies(path) -> dict[int, frozenset[str]]:
+    """按字节数索引已确认的固定附件，含下载工具追加的同名序号。"""
+    by_size = {}
+    for rule in _promo_attachment_data(path).get('known_copies', ()):
+        for size in rule['bytes']:
+            by_size.setdefault(size, set()).add(_known_copy_name(rule['name']))
+    return {size: frozenset(names) for size, names in by_size.items()}
+
+
+def _is_known_promo_copy(row) -> bool:
+    names = _known_promo_copies(PROMO_NAMES_FILE).get(row['size'])
+    return bool(names and _known_copy_name(row['name'] or row['path'] or '') in names)
+
+
+@cache
 def promo_name_rules() -> tuple[dict, ...]:
     """读取 `PROMO_NAMES_FILE` 的推广附件命名规则；文件缺失或格式不对直接报错。"""
-    data = json.loads(PROMO_NAMES_FILE.read_text(encoding="utf-8"))
+    data = _promo_attachment_data(PROMO_NAMES_FILE)
     rules = []
     for entry in data["rules"]:
         names = frozenset(re.sub(r"\s", "", name).casefold() for name in entry.get("names", ()))
@@ -343,8 +370,10 @@ def why_parts(why) -> list[dict]:
     return parts
 
 
-def _attachment_junk_reason(suffix: str, path: str, size: int) -> str:
-    """区分安装附件与网页存档组件。"""
+def _attachment_junk_reason(suffix: str, path: str, size: int, *, known_copy: bool = False) -> str:
+    """查找已知推广副本、安装附件或网页存档组件的直接证据。"""
+    if known_copy:
+        return _Reason("wholeNamePromo")
     if suffix in INSTALLER_SUFFIXES and size < 64 * 1024**2:
         return _Reason("installerAttachment")
     item = _windows_path(path)
@@ -698,7 +727,8 @@ def _scored_candidates(database, *, asset_ids, roots) -> tuple[list[dict], froze
             s += 60; why.append(_Reason("internetShortcut"))
         elif page_archive:
             s += 60; why.append(_Reason("pageArchive"))
-        attachment_reason = _attachment_junk_reason(suffix, d.get("path") or name, d.get("size") or 0)
+        attachment_reason = _attachment_junk_reason(suffix, d.get("path") or name, d.get("size") or 0,
+                                                   known_copy=_is_known_promo_copy(d))
         if attachment_reason:
             s += 60; why.append(attachment_reason)
         # 只够进复核队列的分数：固定命名、下载包里的压缩包，和未探测时长视频的目录与体积证据。
@@ -814,7 +844,8 @@ def _can_isolate(connection, current, evidence, holders) -> bool:
         return False
     if connection.execute("SELECT 1 FROM asset_subtitle WHERE asset_id=?", (current['id'],)).fetchone():
         return False
-    if current['medium'] == 'video' and (current['duration'] is None or current['duration'] <= 0):
+    if (current['medium'] == 'video' and (current['duration'] is None or current['duration'] <= 0)
+            and not _is_known_promo_copy(current)):
         return False
     stem = PureWindowsPath(current['name'] or current['path'] or '').stem
     identity = PART_MARK.sub('', PROMO_DOMAIN.sub('', stem)).strip('@._- ')

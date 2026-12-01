@@ -415,7 +415,7 @@ class TrashJunkTests(unittest.TestCase):
             3: (r'B:\作品\探花社区.png', 'image', 1400, None),
             4: ('B:\\待确认\\213\\' + site + '\\' + site + '.png', 'image', 49130, None),
             5: (r'B:\作品\最新情報.wmv', 'video', 90867046, None),
-            6: (r'B:\作品\社區最新情報.mp4', 'video', 15089802, 60),
+            6: (r'B:\作品\社區最新情報.mp4', 'video', 15089803, 60),
             7: (r'B:\作品\如何使用谷歌DNS让您更快进入下载网页步骤01.jpg', 'image', 50000, None),
             8: (r'B:\作品\1024核工厂.rar', 'archive', 4111, None),
         }

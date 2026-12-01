@@ -144,6 +144,29 @@ class WindowsShapeTests(_ScanCase):
 class PosixShapeTests(_ScanCase):
     """macOS：账本里写 `R:\\media\\...`，遍历的是挂载点，读取侧按挂载表翻回去。"""
 
+    def test_scan_isolates_known_ad_copies_before_probing(self):
+        folder = self.media / 'ABC-123'
+        folder.mkdir()
+        ads = {
+            '社 區 最 新 情 報（1）.MP4': 15089802,
+            'x u u 6 2 . c o m.mp4': 12673081,
+            '扫 码 获取 最新地址.png': 22116,
+            '最 新 位 址 獲 取：489155.com 收藏不迷路(1).txt': 136,
+        }
+        other = {'489155.com@ABC-123-UC.mp4': 15089802,
+                 '社區最新情報.mp4': 15089803, '文案.txt': 136}
+        for name, size in (ads | other).items():
+            with (folder / name).open('wb') as file:
+                file.truncate(size)
+        options = dict(declared_roots={'local': (r'R:\media',)}, mounts={'local': (self.media,)}, windows=False)
+        first, _ = self._scan(r'R:\media', **options)
+        second, _ = self._scan(r'R:\media', **options)
+        self.assertEqual((first.junk_isolated, second.junk_isolated), (len(ads), 0))
+        with closing(sqlite3.connect(self.db)) as db:
+            trashed = set(db.execute("SELECT name,duration FROM asset WHERE disposal_reason='junk'"))
+        self.assertEqual(trashed, {(name, None) for name in ads})
+        self.assertTrue(all((folder / name).is_file() for name in ads | other))
+
     def test_webm_is_registered_as_video_and_full_scan_repairs_existing_rows(self):
         options = dict(declared_roots={'local': ('R:\\media',)}, mounts={'local': (self.media,)}, windows=False)
         (self.media / 'clip.WeBM').write_bytes(b'webm')
