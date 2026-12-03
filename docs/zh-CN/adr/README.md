@@ -284,7 +284,8 @@ ADR 是历史记录：合入后正文保持原样，后来的变化由新的 ADR
 | [0069](0069-performer-page-header-shows-five-facts-and-grouped-names.md) | 女优页头展示五项资料，别名按名义分组 | 已采纳 | 女优页头只展示生日、身材、出道、生涯和站上标签五项，别名按名义分组。 | — |
 | [0076](0076-evilcharts-recharts-charts.md) | 统计页与口味页的图表改用 Recharts + EvilCharts，热力图与流向图保留自绘 | 已采纳 | 统计页与口味页的图表用 Recharts + EvilCharts，热力图与流向图保留自绘。 | 被 0118 修订 |
 | [0103](0103-jav-hub-and-settings-groups.md) | JAV 工作台与设置分类 | 已采纳 | JAV 单独成工作台（馆藏、发现、想要），设置按服务配置重新分类。 | 修订 0050 |
-| [0118](0118-main-bundle-route-chunks.md) | 主包按低频页面拆出带哈希的 chunk | 已采纳 | 低频页面从主包拆成带内容哈希的 chunk 按需加载，入口文件名保持固定。 | 修订 0022、0031、0076 |
+| [0118](0118-main-bundle-route-chunks.md) | 主包按低频页面拆出带哈希的 chunk | 已采纳 | 低频页面从主包拆成带内容哈希的 chunk，入口文件名保持固定。 | 修订 0022、0031、0076，被 0185 修订 |
+| [0185](0185-load-route-chunks-on-demand.md) | 低频页面代码按需下载 | 已采纳 | 低频页面代码在打开相应页面时与首屏数据并行下载。 | 修订 0118 |
 
 ### 发布、更新与品牌
 

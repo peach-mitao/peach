@@ -2,7 +2,6 @@
 import { configureBatchDock, configureGlowPicker, configureImmerse, configureManageHeader,
   configureSettingsPanel, configureSidebar, configureStage } from '../react/entry';
 import { prefetchManagedRoute } from '../react/router/managed-routes';
-import { warmRouteChunks } from '../react/router/route-chunk';
 import { mountToaster, showToast as emitToast, unmountToaster } from '../react/toaster';
 export { mountToaster } from '../react/toaster';
 import { connectManagedRoutes, openManagedRoute } from '../history';
@@ -23,14 +22,7 @@ export function loadRouter(actions: ShellActions): Promise<void> {
   if (!publish) return Promise.resolve();
   publishedActions = actions;
   publish(actions);
-  let warmed = false;
-  connectManagedRoutes(Promise.resolve(async (path, props, signal) => {
-    await prefetchManagedRoute(path, props, signal);
-    if (!warmed && path.startsWith('/') && !signal.aborted) {
-      warmed = true;
-      warmRouteChunks();
-    }
-  }));
+  connectManagedRoutes(Promise.resolve(prefetchManagedRoute));
   return Promise.resolve();
 }
 

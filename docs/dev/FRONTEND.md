@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/dev/FRONTEND.md sha256:b1e7fac1346c -->
+<!-- translated-from: docs/zh-CN/dev/FRONTEND.md sha256:4acf5016781f -->
 
 # Frontend structure and development
 
@@ -71,7 +71,7 @@ Each rule below exists to prevent two waiting states, blank frames, or a page th
 - **Leaving is handled at the shell's shared points**, not page by page: `claimSurface` closes `#stats` and `#index`, `showHomeSurfaces` closes `#index`, `#grid` is closed only by `clearCatalogGrid`, and the home new-releases row is closed by `clearHomeFeed`; `releaseManagedRoute` aborts in-flight fetches and removes the host. If a surface closes before it is drawn, the shell's skeleton in the container stays as it is.
 - **Resident components talk through imperative handles.** `loadXxx(host)` in `application-residents.ts` opens the component once through `openResidentSurface` and hands over the handle only after it is drawn; the handle writes the store in the component module and then calls `flushSync`, so the component is already drawn when the call returns. Calling a handle during the route tree's commit phase draws nothing; queue it as a microtask.
 - **An error takes down only the surface that threw it.** Each surface is wrapped in an error boundary `SurfaceBoundary`, keyed by generation; the root is not wrapped. When a page throws, `failManagedRoute` removes its registration and host, and the shell reopens it the next time it opens; when a resident component throws, only the component is unmounted and the host stays, empty until a refresh. Errors are reported through the root's `onCaughtError`, one entry each time.
-- **Split low-traffic pages into route chunks, not `React.lazy`.** In the route tables, use `routeChunk(() => import(...))` (`react/router/route-chunk.ts`); chunks load in parallel with the first-screen fetch, and `page()` is called only after `preload()` resolves. A lazy component always adds one blank frame on its first render ([ADR-0118](../adr/0118-main-bundle-route-chunks.md)).
+- **Split low-traffic pages into route chunks.** Use `routeChunk(() => import(...))` in the route tables (`react/router/route-chunk.ts`). When a page opens, its code and initial data load in parallel. `page()` renders synchronously after `preload()` resolves. See [ADR-0118](../adr/0118-main-bundle-route-chunks.md) and [ADR-0185](../adr/0185-load-route-chunks-on-demand.md).
 
 Pages, in-page components, and resident components are drawn only by `RouterRoot`; don't create another React root. The image lightbox above all pages, the site-wide Toast, and a few standalone overlays (feedback, tutorial bubbles, the server path picker) each have their own root.
 

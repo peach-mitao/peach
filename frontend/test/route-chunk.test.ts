@@ -1,5 +1,5 @@
 /* 低频页 chunk 的装载（ADR-0118）：打开页面时装不上而服务还在，说明旧入口指着已删除的 chunk，整页重载一次；
- * 同一会话 30 秒内不重载第二次，服务连不上不重载，空闲预热失败不重载。 */
+ * 同一会话 30 秒内不重载第二次，服务连不上不重载。 */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 let reload: ReturnType<typeof vi.fn>;
@@ -42,20 +42,4 @@ it('服务连不上时不重载，错误交给页面', async () => {
   const { routeChunk } = await import('../src/react/router/route-chunk');
   await expect(routeChunk(missing).preload()).rejects.toThrow('dynamically imported module');
   expect(reload).not.toHaveBeenCalled();
-});
-
-it('空闲预热逐个装载，失败不重载，留到打开时再试', async () => {
-  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true })));
-  vi.stubGlobal('requestIdleCallback', (callback: () => void) => { queueMicrotask(callback); return 0 });
-  const { routeChunk, warmRouteChunks } = await import('../src/react/router/route-chunk');
-  const broken = vi.fn(missing);
-  const fine = vi.fn(async () => ({ ok: 1 }));
-  routeChunk(broken);
-  const chunk = routeChunk(fine);
-  warmRouteChunks();
-  await vi.waitFor(() => expect(fine).toHaveBeenCalledTimes(1));
-  expect(broken).toHaveBeenCalledTimes(1);
-  expect(chunk.get()).toEqual({ ok: 1 });
-  expect(reload).not.toHaveBeenCalled();
-  expect(fetch).not.toHaveBeenCalled();
 });

@@ -69,7 +69,7 @@ Application（bootstrap.tsx → application.tsx）
 - **离场由壳的公共点负责**，不逐页判断：`claimSurface` 收 `#stats` 与 `#index`，`showHomeSurfaces` 收 `#index`，`#grid` 只由 `clearCatalogGrid` 收，首页新作行由 `clearHomeFeed` 收；`releaseManagedRoute` 中止在途取数并撤掉宿主。还没画就收起时，容器里壳的骨架原样留着。
 - **常驻组件经命令式句柄说话**。`application-residents.ts` 的 `loadXxx(host)` 经 `openResidentSurface` 打开一次，画上之后才交出句柄；句柄写组件模块里的 store 再 `flushSync`，返回时已经画好。在路由树的提交阶段里调句柄画不出来，要排到微任务。
 - **错误只带走抛错的那一面**。每一面套一层错误边界 `SurfaceBoundary`，按代次挂 key；根上不套。页面抛错时 `failManagedRoute` 撤掉登记与宿主，壳下次打开就重开；常驻组件抛错时只卸组件、宿主留着，空到刷新为止。错误经根的 `onCaughtError` 上报，每次一条。
-- **低频页按路由拆包，不用 `React.lazy`**。路由表里用 `routeChunk(() => import(...))`（`react/router/route-chunk.ts`），首屏取数时并行装载，`page()` 只在 `preload()` 落地后调用；lazy 组件首次渲染总会多一帧空白（[ADR-0118](../adr/0118-main-bundle-route-chunks.md)）。
+- **低频页按路由拆包**。路由表里用 `routeChunk(() => import(...))`（`react/router/route-chunk.ts`）。打开对应页面时，代码和该页首屏数据并行下载，`page()` 在 `preload()` 完成后同步渲染，见 [ADR-0118](../adr/0118-main-bundle-route-chunks.md) 和 [ADR-0185](../adr/0185-load-route-chunks-on-demand.md)。
 
 页面、页面内组件和常驻组件只由 `RouterRoot` 画，不另建 React 根。压在所有页面之上的图片灯箱、全站 Toast 和少数独立弹层（反馈、教程气泡、服务器路径选择）各有自己的根。
 
