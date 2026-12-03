@@ -152,7 +152,7 @@ Application（bootstrap.tsx → application.tsx）
 
 - 主界面组件与共享控件的样式由 `frontend/src/react/styles.css` 汇入 `peach-app.css`。只由 `frontend/src` 产出标记的规则写在组件旁的 css 里，经 `styles.css` 引入。
 - Tailwind 与旧样式表同处一页，有几条写法约束（工具类不分层、只扫描 `src/react/`、Preflight 限定在 `.peach-react` 里），写在 `styles.css` 开头，改样式前先读。
-- `src/react/boardui/` 只加不改。需要不同外观时在组件外面套一层普通元素或写 Peach 自己的组合件，不给 lint 规则加例外。卡面用 `components/card.tsx` 的 `cardClass()`，读数卡与分段控件用 `stat-card.tsx`、`segmented.tsx`，不各页自拼描边卡。
+- 上游副本与外观适配按 [BoardUI 采用原则](BOARD_UI.md#采用原则)。卡面用 `components/card.tsx` 的 `cardClass()`，读数卡与分段控件用 `stat-card.tsx`、`segmented.tsx`，各页共用这些组合件。
 - Tailwind 工具类里没有的档位，在 `styles.css` 里加 `@theme` 或 `@utility`，lint 不收任意值。
 
 壳也会拼的类和全局骨架样式在 `web/css/` 与 `web/board.css`。`web/css/` 按界面分区，`/app.css` 由 `src/peach/routes_pages.py` 的 `stylesheet_response()` 按文件名顺序拼成一份交付，页面只取这一份。
@@ -221,7 +221,7 @@ npm --prefix frontend run lint
 1. **数据模块** `frontend/src/react/<page>/<page>.ts`：端点常量、`queryKey`、数据类型和纯函数，外加 `prefetch<Page>(signal)`：用 `queryClient.fetchQuery` 包住 `api.ts` 的取数，信号透到真正的 `fetch` 上。分键按 [何时分键](#何时分键)。
 2. **页面组件** `frontend/src/react/<page>/<page>-page.tsx`：用 `useQuery` 读同一个键；写操作、后台任务与轮询按 [共享状态怎么写](#共享状态怎么写)。只有应用动作经 props 或 `ShellActions` 传入，工具函数直接复用 `core/`、`ui-kit/`。
 3. **登记路由**：在 `react/router/managed-routes.tsx` 对应的表里加一条。低频页用 `routeChunk(() => import(...))` 拆包，`prefetch` 里 `withPage` 并行装载；打开时交进来的 props 类型写进 `react/router/shell-actions.ts`。在 `history/route-meta.ts` 的 `ROUTE_META` 登记标题与侧栏身份，需要侧栏入口时登记到 `application/navigation-items.ts`。新地址写进 [路由参考](ROUTES.md)。
-4. **外观**：BoardUI 注册表里有的条目逐字复制进 `src/react/boardui/`，同一提交更新 `ORIGIN.md` 与 `UPSTREAM.sha256`；没有的用 `src/react/components/` 的组合件，第二个页面要用就搬进那里，不复制一份。控件选择按 [组件约定](UI_COMPONENT_CONTRACTS.md)。
+4. **外观**：按 [组件约定](UI_COMPONENT_CONTRACTS.md) 选控件，新增上游条目按 [BoardUI 更新流程](BOARD_UI.md#怎么更新)。第二个页面也要用的组合件放进 `src/react/components/` 共用。
 5. **界面文字**一律走翻译键，做法见 [I18N.md](I18N.md)。
 6. **组件测试** `frontend/test/react/<page>.test.tsx`：假 fetch 加 `test/react/render.tsx` 的挂载助手，断言结构、请求次数、轮询节律和失败时留下什么，用例之间 `queryClient.clear()`。有写操作就断言请求体与失败后输入原样还在；有后台任务就用假时钟推到终态，看回执只发一次、卸载后没有新请求。直接读 `page()` 的测试先等 `loadRouteChunks()`。
 7. **浏览器测试**：在 `frontend/e2e/smoke.test.ts` 的 `ROUTES` 里写明新路由的主体（标题加上内容区或明确的空态）；用户定过的外观写进对应区域的 `frontend/e2e/design-*.test.ts`，用 `page.route` 造状态、读 `getComputedStyle` 断言。不新增读源码文本的断言。

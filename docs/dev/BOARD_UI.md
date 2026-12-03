@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/dev/BOARD_UI.md sha256:c30609a23dfa -->
+<!-- translated-from: docs/zh-CN/dev/BOARD_UI.md sha256:de9700cabb28 -->
 
 # BoardUI mapping
 
@@ -19,7 +19,7 @@ This document doesn't contain component choice rules, measured pixels, or upstre
 
 ## Adoption principles
 
-- **Copy verbatim; don't change the copy.** BoardUI's public implementation is built on React Aria. Following [ADR-0031](../adr/0031-frontend-react-boardui-tailwind.md), the source of registry entries is copied verbatim into `frontend/src/react/boardui/` and checked file by file against `UPSTREAM.sha256`. When you need a different composition or appearance, compose it in Peach's own directories and record the difference in `frontend/src/react/boardui/ORIGIN.md`.
+- **Copy verbatim and preserve the copy.** BoardUI's public implementation uses React Aria. Following [ADR-0031](../adr/0031-frontend-react-boardui-tailwind.md), copy registry source into `frontend/src/react/boardui/` verbatim. `UPSTREAM.sha256` checks each file. For a different appearance, wrap the component in a plain element or write a composition in Peach's own directory. Keep lint rules in place and record differences in `frontend/src/react/boardui/ORIGIN.md`.
 - **Legacy pages go through the visual layer.** Pages not converted to React are adapted by the shared HTML controls and native keyboard behavior in `frontend/src/ui-kit/`. `web/board.css` is a visual layer on top of `web/css/`, loaded with the page, with no switch: the base for size, color, and layout is in `web/css/`, and `board.css` only overrides. Its selector specificity must beat the base, so read both files when you change styles.
 - **Adopt visuals and component semantics, not the framework.** Peach keeps Vite, FastAPI, and its existing media behavior; interactions with no Board equivalent, such as the video player, photo lightbox, and immersive queue, keep their dedicated implementations, and only the surrounding cards and controls are unified.
 - **Pro is only an appearance reference.** Pro templates and charts are referenced only for their public appearance and information hierarchy; paid source isn't used. Peach's own charts don't claim to come from Pro and don't promise Pro update rights.
@@ -91,5 +91,5 @@ The following controls have no corresponding source in the BoardUI registry and 
 
 1. Before aligning with or upgrading an upstream entry, gather evidence according to [`peach-reference-evidence`](../../.claude/skills/peach-reference-evidence/SKILL.md): first obtain live behavior and source, and write "not obtained" for what you can't get.
 2. Write measured values, upstream hashes, and the comparison process into the evidence file on the same topic in `docs/reference-snapshots/` (BoardUI uses `boardui-*`); mutable upstream originals are locked by `docs/reference-sources.json`.
-3. For verbatim-copied entries, recopy them according to `frontend/src/react/boardui/ORIGIN.md` and recompute `UPSTREAM.sha256`.
+3. Copy upstream entries according to `frontend/src/react/boardui/ORIGIN.md`. Update the source record and recompute `UPSTREAM.sha256` in the same commit.
 4. In this document, update only the row in the mapping table: adoption mode, deliberate differences and reasons, and evidence link. Current interface rules are changed in [Interface component contracts](UI_COMPONENT_CONTRACTS.md).

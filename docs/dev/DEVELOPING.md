@@ -2,7 +2,7 @@
 kind: howto
 ---
 
-<!-- translated-from: docs/zh-CN/dev/DEVELOPING.md sha256:50ca258f027d -->
+<!-- translated-from: docs/zh-CN/dev/DEVELOPING.md sha256:5267fa0c8d1c -->
 
 # Getting started with development
 
@@ -101,7 +101,7 @@ The backend source is in `src/peach/`. To find files by capability, see the [Cod
 
 **Writing metadata**
 
-- A video's [source-of-truth fields](GLOSSARY.md) (`catalog_title`, `original_title`, `release_date`, `studio`, `series`, `creator`, `code`) are written only through `peach.field_owners.write_owned_fields`, signed with an owner string: `user:manual`, `review:<source>`, `auto:<source>`, `scan:filename`, `script:<script name>`. Building your own `UPDATE asset SET …` bypasses the overwrite rules and lets automatic writes silently change the user's decisions.
+- `OWNED_FIELDS` in [`field_owners.py`](../../src/peach/field_owners.py) defines a video's [source-of-truth fields](GLOSSARY.md). Write them through `peach.field_owners.write_owned_fields` with an owner string such as `user:manual`, `review:<source>`, `auto:<source>`, `scan:filename`, or `script:<script name>`. Running `UPDATE asset SET …` directly bypasses the overwrite rules and can let automatic writes change the user's decisions.
 - Automatic writes happen only when all three conditions hold: a code-level rule gives a definite conclusion, the write only fills empty fields and doesn't overwrite a human decision, and the write can be rolled back as a whole by source or batch. For the rationale, see [ADR-0052](../adr/0052-entity-results-land-when-evidence-is-sufficient.md).
 - LLM output, scores, multiple candidates, and conflicts between sources only produce [candidates](GLOSSARY.md), which count as confirmed only after human review. Code must not mark them `approved` automatically.
 - To merge [entities](GLOSSARY.md) such as people and labels, use `peach.entities.merge_entity`; don't write separate merge logic. Merges are irreversible.

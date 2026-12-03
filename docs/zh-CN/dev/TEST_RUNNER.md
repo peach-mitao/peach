@@ -252,7 +252,7 @@ macOS/Linux（zsh）：
 代码集成排队期间目标分支前进时，`integrate` 拿到两把锁后：
 
 1. 在工作树里把分支 rebase 到目标上。两边改了同一源码文件时不自动 rebase，拒收并要求复核；rebase 冲突时撤回。
-2. 两边都改的 `web/dist` 照合并后的源码重建并补一个提交（署名沿用分支头，日志在 `build/integrate-rebuild.log`）；按并集合并的 `CHANGELOG.md` 两边的行都保留。
+2. 两边都改的 `web/dist` 照合并后的源码重建并补一个提交（署名沿用分支头，日志在 `build/integrate-rebuild.log`）。`CHANGELOG.md` 按并集合并，保留两边条目，将重复分组并成一组。
 3. 按统一入口的步骤补验 `auto`。补验由集成进程直接派出工作树解释器，以 `--full-lock-held` 沿用集成进程持有的全量锁；运行器核对锁的持有者在自己的祖先链上。补验未通过时不推送、不合入，日志在工作树的 `build/integrate-verify.log`。
 4. 用 `--force-with-lease` 推送工作者分支，等 PR 头跟上新提交再合入；回执的 `refreshed` 记下 rebase 前后的提交。
 

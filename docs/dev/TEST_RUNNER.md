@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/dev/TEST_RUNNER.md sha256:c7eb56bc499a -->
+<!-- translated-from: docs/zh-CN/dev/TEST_RUNNER.md sha256:3742d10716eb -->
 
 # Test runner
 
@@ -254,7 +254,7 @@ Before merging, `integrate` gets the PR through the worktree's GitHub CLI reposi
 If the target branch moves forward while a code integration is queued, after `integrate` gets both locks it:
 
 1. Rebases the branch onto the target in the worktree. When both sides changed the same source file, it doesn't rebase automatically; it rejects and asks for review. On a rebase conflict, it backs out.
-2. Rebuilds `web/dist` changed on both sides from the merged source and adds a commit (sign-off taken from the branch head, log in `build/integrate-rebuild.log`); `CHANGELOG.md`, merged as a union, keeps lines from both sides.
+2. Rebuilds `web/dist` changed on both sides from the merged source and adds a commit (attribution from the branch head, log in `build/integrate-rebuild.log`). The `CHANGELOG.md` union keeps entries from both sides and combines duplicate groups.
 3. Re-verifies with `auto` following the steps of the unified entry point. The integration process dispatches the worktree interpreter directly for re-verification, with `--full-lock-held` to reuse the full-run lock held by the integration process; the runner checks that the lock holder is in its own ancestor chain. If re-verification fails, it doesn't push or merge; the log is in the worktree's `build/integrate-verify.log`.
 4. Pushes the worker branch with `--force-with-lease`, waits for the PR head to catch up with the new commit, and then merges; the receipt's `refreshed` records the commits before and after the rebase.
 

@@ -52,7 +52,7 @@
 - 预览使用独立真实小样本，启动前通过 `scripts/check_ui_preview.py`；确认与普通、编辑链接按界面技能。HTTPS 验证使用项目 CA 严格校验，失败就报告原始错误与未取得的验收面。
 - 入口与技能的结构、行数、字节数、单行长度由 `scripts/check_context_budget.py` 强制；职责与清退按 `peach-context-rules`。公开文档中的私有信息由 `tests/test_repo_hygiene.py` 检查，未登记的工作树残留由 `create` 报出、`prune` 回收。
 - 文案、注释、docstring、测试名描述当前行为；检查与事故例外见 `docs/zh-CN/dev/WRITING.md`。源码文本断言只减不增；行为与设计测试分工见 `docs/zh-CN/dev/TESTING.md`。
-- 依赖精确固定版本，每个外部 import 声明归属，前端清单与 vendored 路径一致，全部清单纳入 Dependabot；门槛为 `tests/test_dependency_policy.py`。
+- 依赖引入与更新按[依赖政策](docs/zh-CN/dev/DEPENDENCY_POLICY.md)，由 `tests/test_dependency_policy.py` 核查。
 
 ## 文档与架构边界
 

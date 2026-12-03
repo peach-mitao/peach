@@ -5,7 +5,7 @@ description: 执行真实 ledger 迁移、真相字段写入、实体合并或�
 
 # 真实 ledger 写入流程
 
-最后复核：2026-11-07
+最后复核：2026-12-03
 证据来源：[开发约定](../../../AGENTS.md)、ADR-0005、ADR-0015、ADR-0017、ADR-0052、ADR-0091、ADR-0106、用户 2026-11-07 尽量不复核的要求。
 
 真实库：当前写入者本机 `PEACH_DATA_ROOT/database/ledger.db`（WAL）。绝不能把共享传输副本或
@@ -28,11 +28,8 @@ Windows 写者的托盘在启动与「重启服务」时、子服务停着的间
 
 ## 真相字段写入
 
-- `asset` 的真相字段（`catalog_title`、`original_title`、`release_date`、`studio`、`series`、
-  `creator`、`code`）只经 `peach.field_owners.write_owned_fields` 写，写入者用归属串署名：
-  `user:manual`、`review:<来源>`、`auto:<来源>`、`scan:filename`、`script:<脚本名>`。自己拼
-  `UPDATE asset SET <字段>` 会绕过覆盖规则，让自动写入者悄悄改掉用户的判断，事后也答不出
-  是谁写的。`mutation_revision` 是乐观并发的凭据，写入端点收 `expected_revision`。
+- 真相字段、写入入口和归属串见[后端数据规则](../../../docs/zh-CN/dev/DEVELOPING.md#改后端数据规则)。
+  乐观并发使用 `mutation_revision`，写入端点接收 `expected_revision`。
 - 改写 `entity.canonical_name` 与迁移同级：`--apply` 必须同时给 `--backup`。
 - 证据充分即落库（ADR-0018/0025 管字段，ADR-0052 管实体）：代码判据给出确定结论、只填空不
   覆盖人的判断、能按 `source`／`batch` 整批撤回（`scripts/revert_auto_landing.py`）的，由处理

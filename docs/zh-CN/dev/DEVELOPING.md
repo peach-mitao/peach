@@ -99,7 +99,7 @@ Windows 上的命令在 PowerShell 7 里执行，macOS 与 Linux 在 zsh 或 bas
 
 **资料写入**
 
-- 作品的[真相字段](GLOSSARY.md)（`catalog_title`、`original_title`、`release_date`、`studio`、`series`、`creator`、`code`）只经 `peach.field_owners.write_owned_fields` 写入，并用归属串署名：`user:manual`、`review:<来源>`、`auto:<来源>`、`scan:filename`、`script:<脚本名>`。自己拼 `UPDATE asset SET …` 会绕过覆盖规则，让自动写入悄悄改掉用户的判断。
+- 作品的[真相字段](GLOSSARY.md)由 [`field_owners.py`](../../../src/peach/field_owners.py) 的 `OWNED_FIELDS` 定义。写入统一调用 `peach.field_owners.write_owned_fields` 并记录归属，例如 `user:manual`、`review:<来源>`、`auto:<来源>`、`scan:filename` 或 `script:<脚本名>`。直接执行 `UPDATE asset SET …` 会绕过覆盖规则，自动写入可能改掉用户的判断。
 - 自动写入只在三个条件同时成立时进行：代码判据给出确定结论、只填空不覆盖人的判断、能按来源或批次整批撤回。依据见 [ADR-0052](../adr/0052-entity-results-land-when-evidence-is-sufficient.md)。
 - LLM 输出、打分、多个候选和来源之间的冲突只产生[候选](GLOSSARY.md)，经人复核后才算确认；代码不能把它们自动标成 `approved`。
 - 合并人物、厂牌等[实体](GLOSSARY.md)走 `peach.entities.merge_entity`，不要另写合并逻辑；合并不可逆。

@@ -17,7 +17,7 @@
 
 ## 采用原则
 
-- **逐字复制，不改副本。** BoardUI 的公开实现建在 React Aria 上，按 [ADR-0031](../adr/0031-frontend-react-boardui-tailwind.md) 把注册表条目的源码逐字复制进 `frontend/src/react/boardui/`，由 `UPSTREAM.sha256` 逐文件核对。需要不同的组合或外观时，在 Peach 自己的目录组合，差异写进 `frontend/src/react/boardui/ORIGIN.md`。
+- **逐字复制，不改副本。** BoardUI 的公开实现建在 React Aria 上，按 [ADR-0031](../adr/0031-frontend-react-boardui-tailwind.md) 把注册表条目的源码逐字复制进 `frontend/src/react/boardui/`，由 `UPSTREAM.sha256` 逐文件核对。需要不同外观时，在组件外包普通元素或在 Peach 目录写组合件，不为局部外观加 lint 例外。差异写进 `frontend/src/react/boardui/ORIGIN.md`。
 - **遗留页走视觉层。** 没有改成 React 的页面由 `frontend/src/ui-kit/` 的共享 HTML 控件与原生键盘行为承担适配。`web/board.css` 是盖在 `web/css/` 上的视觉层，随页面一起加载，没有开关：尺寸、颜色和布局的底稿在 `web/css/`，`board.css` 只做覆盖，选择器权重必须压得过底稿，改样式时两份一起读。
 - **采用视觉与组件语义，不搬框架。** Peach 保留 Vite、FastAPI 与现有媒体行为；视频播放器、照片灯箱、沉浸队列这类没有 Board 等价物的交互保持专用实现，只统一外围卡片与控件。
 - **Pro 只作外观参考。** Pro 模板与图表只参考公开外观与信息层级，不取用收费源码；自有图表不宣称来自 Pro，也不承诺 Pro 更新权益。
@@ -89,5 +89,5 @@
 
 1. 对齐或升级某个上游条目前，按 [`peach-reference-evidence`](../../../.claude/skills/peach-reference-evidence/SKILL.md) 取证：先取实时行为与源码，取不到写「未取得」。
 2. 实测数值、上游哈希与对照过程写进 `docs/reference-snapshots/` 的同主题取证文件（BoardUI 用 `boardui-*`），可变上游原文由 `docs/reference-sources.json` 锁定。
-3. 逐字复制的条目按 `frontend/src/react/boardui/ORIGIN.md` 重新复制、重算 `UPSTREAM.sha256`。
+3. 按 `frontend/src/react/boardui/ORIGIN.md` 复制上游条目。同一提交更新来源记录并重算 `UPSTREAM.sha256`。
 4. 本文件只更新对照表的一行：采用方式、主动差异与理由、证据链接。现行界面规则改在 [界面组件契约](UI_COMPONENT_CONTRACTS.md)。

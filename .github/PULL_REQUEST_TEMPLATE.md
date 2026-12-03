@@ -37,8 +37,8 @@ Refs #
 
 ## AI involvement / AI 参与
 
-<!-- Write "not used" if you didn't use AI. Otherwise describe what it was involved in (design, code, tests, docs, or PR text) and what you actually checked. No prompts or model names are needed, and commits don't need an AI attribution.
-未使用时写「未使用」；使用时说明方案、代码、测试、文档或 PR 文字的参与范围，以及提交者实际检查的内容。无需提示词或模型名称，提交里也不需要加 AI 署名。 -->
+<!-- Write "not used" if you didn't use AI. Otherwise describe what AI contributed and what you checked. Prompts and model names are optional in the PR description. For commit attribution, see CONTRIBUTING.md, "AI involvement and responsibility for submissions".
+未使用时写「未使用」。使用时说明 AI 的参与范围和你实际检查的内容。PR 正文无需提示词或模型名称。提交署名见 CONTRIBUTING.zh-CN.md「AI 参与与提交责任」。 -->
 
 - Involved in / 参与范围:
 - What the submitter checked / 提交者实际检查的内容:
