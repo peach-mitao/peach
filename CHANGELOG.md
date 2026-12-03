@@ -187,6 +187,7 @@ Entries are written for users to scan: one sentence each, saying where something
 - **Review**: Move keyboard focus to a nearby card after processing the current one (#855). / **复核**：处理当前卡片后，键盘焦点会移到相邻卡片（#855）。
 - **Interface**: Pause glass drift after the home page has been idle for six seconds and resume it on interaction (#840). / **界面**：首页静置六秒后暂停玻璃光晕漂移，继续操作时恢复（#840）。
 - **Interface**: Resize cover and avatar crops with the keyboard while player shortcuts stay inactive during cropping (#846). / **界面**：封面和头像取景手柄支持键盘调整，取景时不会触发播放器快捷键（#846）。
+- **Interface**: Reduce background downloads by loading less frequently used pages when opened (#985). / **界面**：打开低频页面时再下载其代码，减少启动后的后台流量（#985）。
 - **Desktop**: Follow the preferred macOS language in the menu bar and Software Update window (#833). / **桌面**：macOS 菜单栏和更新窗口跟随系统首选语言（#833）。
 - **Updates**: Show English and Simplified Chinese release notes in the macOS update window (#833). / **更新**：macOS 更新窗口显示英文和简体中文更新日志（#833）。
 - **Library**: Restore macOS text recognition for promotional text in video screenshots (#833). / **馆藏**：恢复 macOS 上对视频截图里推广文字的识别（#833）。
