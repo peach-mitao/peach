@@ -4,7 +4,7 @@
  * 总要抛一次 thenable，等于多画一帧空白。这里的 `get()` 只在 `preload()` 落地之后调用。
  *
  * 打开页面时装载失败，可能是服务端已经换了一版产物、旧入口指着的 chunk 不在了：服务还活着就整页重载一次拿新入口，
- * 同一会话里短时间内只重载一次；服务端连不上时照常抛错，交给页面的错误边界。空闲预热失败不重载，留到打开时再试。 */
+ * 同一会话里短时间内只重载一次；服务端连不上时照常抛错，交给页面的错误边界。 */
 import { t } from '../../i18n';
 
 export interface RouteChunk<M> {
@@ -14,7 +14,7 @@ export interface RouteChunk<M> {
   get(): M;
 }
 
-const warmers: (() => Promise<unknown>)[] = [];
+const routeLoaders: (() => Promise<unknown>)[] = [];
 const RELOAD_KEY = 'peach.chunkReloadAt';
 const RELOAD_WINDOW_MS = 30_000;
 
@@ -38,7 +38,7 @@ export function routeChunk<M>(load: () => Promise<M>): RouteChunk<M> {
     (module) => { loaded = { module }; return module },
     (error: unknown) => { pending = null; throw error },
   );
-  warmers.push(attempt);
+  routeLoaders.push(attempt);
   return {
     preload: () => attempt().catch(async (error: unknown) => { await recoverStaleBuild(); throw error }),
     get: () => {
@@ -50,19 +50,5 @@ export function routeChunk<M>(load: () => Promise<M>): RouteChunk<M> {
 
 /** 立刻装载全部低频页。直接调用路由表 `page()` 而不经首屏取数的地方（组件测试）先等它。 */
 export function loadRouteChunks(): Promise<void> {
-  return Promise.all(warmers.map(warm => warm())).then(() => {});
-}
-
-/** 首屏稳定后在浏览器空闲时逐个装载全部低频页，之后第一次进入这些页面不再等代码。没有
- *  `requestIdleCallback` 的环境不预热，打开时照常装载。 */
-export function warmRouteChunks(): void {
-  const idle = globalThis.requestIdleCallback;
-  if (typeof idle !== 'function') return;
-  const queue = [...warmers];
-  const next = () => {
-    const warm = queue.shift();
-    if (warm) idle(() => { void warm().catch(() => {}).finally(next) }, { timeout: 10_000 });
-  };
-  if (document.readyState === 'complete') next();
-  else window.addEventListener('load', next, { once: true });
+  return Promise.all(routeLoaders.map(load => load())).then(() => {});
 }

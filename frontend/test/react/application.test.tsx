@@ -17,7 +17,7 @@ beforeEach(async () => {
 }, 30_000);
 afterEach(async () => {
   for (const root of roots) await act(async () => { root.unmount(); });
-  roots.clear(); document.body.innerHTML = ''; vi.useRealTimers(); vi.restoreAllMocks();
+  roots.clear(); document.body.innerHTML = ''; vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals();
 });
 
 async function load() {
@@ -70,6 +70,31 @@ it('同宿主重复挂载沿用实际 Application，一次后退只打开一次�
   });
   await act(async () => { await new Promise(resolve => { setTimeout(resolve, 0); }); });
   expect(vi.mocked(capabilities.openOverlay).mock.calls).toEqual([[{ kind: 'item', id: 7 }]]);
+});
+
+it('首屏预取完成后，其他低频页面仍等到打开时才装载', async () => {
+  const { routeChunk } = await import('../../src/react/router/route-chunk');
+  const { openManagedRoute } = await import('../../src/history');
+  const load = vi.fn(async () => ({ Page: 'page' }));
+  const chunk = routeChunk(load);
+  const idle: (() => void)[] = [];
+  const fetchPage = vi.fn(async () => Response.json({ items: [] }));
+  vi.stubGlobal('fetch', fetchPage);
+  vi.stubGlobal('requestIdleCallback', (callback: () => void) => idle.push(callback));
+  boot.initialize.mockImplementation(() => { void runtime.residents.loadRouter(actions()); });
+  await act(async () => { roots.add(runtime.mountApplication(host())); });
+  await act(async () => {
+    await openManagedRoute('/playlists', {}, {
+      container: host(),
+      isCurrent: vi.fn(() => false).mockReturnValueOnce(true),
+    });
+  });
+  expect(fetchPage).toHaveBeenCalledWith('/api/playlists', expect.anything());
+  window.dispatchEvent(new Event('load'));
+  while (idle.length) await act(async () => { idle.shift()!(); });
+  expect(load).not.toHaveBeenCalled();
+  await chunk.preload();
+  expect(load).toHaveBeenCalledTimes(1);
 });
 
 it('实际卸载后立即重挂同宿主重新初始化，旧资源信号已取消', async () => {
