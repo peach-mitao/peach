@@ -34,4 +34,5 @@ VIDEO_MEDIUM = 1
 #: 旧任务行与补全记录里的界面文字转成 code（ADR-0159 第五条）。模板措辞改了就加一，升级时按新措辞再认一遍。
 INTERFACE_TEXT_CODES = 1
 #: 旧扫描登记成作品的 NFO、海报、剧照与截图缩略图从账本删行（`sidecar_asset_repair`）。判据改了就加一，升级时再对存量做一遍。
-SIDECAR_ASSETS = 1
+#: 2：平铺目录中多个分卷共用的番号封面改认侧车，清退旧图片资产行。
+SIDECAR_ASSETS = 2
