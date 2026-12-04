@@ -28,6 +28,7 @@ import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
+from functools import partial
 from pathlib import PureWindowsPath
 from urllib.parse import quote
 
@@ -94,6 +95,19 @@ from .user_messages import UserFacingError, error_fields, message_fields, nested
 
 
 LOGGER = logging.getLogger(__name__)
+
+
+def _prewarm_ingested_asset(media_engine: MediaEngine, filesystem: FilesystemBackend,
+                            service: TranscodeService, asset_id: int) -> None:
+    asset = media_engine.asset(asset_id)
+    if (asset.location == "online" or
+            PureWindowsPath(asset.path or "").suffix.lower() not in REMUX_SUFFIXES):
+        return
+    try:
+        source, stat = filesystem.located(asset)
+    except MediaUnavailable:
+        return
+    service.queue_remux(asset_id, source, stat)
 
 #: 这个进程的构建身份，打包时埋在包根，进程内不变。源码运行时没有第二份代码，是 None。
 #: 换生产托盘的脚本靠它确认跑起来的正是这次打出的包：版本号一次发布只推一格，同一个
@@ -818,17 +832,6 @@ def create_app(
         lambda: web_follow.w_follow_check(contract, {"automatic": True}),
         available=sync is None or not sync.read_only,
     )
-    def prewarm_ingested_asset(asset_id: int) -> None:
-        asset = media_engine.asset(asset_id)
-        if (asset.location == "online" or
-                PureWindowsPath(asset.path or "").suffix.lower() not in REMUX_SUFFIXES):
-            return
-        try:
-            source, stat = filesystem.located(asset)
-        except MediaUnavailable:
-            return
-        transcode_service.queue_remux(asset_id, source, stat)
-
     push_discovery = PushDiscoveryService(
         state_root=settings.follow_state_root,
         secrets_root=settings.secrets_root,
@@ -838,7 +841,7 @@ def create_app(
         available=_writer(sync),
         ffprobe=resolver.ffprobe,
         after_ingest=contract.cache_bust,
-        after_asset_ingest=prewarm_ingested_asset,
+        after_asset_ingest=partial(_prewarm_ingested_asset, media_engine, filesystem, transcode_service),
     )
     # 云下载：远端完成后的文件由推送发现登记，这里只对账与兜底定向登记。凭据只在本机。
     from .download_postprocess import enqueue as enqueue_download_postprocess
