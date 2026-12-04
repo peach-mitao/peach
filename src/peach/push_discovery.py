@@ -726,6 +726,7 @@ class PushDiscoveryService:
         debounce: float = DEBOUNCE_SECONDS, settle: float = SETTLE_SECONDS,
         ffprobe: Callable[[], object] | None = None,
         after_ingest: Callable[[], None] | None = None,
+        after_asset_ingest: Callable[[int], None] | None = None,
     ):
         self.settings = PushDiscoverySettings(state_root)
         #: 取 ffprobe 的回调，登记完视频当场探时长用；每次现取，装上 FFmpeg 不必重启。
@@ -733,6 +734,7 @@ class PushDiscoveryService:
         #: 登记落库之后调一次。入库走 `scan` 自己的连接，不经过 `write_transaction`，
         #: 服务里的聚合缓存靠它作废，新文件才会立刻出现在统计与复核里。
         self.after_ingest = after_ingest
+        self.after_asset_ingest = after_asset_ingest
         self.secret = WebhookSecret(secrets_root)
         self.db_path = Path(db_path)
         self.declared_roots = {key: tuple(value) for key, value in declared_roots.items()}
@@ -821,6 +823,11 @@ class PushDiscoveryService:
             reattach_in(self.db_path, [result.asset_id] if result.new else [])
             if notify and result.new and not move_from and result.asset_id:
                 self._notify(result.asset_id)
+            if result.asset_id and self.after_asset_ingest:
+                try:
+                    self.after_asset_ingest(result.asset_id)
+                except Exception:
+                    LOGGER.exception("Post-ingest media preparation failed for asset %s", result.asset_id)
         if result.found and self.after_ingest:
             self.after_ingest()
         return result.found

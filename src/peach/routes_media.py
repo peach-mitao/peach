@@ -482,8 +482,9 @@ def stream_plan(request: Request, id: int, session: str = "", mode: str = "", de
     reason = plan.reason
     if conversion and state.transcode_service.remuxes(
             source_path, session=session, registry=state.stream_sessions, decode=capabilities, stat=source_stat):
-        # 视频浏览器解得了，只差音轨、`hev1` 标签或容器（`.ts` 一类）：`/stream` 整片换封装，不重编码视频。
-        conversion, reason = False, "remux"
+        # 冷缓存先走现有分片，不能让首字节等整片 MP4 写完；准备好的缓存下次直接 Range。
+        if state.transcode_service.cached_remux(id, source_stat) is not None:
+            conversion, reason = False, "remux"
     original_trial = conversion and state.transcode_service.original_playable(
         source_path, session=session, registry=state.stream_sessions, decode=capabilities, stat=source_stat)
     original_mime = "video/x-matroska" if source_path.suffix.lower() == ".mkv" else "video/mp4"
@@ -527,6 +528,24 @@ def stream_plan(request: Request, id: int, session: str = "", mode: str = "", de
         result.update(src=f"/stream?id={id}&original=1&session={quote(session, safe='')}",
                       mime_type=original_mime, fallback_src=source, fallback_mime_type="video/mp4")
     return _record_stream_plan(state, id, source_path, result, started, located, capabilities)
+
+
+@router.post("/api/stream-prewarm")
+def stream_prewarm(request: Request, payload: dict, args: dict[str, str] = Depends(require_auth)):
+    """显式请求提前换封装；队列满或失败都不阻断当前播放。"""
+    try:
+        asset_id = int(payload.get("id"))
+    except (TypeError, ValueError):
+        return JSONResponse({"error": "invalid id"}, status_code=400)
+    state = request.app.state
+    asset = state.media_engine.asset(asset_id)
+    if asset.location == "online":
+        return {"status": "skipped"}
+    source, stat = state.media_engine.filesystem.located(asset)
+    status = state.transcode_service.queue_remux(
+        asset_id, source, stat, decode=parse_decode(str(payload.get("decode") or "")),
+    )
+    return {"status": status}
 
 
 def _record_stream_plan(state, asset_id: int, source: Path, plan: dict, started: float, located: float,

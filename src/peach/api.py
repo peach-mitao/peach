@@ -28,6 +28,7 @@ import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
+from pathlib import PureWindowsPath
 from urllib.parse import quote
 
 from fastapi import FastAPI, Request
@@ -88,7 +89,7 @@ from .routes_media import AVATAR_CACHE_SECONDS, MEDIA_CACHE_SECONDS  # noqa: F40
 from .segments import HlsSegmentService
 from .streaming import StreamSessionRegistry, shutdown_stream_executor
 from .sync import LedgerSync
-from .transcodes import TranscodeService
+from .transcodes import REMUX_SUFFIXES, TranscodeService
 from .user_messages import UserFacingError, error_fields, message_fields, nested_message, response_status
 
 
@@ -817,6 +818,17 @@ def create_app(
         lambda: web_follow.w_follow_check(contract, {"automatic": True}),
         available=sync is None or not sync.read_only,
     )
+    def prewarm_ingested_asset(asset_id: int) -> None:
+        asset = media_engine.asset(asset_id)
+        if (asset.location == "online" or
+                PureWindowsPath(asset.path or "").suffix.lower() not in REMUX_SUFFIXES):
+            return
+        try:
+            source, stat = filesystem.located(asset)
+        except MediaUnavailable:
+            return
+        transcode_service.queue_remux(asset_id, source, stat)
+
     push_discovery = PushDiscoveryService(
         state_root=settings.follow_state_root,
         secrets_root=settings.secrets_root,
@@ -826,6 +838,7 @@ def create_app(
         available=_writer(sync),
         ffprobe=resolver.ffprobe,
         after_ingest=contract.cache_bust,
+        after_asset_ingest=prewarm_ingested_asset,
     )
     # 云下载：远端完成后的文件由推送发现登记，这里只对账与兜底定向登记。凭据只在本机。
     from .download_postprocess import enqueue as enqueue_download_postprocess
@@ -973,6 +986,7 @@ def create_app(
             await asyncio.to_thread(tunnel_manager.stop)
             http_transport.close()
             follow_media_resolver.close()
+            transcode_service.close()
             hls_plan_executor.shutdown(wait=False, cancel_futures=True)
             shutdown_stream_executor()
 

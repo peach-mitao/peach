@@ -395,12 +395,78 @@ class TranscodeServiceTests(unittest.TestCase):
                 path, transcoded = service.browser_path(9, source)
 
             self.assertTrue(transcoded and path.is_file())
+            self.assertTrue(path.name.endswith("-copy.mp4"), path.name)
             transcodes = [command for command in commands if "ffprobe" not in command[0]]
             self.assertEqual(len(transcodes), 1)
             self.assertEqual(transcodes[0][transcodes[0].index("-c:v") + 1], "copy")
             self.assertEqual(transcodes[0][transcodes[0].index("-c:a") + 1], "copy")
             self.assertNotIn("h264_nvenc", transcodes[0])
             self.assertNotIn("libx264", transcodes[0])
+
+    def test_decodable_mkv_mov_and_avi_are_remux_candidates(self):
+        from peach.transcodes import _MediaProfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            service = TranscodeService(
+                _Resolver(root / "ffmpeg", root / "ffprobe"), root / "cache",
+            )
+            for suffix in (".mkv", ".mov", ".avi"):
+                source = root / f"movie{suffix}"
+                source.write_bytes(b"video")
+                with self.subTest(suffix=suffix), patch.object(
+                    service, "_probe", return_value=_MediaProfile("h264", "yuv420p", "ac3"),
+                ):
+                    self.assertTrue(service.remuxes(source))
+
+    def test_prewarm_is_bounded_deduplicated_and_versioned(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            source = root / "movie.mkv"
+            source.write_bytes(b"first")
+            service = TranscodeService(_Resolver(root / "ffmpeg", root / "ffprobe"), root / "cache")
+            started = threading.Event()
+            release = threading.Event()
+
+            def prepare(*_args):
+                started.set()
+                release.wait(2)
+
+            with patch.object(service, "_prepare_remux", side_effect=prepare) as prepare_job:
+                first = source.stat()
+                self.assertEqual(service.queue_remux(1, source, first), "queued")
+                self.assertTrue(started.wait(1))
+                self.assertEqual(service.queue_remux(1, source, first), "queued")
+                source.write_bytes(b"second version")
+                second = source.stat()
+                self.assertEqual(service.queue_remux(1, source, second), "queued")
+                self.assertEqual(service.queue_remux(2, source, second), "queued")
+                self.assertEqual(service.queue_remux(3, source, second), "queued")
+                self.assertEqual(service.queue_remux(4, source, second), "busy")
+                self.assertEqual(prepare_job.call_count, 1)
+                release.set()
+                service._prewarm_executor.shutdown(wait=True)
+                self.assertEqual(prepare_job.call_count, 4)
+            service.close()
+            self.assertEqual(service.queue_remux(5, source, second), "busy")
+
+    def test_prewarm_cache_uses_source_size_and_mtime(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            source = root / "movie.mkv"
+            source.write_bytes(b"first")
+            service = TranscodeService(_Resolver(root / "ffmpeg", root / "ffprobe"), root / "cache")
+            first = source.stat()
+            target = service._cache_target(1, first, 0, copy=True)
+            target.parent.mkdir(parents=True)
+            target.write_bytes(b"mp4")
+            self.assertEqual(service.queue_remux(1, source, first), "ready")
+            restarted = TranscodeService(_Resolver(root / "ffmpeg", root / "ffprobe"), root / "cache")
+            self.assertEqual(restarted.cached_remux(1, first), target)
+            source.write_bytes(b"second version")
+            self.assertIsNone(service.cached_remux(1, source.stat()))
+            restarted.close()
+            service.close()
 
     def _hevc_path(self, decode, *, pixel_format="yuv420p", tag="hvc1", audio="aac"):
         """按浏览器报的 `decode` 取一部 HEVC MP4 的播放路径；回 (路径, 是否产物, 编码命令)。"""

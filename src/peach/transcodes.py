@@ -7,6 +7,7 @@ import subprocess
 import threading
 import time
 import uuid
+from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -18,9 +19,8 @@ from .mp4index import composition_offsets_present
 
 
 BROWSER_NATIVE_SUFFIXES = frozenset({".mp4", ".m4v", ".webm", ".ogv", ".ogg"})
-#: MPEG-TS 一类容器：浏览器的 `<video>` 不认，但里面常是浏览器解得了的 H.264／HEVC。
-#: 起播前先探编码，解得了就整片换封装成 MP4（`-copy` 缓存），不按 6 秒分片重编码。
-REMUX_SUFFIXES = frozenset({".ts", ".m2ts", ".mts"})
+#: 容器不一定能由浏览器直放，但里面的视频轨可以原样进入 MP4。
+REMUX_SUFFIXES = frozenset({".ts", ".m2ts", ".mts", ".mkv", ".mov", ".avi"})
 DIRECT_MP4_PIXEL_FORMATS = frozenset({"yuv420p", "yuvj420p"})
 #: 原文件试播时浏览器普遍能出声的音轨；AC-3、DTS、PCM 这类多半静音照放，不报错也就不会回退。
 ORIGINAL_AUDIO_CODECS = frozenset({"", "aac", "mp3", "opus", "flac", "vorbis"})
@@ -151,6 +151,12 @@ class TranscodeService:
         #: 探测失败的文件到冷却结束的时刻（`time.monotonic()`），键同上。
         self._failed_probes: dict[tuple[str, int, int], float] = {}
         self._probing: dict[tuple[str, int, int], threading.Lock] = {}
+        self._prewarm_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="PeachRemux")
+        self._prewarm_guard = threading.RLock()
+        self._prewarm_jobs: dict[tuple[int, int, int], tuple[Future[None], str]] = {}
+        self._prewarm_closed = False
+        from .streaming import StreamSessionRegistry
+        self._prewarm_sessions = StreamSessionRegistry()
 
     @staticmethod
     def needs_transcode(source: Path) -> bool:
@@ -183,8 +189,7 @@ class TranscodeService:
         MP4 只认浏览器报了能力的 HEVC。H.264 配不兼容音轨仍走原来的转码分片：那条路起播快，
         H.264 重编码在任何机器上都跟得上，没理由为它改行为。
 
-        `.ts`、`.m2ts`、`.mts` 只是容器浏览器不认：视频流解得了（H.264 8 位，或报了能力的 HEVC）
-        就整片换封装，换一次之后命中缓存，拖动也准。
+        非 MP4 容器里的视频轨解得了（H.264 8 位，或报了能力的 HEVC）就整片换封装。
         """
         suffix = source.suffix.lower()
         if suffix not in {".mp4", ".m4v"} | REMUX_SUFFIXES or self.resolver.ffprobe() is None:
@@ -195,6 +200,64 @@ class TranscodeService:
         return bool(profile and profile.video_codec == "hevc" and video_decodes(profile, decode)
                     and not profile.decode_order_timestamps
                     and not self._browser_compatible(source, profile, decode))
+
+    def cached_remux(self, asset_id: int, stat) -> Path | None:
+        """只查已完成的码流复制缓存，不等待生成中的整片文件。"""
+        target = self._cache_target(asset_id, stat, 0, copy=True)
+        try:
+            if target.is_file() and target.stat().st_size:
+                _touch(target)
+                return target
+        except OSError:
+            pass
+        return None
+
+    def queue_remux(self, asset_id: int, source: Path, stat, *,
+                    decode: frozenset[str] = frozenset()) -> str:
+        """有界准备换封装缓存；播放与入库请求都不等待整片转换。"""
+        if (source.suffix.lower() not in REMUX_SUFFIXES or
+                self.resolver.ffmpeg() is None or self.resolver.ffprobe() is None):
+            return "skipped"
+        if self.cached_remux(asset_id, stat) is not None:
+            return "ready"
+        key = (asset_id, stat.st_size, stat.st_mtime_ns)
+        with self._prewarm_guard:
+            if self._prewarm_closed:
+                return "busy"
+            if key in self._prewarm_jobs:
+                return "queued"
+            if len(self._prewarm_jobs) >= 4:
+                return "busy"
+            session = f"prewarm-{uuid.uuid4().hex}"
+            future = self._prewarm_executor.submit(
+                self._prepare_remux, asset_id, source, stat, decode, session,
+            )
+            self._prewarm_jobs[key] = (future, session)
+            future.add_done_callback(lambda done: self._finish_remux(key, done))
+        return "queued"
+
+    def _prepare_remux(self, asset_id: int, source: Path, stat,
+                       decode: frozenset[str], session: str) -> None:
+        try:
+            if self.remuxes(source, session=session, registry=self._prewarm_sessions,
+                            stat=stat, decode=decode):
+                self.browser_path(asset_id, source, session=session,
+                                  registry=self._prewarm_sessions, stat=stat, decode=decode)
+        except (OSError, TranscodeUnavailable, TranscodeCancelled, TranscodeCapacityDenied):
+            logger.warning("Background remux failed for asset %s", asset_id, exc_info=True)
+
+    def _finish_remux(self, key: tuple[int, int, int], future: Future[None]) -> None:
+        with self._prewarm_guard:
+            if self._prewarm_jobs.get(key, (None,))[0] is future:
+                del self._prewarm_jobs[key]
+
+    def close(self) -> None:
+        with self._prewarm_guard:
+            self._prewarm_closed = True
+            jobs = tuple(self._prewarm_jobs.values())
+        for _future, session in jobs:
+            self._prewarm_sessions.cancel(session)
+        self._prewarm_executor.shutdown(wait=False, cancel_futures=True)
 
     def hls_mode(self, source: Path, *, session: str = "", registry=None, stat=None) -> str:
         """分片所需处理：兼容视频保留码流，音轨单独判断。
@@ -391,8 +454,7 @@ class TranscodeService:
                      decode: frozenset[str]) -> tuple[bool, _MediaProfile | None, bool]:
         """原片能不能直放：返回（直放、起播前探到的画像、只换封装）。
 
-        只有起播前就知道画像的 MP4 与 `REMUX_SUFFIXES` 容器才按能力换封装：MKV 这类要转码时才探测，
-        文件名得先定。"""
+        容器里的视频轨能解就以码流复制生成一份独立缓存。"""
         remux_container = source.suffix.lower() in REMUX_SUFFIXES
         if self.needs_transcode(source) and not remux_container:
             return False, None, False

@@ -743,6 +743,15 @@ class IngestNotifiesTests(_ServiceCase):
         self.assertFalse(service._ingest("local", self.ledger("local", "gone.mp4")))
         self.assertEqual(notified, [True])
 
+    def test_registered_video_announces_its_asset_for_background_preparation(self):
+        (self.media / "a.mkv").write_bytes(b"video")
+        announced = []
+        service = self.service(after_asset_ingest=announced.append)
+        self.assertTrue(service._ingest("local", self.ledger("local", "a.mkv")))
+        with sqlite3.connect(self.db) as connection:
+            asset_id = connection.execute("SELECT id FROM asset WHERE path=?", (self.ledger("local", "a.mkv"),)).fetchone()[0]
+        self.assertEqual(announced, [asset_id])
+
 
 class _HangingObserver:
     """`schedule` 卡住的 watchdog 监视器替身：`release` 放行之前一直停在那里。"""

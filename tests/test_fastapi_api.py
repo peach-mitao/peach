@@ -3958,6 +3958,41 @@ class FastApiContractTests(unittest.IsolatedAsyncioTestCase):
             original = await self.client.get(plan["original_src"] + "&t=secret", headers={"Range": "bytes=0-3"})
             self.assertEqual(original.status_code, 206)
             self.assertEqual(original.headers["content-type"], "video/x-matroska")
+            ready = service._cache_target(1, source.stat(), service.hardware.max_height(), copy=True)
+            ready.parent.mkdir(parents=True, exist_ok=True)
+            ready.write_bytes(b"prepared mp4")
+            warm_plan = (await self.client.get("/api/stream-plan?id=1&session=mkv-ready&t=secret")).json()
+            self.assertEqual((warm_plan["protocol"], warm_plan["reason"]), ("range", "remux"))
+            response = await self.client.get(warm_plan["src"] + "&t=secret", headers={"Range": "bytes=0-7"})
+            self.assertEqual((response.status_code, response.content), (206, b"prepared"))
+
+    async def test_detail_can_queue_remux_without_waiting_for_the_whole_file(self):
+        from unittest.mock import ANY
+        from support.mkv import minimal_mkv
+
+        source = self.media_root / "clip.mkv"
+        source.write_bytes(minimal_mkv())
+        with closing(sqlite3.connect(self.db)) as connection, connection:
+            connection.execute("UPDATE asset SET path=? WHERE id=1", (str(source),))
+        service = self.app.state.transcode_service
+        with patch.object(service, "queue_remux", return_value="queued") as queue:
+            response = await self.client.post("/api/stream-prewarm?t=secret", json={"id": 1, "decode": "hevc,bogus"})
+        self.assertEqual((response.status_code, response.json()), (200, {"status": "queued"}))
+        queue.assert_called_once_with(1, source, ANY, decode=frozenset({"hevc"}))
+        invalid = await self.client.post("/api/stream-prewarm?t=secret", json={"id": "bad"})
+        self.assertEqual(invalid.status_code, 400)
+
+    async def test_newly_ingested_remux_candidate_enters_the_background_queue(self):
+        from unittest.mock import ANY
+        from support.mkv import minimal_mkv
+
+        source = self.media_root / "new.mkv"
+        source.write_bytes(minimal_mkv())
+        with closing(sqlite3.connect(self.db)) as connection, connection:
+            connection.execute("UPDATE asset SET path=? WHERE id=1", (str(source),))
+        with patch.object(self.app.state.transcode_service, "queue_remux") as queue:
+            self.app.state.push_discovery.after_asset_ingest(1)
+        queue.assert_called_once_with(1, source, ANY)
 
     async def test_mkv_with_a_silent_audio_track_skips_the_original_trial(self):
         """AC-3 这类音轨浏览器静音照放、不报错，回退触发不了：不给原文件地址，直接走分片。"""
@@ -4049,8 +4084,8 @@ class FastApiContractTests(unittest.IsolatedAsyncioTestCase):
         from peach.ffmpeg import BinaryChoice
         from peach.transcodes import _MediaProfile
         service = self.app.state.transcode_service
-        cases = (("aac", "standard-http-range"), ("ac3", "remux"))
-        for audio, reason in cases:
+        cases = (("aac", "range", "standard-http-range"), ("ac3", "hls", "standard-http-range"))
+        for audio, protocol, reason in cases:
             with self.subTest(audio=audio), \
                     patch.object(service.resolver, "ffprobe", return_value=BinaryChoice(Path("ffprobe"), "test")), \
                     patch.object(service, "_probe",
@@ -4058,14 +4093,15 @@ class FastApiContractTests(unittest.IsolatedAsyncioTestCase):
                 service._native_profiles.clear()
                 plan = (await self.client.get(
                     "/api/stream-plan?id=1&session=s&decode=hevc,hevc10,bogus&t=secret")).json()
-                self.assertEqual((plan["protocol"], plan["reason"]), ("range", reason))
-                self.assertEqual(plan["src"], "/stream?id=1&session=s&decode=hevc,hevc10")
+                self.assertEqual((plan["protocol"], plan["reason"]), (protocol, reason))
+                if protocol == "range":
+                    self.assertEqual(plan["src"], "/stream?id=1&session=s&decode=hevc,hevc10")
                 service._native_profiles.clear()
                 plain = (await self.client.get("/api/stream-plan?id=1&session=s&t=secret")).json()
                 self.assertEqual(plain["protocol"], "hls")
 
     async def test_transport_stream_with_h264_is_remuxed_without_reporting_capabilities(self):
-        """`.ts` 里是 H.264：不报解码能力也走整片换封装（Range），HEVC 没报能力仍走转码分片。"""
+        """`.ts` 冷缓存先走分片，缓存就绪后走 Range；HEVC 没报能力仍走转码分片。"""
         ts = self.media_root / "recording.ts"
         ts.write_bytes(b"ts-source")
         con = sqlite3.connect(self.db)
@@ -4079,16 +4115,20 @@ class FastApiContractTests(unittest.IsolatedAsyncioTestCase):
         from peach.ffmpeg import BinaryChoice
         from peach.transcodes import _MediaProfile
         service = self.app.state.transcode_service
-        cases = (("h264", "range", "remux"), ("hevc", "hls", None))
-        for codec, protocol, reason in cases:
+        cases = (("h264", "hls"), ("hevc", "hls"))
+        for codec, protocol in cases:
             with self.subTest(codec=codec), \
                     patch.object(service.resolver, "ffprobe", return_value=BinaryChoice(Path("ffprobe"), "test")), \
                     patch.object(service, "_probe", return_value=_MediaProfile(codec, "yuv420p", "aac", 13.5)):
                 service._native_profiles.clear()
                 plan = (await self.client.get("/api/stream-plan?id=4&session=s&t=secret")).json()
                 self.assertEqual(plan["protocol"], protocol)
-                if reason:
-                    self.assertEqual((plan["reason"], plan["src"]), (reason, "/stream?id=4&session=s"))
+                if codec == "h264":
+                    ready = service._cache_target(4, ts.stat(), 0, copy=True)
+                    ready.parent.mkdir(parents=True, exist_ok=True)
+                    ready.write_bytes(b"prepared mp4")
+                    warm = (await self.client.get("/api/stream-plan?id=4&session=warm&t=secret")).json()
+                    self.assertEqual((warm["protocol"], warm["reason"]), ("range", "remux"))
 
     async def test_unprobeable_file_without_duration_gets_range_and_a_404_playlist(self):
         """moov 缺失的文件 ffprobe 读不出、账本也没时长：计划回 Range，播放列表回 404，不是 500。"""
