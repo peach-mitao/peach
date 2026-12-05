@@ -48,6 +48,7 @@ sync = [
 ]
 metadata = [
     "test_junk_visual.py", "test_custom_metadata.py", "test_scraping_access.py", "test_browser_transport.py", "test_metadata*.py",
+    "test_library_adoption.py",
     "test_follow_source_browser_login.py",
     "test_genre_taxonomy.py", "test_processing_control.py", "test_processing_traffic.py",
     "test_processing_inventory.py", "test_fc2*.py", "test_local_poster.py", "test_media_io.py",
@@ -116,7 +117,7 @@ delivery = [
 # 的域映射门槛会在本地就红。
 web = [
     "test_ai_inference.py", "test_ai_library.py", "test_ai_openai_oauth.py",
-    "test_web_media_directory.py",
+    "test_web_media_directory.py", "test_library_adoption.py",
     "test_frontend_build.py", "test_frontend_preflight.py", "test_web_ui.py", "test_web_js.py",
     "test_web_e2e.py", "test_tag_management.py", "test_subtitle_search.py", "test_subtitle_memory.py",
     "test_legacy_shell_routes.py", "test_web_perf.py", "test_copy_final_state.py", "test_agency_entity.py",
@@ -249,6 +250,7 @@ follow = [
 # 模块名与测试文件名对不上，按名字推不出来，不指明就退化成 full。
 "src/peach/library_processing.py" = ["metadata", "web"]
 "src/peach/library_processing_scope.py" = ["metadata", "web"]
+"src/peach/library_adoption.py" = ["metadata", "web"]
 "src/peach/local_poster.py" = ["metadata", "web"]
 "src/peach/media_io.py" = ["metadata", "media", "tooling"]
 "src/peach/processing_control.py" = ["media", "metadata", "web"]

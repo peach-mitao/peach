@@ -1186,6 +1186,9 @@
       "genreEmpty": "要收录的 genre 是空的",
       "tagNameInvalid": "标签名须为 1 到 80 个字符，且不能是出演者标记"
     },
+    "libraryAdoption": {
+      "groupsInvalid": "试跑请选择资料、封面或两者"
+    },
     "libraryProcessing": {
       "currentVideoChanged": "当前影片已变化或不在采集外部资料，请刷新后重试",
       "taskChanged": "任务已变化，请刷新页面后重试",

@@ -201,12 +201,14 @@
 | GET | `/api/tasks/{run_id}` | 一轮任务的详情 |
 | POST | `/api/tasks/{run_id}/control` | 暂停、继续、取消 |
 | GET、POST | `/api/library-processing` | 馆藏处理的状态与控制 |
+| POST | `/api/library-adoption/preview` | 只读试跑已登记媒体目录中的本地 NFO 和封面 |
 | GET | `/api/library-processing/issues` | 馆藏处理的问题记录，分页见上文 |
 | POST | `/api/scraping/check-all` | 检查全部来源连接 |
 | GET | `/api/background-issues` | 待处理事项 |
 | GET | `/api/notification-context` | 通知中心的配置建议与启动诊断摘要 |
 
 - `POST /api/library-processing` 按 `job_id` 暂停、继续、取消或归档结束提示。`stopping` 仍占着当前范围，`cancelled` 不自动恢复。`scope=new` 在启动时解析成固定的资产集合，不能和 `asset_ids` 或失败重试混用。状态只返回新入库数量，不下发内部处理路径。
+- `POST /api/library-adoption/preview` 请求体为 `{"directory":"R:\\Library","groups":["metadata","covers"]}`，`directory` 必须在已登记的媒体根内；`groups` 可省略，默认两类。返回 `counts`、`reasons`、至多 200 条 `rows`、`truncated`、`complete` 和 `fingerprint`。试跑不写账本或媒体；`fingerprint` 只标识这次观察，不能当成导入授权。`complete=false` 表示有子目录不可读取。当前仅盘点本地边车，尚无导入、撤回或 Jellyfin/Emby 同步入口。
 - `POST /api/scraping/check-all` 带 `retry_failed: true` 时只重检上一轮没取到的网络与 HTTP 目标，其余结果保留；登录和冷却问题走各自的恢复入口。
 - 顶栏通知中心用 `/api/background-issues` 的待处理事项和 `/api/result-updates` 的入库通知，展开后才读 `/api/player/recent`。`/api/notification-context` 的配置建议与诊断摘要只给运行 Peach 那台电脑上的客户端，不缓存。
 

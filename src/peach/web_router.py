@@ -67,6 +67,7 @@ from .web_entity import (
 )
 from .web_downloads import (q_downloads, w_download_cancel, w_download_postprocess,
                             w_download_submit)
+from .library_adoption import w_library_adoption_preview
 from .web_resource_search import q_resource_search
 from .web_search import q_search_recommendations
 from .web_jav_detail import q_jav_detail, q_jav_resources, q_jav_reviews, w_jav_cover
@@ -490,6 +491,7 @@ POST_HANDLERS = {
     "/api/downloads/cancel": w_download_cancel,
     "/api/downloads/postprocess": w_download_postprocess,
     "/api/library-processing": w_library_processing,
+    "/api/library-adoption/preview": w_library_adoption_preview,
     "/api/thumbnail-jobs": w_thumbnail_jobs,
     "/api/scraping/settings": w_scraping_settings,
     "/api/scraping/cover": w_scraping_cover,
@@ -570,6 +572,7 @@ POST_HANDLERS = {
 #: 不该拦它们——「查找」只联网、「存凭据」只写本机 secrets 文件，都不碰账本。
 #: 追更的「查找」在只读端被拦成 409 是实测踩到的。
 READ_ONLY_POST_ROUTES = frozenset({
+    "/api/library-adoption/preview",
     "/api/catalog-membership/preview",
     "/api/tag-management/preview",
     "/api/media-processing",

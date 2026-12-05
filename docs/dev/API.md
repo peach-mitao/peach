@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/dev/API.md sha256:4f92183f1d6c -->
+<!-- translated-from: docs/zh-CN/dev/API.md sha256:6903ea8f49a6 -->
 
 # API reference
 
@@ -203,12 +203,14 @@ Userscript endpoints all use the dedicated token (see "Authentication and permis
 | GET | `/api/tasks/{run_id}` | Details of one task run |
 | POST | `/api/tasks/{run_id}/control` | Pause, resume, cancel |
 | GET, POST | `/api/library-processing` | Status and control of library processing |
+| POST | `/api/library-adoption/preview` | Read-only inventory of local NFO and posters in a registered media directory |
 | GET | `/api/library-processing/issues` | Issue records of library processing; pagination as above |
 | POST | `/api/scraping/check-all` | Check connections to all sources |
 | GET | `/api/background-issues` | Pending items |
 | GET | `/api/notification-context` | Configuration suggestions and startup diagnostic summary for the notification center |
 
 - `POST /api/library-processing` pauses, resumes, cancels, or archives the end notice by `job_id`. `stopping` still occupies the current scope, and `cancelled` doesn't resume automatically. `scope=new` resolves to a fixed set of assets at startup and can't be combined with `asset_ids` or failure retries. Status returns only the count of newly imported items and doesn't expose internal processing paths.
+- `POST /api/library-adoption/preview` accepts `{"directory":"R:\\Library","groups":["metadata","covers"]}`. The directory must be inside a registered media root; groups default to both. The response includes `counts`, `reasons`, up to 200 `rows`, `truncated`, `complete`, and `fingerprint`. The dry run writes neither ledger nor media. The fingerprint identifies this observation and does not authorize an import. `complete=false` means a child directory could not be read. This phase inventories local sidecars only; import, rollback, and Jellyfin/Emby sync endpoints are not available yet.
 - With `retry_failed: true`, `POST /api/scraping/check-all` rechecks only the network and HTTP targets that weren't reached in the previous round, keeping other results; sign-in and cooldown problems go through their own recovery entry points.
 - The notification center in the top bar uses pending items from `/api/background-issues` and ingest notices from `/api/result-updates`, and reads `/api/player/recent` only after it's expanded. The configuration suggestions and diagnostic summary from `/api/notification-context` are given only to clients on the computer running Peach, and aren't cached.
 

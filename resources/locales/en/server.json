@@ -1186,6 +1186,9 @@
       "genreEmpty": "The genre to add is empty",
       "tagNameInvalid": "Tag names must be 1 to 80 characters and can't be a performer marker"
     },
+    "libraryAdoption": {
+      "groupsInvalid": "Select metadata, covers, or both for the dry run"
+    },
     "libraryProcessing": {
       "currentVideoChanged": "The current video changed or isn't fetching external metadata. Refresh and try again",
       "taskChanged": "The task changed. Refresh the page and try again",
