@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/guide/JAV_BROWSER.md sha256:009ee58b8eb2 -->
+<!-- translated-from: docs/zh-CN/guide/JAV_BROWSER.md sha256:69e0cd8ea39a -->
 
 # Add JAV from browser
 
@@ -13,7 +13,7 @@ Not covered here: how to configure indexers (see [Resource search configuration]
 ## Before you start
 
 - Run Peach on a device that is allowed to modify the database. Read-only devices don't accept adds from the browser.
-- Set up at least one download channel and fill in its target directory:
+- You can skip download setup when checking your library. To start downloads, configure a channel and its target directory:
   - Cloud download: add a cloud drive library, and configure the cloud download account, target directory, and mount path. Cloud drives connected through CloudDrive2 are filtered by the cloud download capability that each directory reports; PikPak can also be connected directly. Cloud drives such as 光鸭 (Guangya) appear in the list only if the current connector confirms they support cloud download.
   - Local download: configure qBittorrent. See [Local download](LOCAL_DOWNLOAD.md).
 - Install a userscript manager that supports the GM API in your browser. Follow the [official Tampermonkey installation and browser instructions](https://www.tampermonkey.net/).
@@ -24,7 +24,7 @@ CloudDrive2 reports separately for each cloud drive whether it can submit cloud 
 
 1. On the computer running Peach, open **Settings → Downloads → Add JAV from browser**.
 2. Click **Install Peach userscript** to have the userscript manager install the script bundled with the current Peach. The public install page is on [Sleazy](https://sleazyfork.org/zh-CN/scripts/600821).
-3. Choose the default download channel, click **Enable and generate token**, then click **Copy pairing info**. The token is shown only once, right after it is generated. If you leave the page, use **Update channel and token** to generate a new one.
+3. If you want to download, select a default channel. Click **Enable and generate token**, then click **Copy pairing info**. The token is shown only once, right after it is generated. If you leave the page, use **Update channel and token** to generate a new one.
 4. Open a supported site, click **Configure Peach** (配置 Peach) or the settings button in the lower-right corner, paste the pairing info into **Peach URL** (Peach 地址) (the URL and token are filled in automatically), and save the settings. You can also open the settings panel from the script menu with **Configure Peach URL and token** (配置 Peach 地址与令牌) and fill in the URL and token separately.
 5. Allow the userscript manager to connect to your Peach URL.
 
@@ -159,6 +159,6 @@ The script source is maintained in [peach-mitao/peach-userscript](https://github
 | Code conflict | Check the URL, title, and details fields. The script doesn't submit pages whose identity is inconsistent |
 | Can't connect to Peach | Check the Peach URL, certificate trust, whether the service is online, and the userscript manager's connection permission |
 | Invalid token or no permission | In **Add JAV from browser**, click **Update channel and token** and configure the script again. Read-only devices don't accept adds |
-| Download channel not configured | Save a cloud drive account or local downloader and a target directory, then enable it |
+| Download channel not configured | Library checks remain available. To start downloads, set up a channel and target directory, then update the channel and token |
 | No resource found | Search manually or choose another version in Peach's cloud download dialog, then add it again |
 | Download or import failed | Check the reason in Tasks in Peach, and retry following the download flow |

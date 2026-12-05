@@ -510,7 +510,7 @@ class JavBrowser:
         if not self.downloads.available:
             raise UserValueError("errors.javBrowser.deviceNotAllowed")
         provider = str(body.get("provider") or "")
-        if action != "disable":
+        if action != "disable" and provider:
             try:
                 self._ready(provider)
             except DownloadError as error:
@@ -543,6 +543,8 @@ class JavBrowser:
     def _ready(self, provider: str, *, remote=True):
         if not self.downloads.available:
             raise UserValueError("errors.javBrowser.deviceNotAllowed")
+        if not provider:
+            raise UserValueError("errors.javBrowser.channelNotConfigured")
         if remote:
             catalog = self.downloads.channel_snapshot()
             state = next((row for row in catalog["providers"] if row["key"] == provider), None)

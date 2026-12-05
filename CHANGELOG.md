@@ -18,6 +18,8 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ### Added / 新增
 
+- **Settings**: Pair the browser script to check your library without setting up a download channel (#1010). / **配置**：未配置下载渠道时也能配对浏览器脚本查询馆藏（#1010）。
+
 - **Settings**: Show, hide, and reorder sidebar filter groups, and reset navigation, filters, or toolbar to their defaults. / **配置**：可显隐、拖动排序侧栏筛选分组，并分别恢复导航、筛选和工具栏默认。
 - **Library**: Choose the file to keep in a duplicate group and move the other files to trash (#135). / **馆藏**：可在重复组中选择要保留的文件，并将其余文件移入回收站（#135）。
 - **Playback**: Enable loudness balancing for local videos and fully cached follow videos in supported web players (#958). / **播放**：支持的网页播放器可为本地视频和已完整缓存的关注视频平衡音量（#958）。

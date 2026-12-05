@@ -354,7 +354,7 @@
     "channelUnavailable": "The enabled download channel is unavailable. Choose a channel and update the token.",
     "copyPairing": "Copy pairing info",
     "loading": "Loading add-from-browser settings",
-    "needsCloudDrive": "Add a cloud drive that supports cloud download, or set up a local downloader, then fill in the target directory.",
+    "needsCloudDrive": "You can pair the script now to check your library. To start downloads, configure a download channel and target directory.",
     "noChannels": "No channels available",
     "pairingCopied": "Pairing info copied",
     "pairingHelp": "Paste the pairing info into the Peach URL field in the userscript settings to fill in the URL and token.",

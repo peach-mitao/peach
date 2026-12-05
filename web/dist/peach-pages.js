@@ -2,7 +2,7 @@
 (function() {
 	try {
 		var e = typeof globalThis < "u" ? globalThis : typeof window < "u" ? window : typeof global < "u" ? global : typeof self < "u" ? self : {}, t = new e.Error().stack;
-		t && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[t] = "908cf7b5-e139-4693-9f54-d42a76aacb6b", e._sentryDebugIdIdentifier = "sentry-dbid-908cf7b5-e139-4693-9f54-d42a76aacb6b");
+		t && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[t] = "917c4a5c-5b6d-41c8-8036-bbcf8c7e0298", e._sentryDebugIdIdentifier = "sentry-dbid-917c4a5c-5b6d-41c8-8036-bbcf8c7e0298");
 	} catch {}
 })();
 var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescriptor, r = Object.getOwnPropertyNames, i = Object.getPrototypeOf, a = Object.prototype.hasOwnProperty, o = (e, t, n) => () => {
@@ -6517,7 +6517,7 @@ var Ue = "peach.settings.v1", We = {
 		channelUnavailable: "The enabled download channel is unavailable. Choose a channel and update the token.",
 		copyPairing: "Copy pairing info",
 		loading: "Loading add-from-browser settings",
-		needsCloudDrive: "Add a cloud drive that supports cloud download, or set up a local downloader, then fill in the target directory.",
+		needsCloudDrive: "You can pair the script now to check your library. To start downloads, configure a download channel and target directory.",
 		noChannels: "No channels available",
 		pairingCopied: "Pairing info copied",
 		pairingHelp: "Paste the pairing info into the Peach URL field in the userscript settings to fill in the URL and token.",
@@ -14971,7 +14971,7 @@ var Ue = "peach.settings.v1", We = {
 		channelUnavailable: "已启用的下载渠道不可用，请选择渠道并更新令牌。",
 		copyPairing: "复制配对信息",
 		loading: "正在读取浏览器添加设置",
-		needsCloudDrive: "请在媒体库中添加支持云下载的网盘，或配置本地下载器，并填写目标目录。",
+		needsCloudDrive: "可先配对脚本查询馆藏。要提交下载，请配置下载渠道和目标目录。",
 		noChannels: "暂无可用渠道",
 		pairingCopied: "已复制配对信息",
 		pairingHelp: "在用户脚本设置的「Peach 地址」中粘贴配对信息，即可填好地址与令牌。",
@@ -62395,4 +62395,4 @@ Lt(), zI();
 var VI = document.getElementById("peach-page"), HI = VI ? BI[VI.dataset.page ?? ""] : void 0;
 VI && HI && (0, Kt.createRoot)(VI).render(/* @__PURE__ */ (0, K.jsx)(A6, { children: /* @__PURE__ */ (0, K.jsx)(HI, { data: { ...VI.dataset } }) }));
 
-//# debugId=908cf7b5-e139-4693-9f54-d42a76aacb6b
+//# debugId=917c4a5c-5b6d-41c8-8036-bbcf8c7e0298

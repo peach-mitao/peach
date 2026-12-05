@@ -431,6 +431,26 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(len(self.queue_backups()), 1)
         self.assertIn("dropped 51 ", logs.output[0])
 
+    def test_pair_without_download_channel_checks_library_and_rejects_new_downloads(self):
+        self.configure("disable")
+        self.downloads.channel_catalog = lambda: {"providers": [], "problems": []}
+        response = self.configure("enable", "")
+        self.assertEqual(response.status_code, 200, response.text)
+        paired = response.json()
+        self.assertTrue(paired["enabled"])
+        self.assertEqual(paired["active_provider"], "")
+        self.script_headers["Authorization"] = "Bearer " + paired["token"]
+        with self.app.state.web_contract.database.write_transaction() as connection:
+            connection.execute("INSERT INTO asset(path,name,location,medium,code) VALUES(?,?,?,?,?)",
+                               ("R:\\Media\\ABC-123.mp4", "ABC-123.mp4", "local", "video", "ABC-123"))
+        self.assertEqual(self.status().json()["state"], "owned")
+        rejected = self.add("XYZ-456", manual=True, source_url="")
+        self.assertEqual(rejected.status_code, 400, rejected.text)
+        self.assertEqual(rejected.json()["message_code"], "errors.javBrowser.channelNotConfigured")
+        self.assertNotIn("XYZ-456", self.service.rows)
+        self.service.search.assert_not_called()
+        self.remote.submit.assert_not_called()
+
     def test_owned_video_is_not_queued_or_searched(self):
         with self.app.state.web_contract.database.write_transaction() as connection:
             connection.execute("INSERT INTO asset(path,name,location,medium,code) VALUES(?,?,?,?,?)",

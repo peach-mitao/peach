@@ -107,7 +107,7 @@ function BrowserForm({ initial, receipt }: { initial: State; receipt(message: st
     <Footer>
       {state.enabled ? <Button variant="secondary" type="button" disabled={Boolean(action.busy)}
         onClick={() => save('disable')}>{t('settings:javBrowser.disable')}</Button> : null}
-      <Button type="button" disabled={!state.available || !ready || Boolean(action.busy)}
+      <Button type="button" disabled={!state.available || (Boolean(provider) && !ready) || Boolean(action.busy)}
         onClick={() => save(state.enabled ? 'rotate' : 'enable')}
         {...busyProps(action.busy === 'enable' || action.busy === 'rotate')}>
         {state.enabled ? t('settings:javBrowser.updateChannelToken') : t('settings:javBrowser.enable')}

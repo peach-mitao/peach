@@ -353,7 +353,7 @@
     "channelUnavailable": "已启用的下载渠道不可用，请选择渠道并更新令牌。",
     "copyPairing": "复制配对信息",
     "loading": "正在读取浏览器添加设置",
-    "needsCloudDrive": "请在媒体库中添加支持云下载的网盘，或配置本地下载器，并填写目标目录。",
+    "needsCloudDrive": "可先配对脚本查询馆藏。要提交下载，请配置下载渠道和目标目录。",
     "noChannels": "暂无可用渠道",
     "pairingCopied": "已复制配对信息",
     "pairingHelp": "在用户脚本设置的「Peach 地址」中粘贴配对信息，即可填好地址与令牌。",

@@ -2297,7 +2297,7 @@
       "running": "Cleaning up. Wait for this run to finish."
     },
     "javBrowser": {
-      "channelNotConfigured": "Set up a cloud drive account and target directory in download channels first",
+      "channelNotConfigured": "Set up a download channel and target directory before starting a download",
       "chooseAction": "Choose to turn on, renew the token, or turn off",
       "codeNotRecognized": "No video code recognized. Select the full code on the page, then add it to Peach.",
       "codeProductMismatch": "The code on the page doesn't match the product ID. Check the video details.",

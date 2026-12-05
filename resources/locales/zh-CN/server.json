@@ -2297,7 +2297,7 @@
       "running": "正在清理，请等这一次做完"
     },
     "javBrowser": {
-      "channelNotConfigured": "请先在下载渠道配置网盘账号和目标目录",
+      "channelNotConfigured": "要提交下载，请先配置下载渠道和目标目录",
       "chooseAction": "请选择启用、更新令牌或关闭",
       "codeNotRecognized": "未识别到作品番号，请选中页面的完整番号后加入 Peach",
       "codeProductMismatch": "页面番号与商品号不一致，请核对作品详情",

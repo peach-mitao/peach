@@ -125,6 +125,26 @@ describe('浏览器添加 JAV 设置', () => {
     });
   }
 
+  it('没有下载渠道时可以生成令牌并复制配对信息', async () => {
+    const opened = await visit(browser, '/settings/library?section=' + encodeURIComponent('下载渠道'), VIEWPORTS[0]!);
+    const { page } = opened;
+    try {
+      const state = { enabled: false, provider: '', available: true, userscript: USERSCRIPT,
+        want_on_no_match: true, providers: [] };
+      const posted: unknown[] = [];
+      await page.route('**/api/configuration/jav-browser', async route => {
+        if (route.request().method() !== 'POST') return route.fulfill({ json: state });
+        posted.push(route.request().postDataJSON());
+        await route.fulfill({ json: { ...state, enabled: true, token: 'test-pairing-token' } });
+      });
+      await page.reload();
+      const region = page.getByRole('region', { name: '浏览器添加 JAV', exact: true });
+      await region.getByRole('button', { name: '启用并生成令牌', exact: true }).click();
+      await region.getByRole('button', { name: '复制配对信息', exact: true }).waitFor();
+      assert.deepEqual(posted, [{ action: 'enable', provider: '' }]);
+    } finally { await opened.close(); }
+  });
+
   it('「没找到资源时加入想要」默认开启，切换即写入账本设置，写入失败退回原值', async () => {
     const opened = await visit(browser, '/settings/library?section=' + encodeURIComponent('下载渠道'), VIEWPORTS[0]!);
     const { page } = opened;
