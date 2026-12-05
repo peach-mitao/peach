@@ -257,6 +257,8 @@ class WebContract:
         self.face_models_job = self._job("PeachFaceModelsJob", "face-models")
         self.library_processing_job = self._job(
             "PeachLibraryProcessingJob", "library-processing")
+        self.library_adoption_job = self._job(
+            "PeachLibraryAdoptionJob", "library-adoption")
         self.thumbnail_job = self._job(
             "PeachTimelineThumbnailJob", "timeline-thumbnails")
         self.resource_apply_job = self._job("PeachResourceApplyJob", "resource-apply")
@@ -515,6 +517,7 @@ class WebContract:
         self.follow_job.stop()
         self.scraping_cover_job.stop()
         self.library_processing_job.stop()
+        self.library_adoption_job.stop()
         self.thumbnail_job.stop()
         self.follow_resolve_job.stop()
         self.taste_refresh_job.stop()

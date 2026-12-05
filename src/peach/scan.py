@@ -54,7 +54,8 @@ from .scan_timings import ScanTimings
 from .fsutil import atomic_write_text
 from .user_messages import UserFacingError
 from .discovery_rules import system_directory, system_path
-from .catalog_rules import AUDIO_EXTENSIONS, VIDEO_EXTENSIONS, is_local_extra
+from .catalog_rules import (AUDIO_EXTENSIONS, VIDEO_EXTENSIONS, is_jav_code, is_local_extra,
+                            normalise_code_key, release_code_from_filename)
 
 VIDEO = VIDEO_EXTENSIONS
 IMAGE = {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp"}
@@ -235,7 +236,12 @@ def is_sidecar(name: str, videos: frozenset[str], *, artwork_dir: bool = False,
     if lowered in ARTWORK:
         return True
     head, dash, tail = lowered.rpartition("-")
-    return bool(dash) and tail in ARTWORK and head in videos
+    if bool(dash) and tail in ARTWORK and head in videos:
+        return True
+    # 平铺目录的分卷共用一张按番号命名的图；同名正片仍沿用原来的独立图片口径。
+    code = normalise_code_key(stem)
+    return (lowered not in videos and is_jav_code(code)
+            and any(release_code_from_filename(video) == code for video in videos))
 
 
 def check_scan_target(
@@ -402,7 +408,8 @@ def _sidecar_on_disk(name: str, directory: Path, *, ledger_path: str | None = No
             _directory_stats(directory.parent)):
         return True
     stem = os.path.splitext(name)[0].casefold()
-    if stem not in ARTWORK and stem.rpartition("-")[2] not in ARTWORK:
+    if (stem not in ARTWORK and stem.rpartition("-")[2] not in ARTWORK
+            and not is_jav_code(normalise_code_key(stem))):
         return False
     return is_sidecar(name, video_stems(_directory_stats(directory)))
 

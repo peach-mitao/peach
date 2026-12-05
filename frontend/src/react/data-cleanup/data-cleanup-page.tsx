@@ -12,6 +12,7 @@ import { SnapshotStat } from '../components/snapshot-stat';
 import { STAT_STRIP_FIVE, StatButton } from '../components/stat-card';
 import { DUPLICATES_KEY, fetchDuplicates } from '../duplicates/duplicates';
 import { LibraryProcessingCard } from '../library-processing/library-processing-card';
+import { LibraryAdoptionCard } from './library-adoption-card';
 import { fetchQualityGoals, QUALITY_GOALS_KEY } from '../quality-goals/quality-goals';
 import { queryClient } from '../query';
 import {
@@ -90,6 +91,7 @@ export function DataCleanupPage({ toast, open, navigate }: DataCleanupProps) {
     <div id="libraryProcessing" className="scroll-mt-20">
       <LibraryProcessingCard toast={message => toast(message)} onComplete={refreshReadings} />
     </div>
+    <LibraryAdoptionCard />
     <section aria-labelledby="cleanup-maintenance" className="flex flex-col gap-4">
       <SectionHeading id="cleanup-maintenance">{t('cleanup:overview.maintenanceSection')}</SectionHeading>
       <div className={CLEANUP_ENTRY_GRID}>

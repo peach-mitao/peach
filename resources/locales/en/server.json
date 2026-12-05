@@ -672,6 +672,7 @@
     "jav-discovery-metadata": "Discovery metadata read",
     "ledger-backup": "Database backup",
     "ledger-restore": "Database restore from backup",
+    "library-adoption": "Existing library import",
     "library-processing": "Scan & fetch",
     "link-check": "Link check",
     "link-prune": "Dead link cleanup",
@@ -1185,6 +1186,17 @@
       "creatorOverApproveLimit": "This creator has {{count}} videos, over the limit of {{limit}} per approval. Select them on the page, then approve",
       "genreEmpty": "The genre to add is empty",
       "tagNameInvalid": "Tag names must be 1 to 80 characters and can't be a performer marker"
+    },
+    "libraryAdoption": {
+      "groupsInvalid": "Select at least one type of content to import",
+      "coversUnavailable": "The poster cache directory is unavailable. Check the Peach data directory",
+      "stalePreview": "The library changed since the dry run. Preview it again before importing",
+      "batchInvalid": "The import batch was not found",
+      "actionInvalid": "Invalid library import action",
+      "sourceRequired": "Choose a Jellyfin or Emby source for viewing history, favorites, or ratings",
+      "sourceInvalid": "The Jellyfin or Emby connection and path mapping are invalid",
+      "sourceUnavailable": "Could not read items from the Jellyfin or Emby server",
+      "sourceTooLarge": "The source has more items than this import can safely handle"
     },
     "libraryProcessing": {
       "currentVideoChanged": "The current video changed or isn't fetching external metadata. Refresh and try again",

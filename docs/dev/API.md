@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/dev/API.md sha256:4f92183f1d6c -->
+<!-- translated-from: docs/zh-CN/dev/API.md sha256:fbbadb6f505e -->
 
 # API reference
 
@@ -203,12 +203,16 @@ Userscript endpoints all use the dedicated token (see "Authentication and permis
 | GET | `/api/tasks/{run_id}` | Details of one task run |
 | POST | `/api/tasks/{run_id}/control` | Pause, resume, cancel |
 | GET, POST | `/api/library-processing` | Status and control of library processing |
+| POST | `/api/library-adoption/preview` | Read-only inventory of local NFO, posters, and optional Jellyfin/Emby data in a registered directory |
+| GET, POST | `/api/library-adoption` | Import task and batch status; start, retry posters, or roll back a batch |
 | GET | `/api/library-processing/issues` | Issue records of library processing; pagination as above |
 | POST | `/api/scraping/check-all` | Check connections to all sources |
 | GET | `/api/background-issues` | Pending items |
 | GET | `/api/notification-context` | Configuration suggestions and startup diagnostic summary for the notification center |
 
 - `POST /api/library-processing` pauses, resumes, cancels, or archives the end notice by `job_id`. `stopping` still occupies the current scope, and `cancelled` doesn't resume automatically. `scope=new` resolves to a fixed set of assets at startup and can't be combined with `asset_ids` or failure retries. Status returns only the count of newly imported items and doesn't expose internal processing paths.
+- `POST /api/library-adoption/preview` accepts `{"directory":"R:\\Library","groups":["metadata","covers","cast"]}`. The directory must be in a registered media root. Optional `source` is `{"kind":"jellyfin","url":"http://host:8096","user_id":"...","token":"...","remote_root":"/media/videos"}`; `emby` is also supported. `remote_root` maps to the selected Peach directory; only exact path matches with local videos are imported. Groups are `metadata`, `covers`, `cast`, `playback`, `favorites`, and `ratings`; the last three require a source. The dry run returns counts, conflict reasons, up to 200 rows, `complete`, and `fingerprint` without writing ledger or media. The token is used only for this read-only API request and is not stored in batches or responses.
+- `POST /api/library-adoption` with `{"action":"apply","directory":"...","groups":[...],"fingerprint":"...","source":{...}}` starts background import. It rechecks the dry-run fingerprint, fills empty fields and new records, and records each change. `GET /api/library-adoption` returns the latest 50 batches and job status. `{"action":"rollback","batch_id":"..."}` reverts each value only when its current value and source still match; later edits and relationships are retained and counted. Local posters are added only to Peach's generated cache. A batch with unfinished posters is `partial` and can retry them with `{"action":"resume","batch_id":"..."}`. Ledger changes use one transaction, so an interrupted import can be retried with the same preview.
 - With `retry_failed: true`, `POST /api/scraping/check-all` rechecks only the network and HTTP targets that weren't reached in the previous round, keeping other results; sign-in and cooldown problems go through their own recovery entry points.
 - The notification center in the top bar uses pending items from `/api/background-issues` and ingest notices from `/api/result-updates`, and reads `/api/player/recent` only after it's expanded. The configuration suggestions and diagnostic summary from `/api/notification-context` are given only to clients on the computer running Peach, and aren't cached.
 
