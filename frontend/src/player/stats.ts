@@ -104,7 +104,7 @@ export function playerStatsPlot(samples: number[], kind: 'speed' | 'activity' | 
  *  `<video>` 之前插到它前面，Video.js 一包，`video` 的父级就换成它自己的那层了。 */
 export function playerStatsOverlayHtml(): string {
   return `<button data-player-stats-button="" id="playerStatsBtn" aria-label="${t('catalog:playerMenu.stats')}" title="${t('catalog:playerMenu.stats')}" aria-pressed="false" hidden>${icon('chart')}</button>
-       <div data-player-net="" id="playerNet" role="status" aria-live="polite" hidden></div>
+       <div data-player-net="" id="playerNet" role="status" aria-live="polite">${icon('gauge')}<span class="sr-only">${esc(t('catalog:playerStats.loadSpeed'))}</span><span data-player-net-rate></span></div>
        <div data-player-stats="" id="playerStats" role="region" aria-label="${esc(t('catalog:playerMenu.stats'))}" tabindex="0" hidden>
          <div data-player-stats-values></div>
          <section data-player-waterfall aria-labelledby="playerWaterfallHeading">

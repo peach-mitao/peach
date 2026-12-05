@@ -8,7 +8,8 @@
  * - `mountPlayer` 是舞台播放区与沉浸模式每一格的入口：插氛围光画布与统计角标，按作品或关注条目
  *   给片源、海报与上报，返回拆掉这一个播放器的函数。 */
 import { detailPosterUrl } from '@peach/card-art';
-import { api, esc, fmtClock, fmtSize, icon, realDuration } from '@peach/legacy/core';
+import { api, esc, fmtClock, fmtSize, realDuration } from '@peach/legacy/core';
+import { setDisplayText } from './display-text';
 
 import {
   mountPlayerAmbient, mountPlayerMediaSession, mountPlayerQualityControl, mountPlayerSeekPreview,
@@ -245,12 +246,14 @@ export async function mountDetailPlayer(
     if (!segmented) meter.sample(video);
     const bits = playerSpeedBits(player, item.id, detailStreamSession(), segmented ? null : meter);
     const rate = segmented ? fmtSpeed(bits) : fmtLoadRate(bits, bufferedAhead(video));
-    netBadge.innerHTML = `${icon('gauge')}<span class="sr-only">${t('catalog:playerStats.loadSpeed')}</span><span>${esc(rate)}</span>`;
+    const display = netBadge.querySelector('[data-player-net-rate]');
+    if (display) setDisplayText(display, rate);
   };
   const showNet = () => {
     const netBadge = session.chrome?.netBadge;
     if (!netBadge || !netBadge.isConnected) return;
-    netBadge.hidden = false; updateNet();
+    netBadge.toggleAttribute('data-player-net-visible', true);
+    updateNet();
     if (netTimer) clearInterval(netTimer);
     netTimer = setInterval(updateNet, 500);
   };
@@ -258,7 +261,7 @@ export async function mountDetailPlayer(
     const netBadge = session.chrome?.netBadge;
     if (!netBadge) return;
     if (netHideTimer) clearTimeout(netHideTimer);
-    netHideTimer = setTimeout(() => { netBadge.hidden = true; if (netTimer) { clearInterval(netTimer); netTimer = null } }, 1400);
+    netHideTimer = setTimeout(() => { netBadge.toggleAttribute('data-player-net-visible', false); if (netTimer) { clearInterval(netTimer); netTimer = null } }, 1400);
   };
   player.on(['loadstart', 'progress', 'waiting', 'stalled'], showNet);
   player.on(['canplay', 'playing'], () => { updateNet(); hideNet() });

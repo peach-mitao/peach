@@ -608,15 +608,18 @@ describe('AI 助手和模型设置', () => {
         .getByRole('button', { name: '管理可见模型', exact: true }).click();
       const list = page.getByRole('dialog', { name: '管理可见模型', exact: true }).locator('[data-ordered-preference-scroll]');
       await list.waitFor();
-      const fades = (scrollTop: number) => list.evaluate(async (node, top) => {
+      const verifyFade = (scrollTop: number, upper: number, lower: number) => list.evaluate(async (node, [top, upper, lower]: [number, number, number]) => {
         node.scrollTop = top === Infinity ? node.scrollHeight : top;
         for (let frame = 0; frame < 4; frame++) await new Promise(requestAnimationFrame);
-        const style = getComputedStyle(node);
-        return [style.getPropertyValue('--ordered-fade-top') || '0', style.getPropertyValue('--ordered-fade-bottom') || '0'];
-      }, scrollTop);
-      assert.deepEqual(await fades(0), ['0', '24px'], '列表在顶端时只该在底边渐隐');
-      assert.deepEqual(await fades(120), ['24px', '24px'], '列表滚到中间时上下都该渐隐');
-      assert.deepEqual(await fades(Infinity), ['24px', '0'], '列表到底时只该在顶边渐隐');
+        const expected = document.createElement('span');
+        expected.style.maskImage = `linear-gradient(transparent 0,#000 ${upper}px,#000 calc(100% - ${lower}px),transparent 100%)`;
+        node.append(expected);
+        try { return getComputedStyle(node).maskImage === getComputedStyle(expected).maskImage }
+        finally { expected.remove() }
+      }, [scrollTop, upper, lower] as [number, number, number]);
+      assert.ok(await verifyFade(0, 0, 24), '列表在顶端时只该在底边渐隐');
+      assert.ok(await verifyFade(120, 24, 24), '列表滚到中间时上下都该渐隐');
+      assert.ok(await verifyFade(Infinity, 24, 0), '列表到底时只该在顶边渐隐');
     } finally {
       await opened.close();
     }

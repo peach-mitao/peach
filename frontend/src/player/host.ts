@@ -33,7 +33,7 @@ export interface PlayerHost {
   loadSourceStatus(): Promise<Record<string, boolean>>;
   /** 脱盘时给人看的那一句原因。 */
   offlineReason(location: string): string;
-  /** 舞台元素：氛围光的 `--video-glow`、`data-ambient` 与 `data-theater` 挂在它身上。 */
+  /** 舞台元素：氛围光开关与剧场模式挂在这里。 */
   stage(): HTMLElement | null;
   togglePictureInPicture?(): void;
 }

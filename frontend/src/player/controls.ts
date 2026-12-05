@@ -5,6 +5,7 @@
 import { api, esc, fmtClock, icon, realDuration } from '@peach/legacy/core';
 
 import { playerHost } from './host';
+import { setDisplayText } from './display-text';
 import { detailPlayer, resizeSoon } from './registry';
 import { PLAYER_PANEL_EVENT } from './stats';
 import type { PlayerItem, SourceQuality, VjsPlayer } from './types';
@@ -30,9 +31,12 @@ export function playerControlTooltip(button: Element | null | undefined, label: 
   }
   const text = tip.querySelector('.vjs-peach-tooltip-text')!, key = tip.querySelector('kbd')!;
   if (shortcut) button.setAttribute('aria-keyshortcuts', shortcut);
+  setDisplayText(key, shortcut);
+  if (key.hidden !== !shortcut) key.hidden = !shortcut;
   const sync: TooltipSync = (nextLabel = label, aria = '') => {
-    text.textContent = nextLabel; key.textContent = shortcut; key.hidden = !shortcut;
-    button.setAttribute('aria-label', aria || nextLabel); button.removeAttribute('title');
+    setDisplayText(text, nextLabel);
+    if (button.getAttribute('aria-label') !== (aria || nextLabel)) button.setAttribute('aria-label', aria || nextLabel);
+    if (button.hasAttribute('title')) button.removeAttribute('title');
   };
   sync(); return sync;
 }
@@ -68,7 +72,7 @@ export function applyTheaterMode(enabled: boolean, save = true): void {
   resizeSoon(detailPlayer());
 }
 
-/** 氛围光：按画面平均色给舞台写 `--video-glow`。
+/** 氛围画布显示视频采样，队列和卡片用同一帧的平均色着色。
  *
  *  取样有两条入口：播放中跟着帧回调走，`start` 则立刻取一帧。暂停的画面同样是一帧可画的图，
  *  只跟着帧回调走的话，暂停时关掉氛围模式就再也开不回来——关掉抹掉了光，而帧回调只在有新
@@ -79,9 +83,14 @@ export function mountPlayerAmbient(video: HTMLVideoElement): () => void {
   if (!stage || !canvas) return () => {};
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) return () => {};
+  // 规则也覆盖暂停后新挂上的队列与卡片，只让用色表面继承平均色。
+  const tint = document.createElement('style');
+  tint.textContent = '[data-stage][data-ambient] :is([data-mix-queue],[data-media-stack],[data-mix-stack],[data-follow-detail-media="image"]) {}';
+  stage.ownerDocument.head.append(tint);
+  const colors = (tint.sheet?.cssRules[0] as CSSStyleRule | undefined)?.style;
   let stopped = false, last = 0, run = 0;
   let glow: number[] | null = null;
-  const clear = () => { glow = null; ctx.clearRect(0, 0, canvas.width, canvas.height); stage.style.removeProperty('--video-glow') };
+  const clear = () => { glow = null; ctx.clearRect(0, 0, canvas.width, canvas.height); colors?.removeProperty('--video-glow') };
   const sample = () => {
     if (video.readyState < 2) return;
     try {
@@ -90,9 +99,9 @@ export function mountPlayerAmbient(video: HTMLVideoElement): () => void {
       for (let i = 0; i < px.length; i += 16) { r += px[i]!; g += px[i + 1]!; b += px[i + 2]!; n++ }
       if (n) {
         const next = [Math.round(r / n), Math.round(g / n), Math.round(b / n)];
-        // 平均色的微小抖动保持稳定，继承色只在可见变化时刷新整座详情。
+        // 平均色的微小抖动保持稳定，颜色明显变化时才更新队列和卡片。
         if (!glow || next.some((value, index) => Math.abs(value - glow![index]!) >= 6)) {
-          glow = next; stage.style.setProperty('--video-glow', `rgb(${next.join(' ')})`);
+          glow = next; colors?.setProperty('--video-glow', `rgb(${next.join(' ')})`);
         }
       }
     } catch { /* 跨源画面取不到像素 */ }
@@ -118,7 +127,7 @@ export function mountPlayerAmbient(video: HTMLVideoElement): () => void {
   video.addEventListener('play', start); video.addEventListener('loadeddata', start); start();
   return () => {
     stopped = true; run++; document.removeEventListener('peachambientchange', onChange);
-    video.removeEventListener('play', start); video.removeEventListener('loadeddata', start); clear();
+    video.removeEventListener('play', start); video.removeEventListener('loadeddata', start); clear(); tint.remove();
   };
 }
 
@@ -606,14 +615,14 @@ function mountPlayerChromeLayout(player: VjsPlayer): void {
   const syncTime = () => {
     const current = Math.max(0, Number(player.currentTime()) || 0), duration = Math.max(0, Number(player.duration()) || 0);
     const left = fmtClock(Math.max(0, duration - current));
-    timeText.textContent = `${remaining ? `-${left}` : fmtClock(current)} / ${fmtClock(duration)}`;
-    time.dataset.remaining = String(remaining);
+    setDisplayText(timeText, `${remaining ? `-${left}` : fmtClock(current)} / ${fmtClock(duration)}`);
+    if (time.dataset.remaining !== String(remaining)) time.dataset.remaining = String(remaining);
     syncTimeTooltip(remaining ? t('catalog:playerControls.showElapsed') : t('catalog:playerControls.showRemaining'), remaining
       ? t('catalog:playerControls.remainingTooltip', { remaining: left, duration: fmtClock(duration) })
       : t('catalog:playerControls.elapsedTooltip', { elapsed: fmtClock(current), duration: fmtClock(duration) }));
   };
   time.onclick = (event) => { event.stopPropagation(); remaining = !remaining; syncTime() };
-  player.on(['timeupdate', 'durationchange', 'loadedmetadata'], syncTime); syncTime();
+  player.on(['timeupdate', 'durationchange', 'loadedmetadata', 'seeked'], syncTime); syncTime();
   if (volume) volume.insertAdjacentElement('afterend', time); else controlBar.append(time);
   let pip = controlBar.querySelector<HTMLElement>(':scope>.vjs-picture-in-picture-control');
   playerControlTooltip(controlBar.querySelector('.vjs-subtitles-control>button'), t('catalog:playerControls.subtitles'));

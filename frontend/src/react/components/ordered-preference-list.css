@@ -1,11 +1,8 @@
 [data-sidebar-order]{display:grid;gap:6px;min-width:0}
 [data-ordered-preference-scroll]{max-height:16rem;overflow:auto;overscroll-behavior:contain}
-/* 边缘渐隐只在那一侧还有内容时出现，滚到头就撤掉。是否还能滚由覆盖滚动条（`ui-kit/overlay-scrollbar.ts`）
-   量好写在同级的 `.ui-ov-edges` 上，这里只读它；遮罩不依赖底色，弹窗与玻璃面上都能用。 */
-[data-sidebar-order]:has(>.ui-ov-edges.ui-can-scroll-top)>[data-ordered-preference-scroll]{--ordered-fade-top:24px}
-[data-sidebar-order]:has(>.ui-ov-edges.ui-can-scroll-bottom)>[data-ordered-preference-scroll]{--ordered-fade-bottom:24px}
-[data-sidebar-order]:has(>.ui-ov-edges:is(.ui-can-scroll-top,.ui-can-scroll-bottom))>[data-ordered-preference-scroll]{
-  mask-image:linear-gradient(transparent 0,#000 var(--ordered-fade-top,0px),#000 calc(100% - var(--ordered-fade-bottom,0px)),transparent 100%)}
+/* 偏好列表直接读取滚动容器的边缘长度，两侧的渐隐宽度为 24px。 */
+[data-sidebar-order]>[data-ordered-preference-scroll][data-scroll-edges]{
+  mask-image:linear-gradient(transparent 0,#000 calc(1.5 * var(--scroll-edge-top,0px)),#000 calc(100% - 1.5 * var(--scroll-edge-bottom,0px)),transparent 100%)}
 [data-navigation-order=preferences][data-navigation-rows]{--navigation-pick-scale:1;overflow:visible;padding-block:2px}
 [data-navigation-order=preferences]>[data-sidebar-row]{position:relative;display:flex;align-items:center;justify-content:space-between;min-height:var(--control-h);padding:1px 5px;border:1px solid var(--line-soft);border-radius:var(--surface-radius);background:var(--surface);cursor:grab}
 [data-navigation-order=preferences]>[data-sidebar-row]:active{cursor:grabbing}

@@ -3,6 +3,7 @@
 import { api, realDuration } from '@peach/legacy/core';
 
 import type { PlayerItem } from './types';
+import { setDisplayText } from './display-text';
 
 const cleanup = new WeakMap<HTMLVideoElement, () => void>();
 
@@ -62,7 +63,7 @@ export function wireTelemetry(item: PlayerItem, video: HTMLVideoElement | null, 
     const watched = node(options.watched), mark = node(options.mark), text = node(options.ratio);
     if (watched) watched.style.width = `${(ratio * 100).toFixed(1)}%`;
     if (mark) mark.style.left = `${(ratio * 100).toFixed(1)}%`;
-    if (text) text.textContent = `${(ratio * 100).toFixed(0)}%`;
+    if (text) setDisplayText(text, `${(ratio * 100).toFixed(0)}%`);
   };
   const flush = (ended: boolean) => {
     const duration = realDuration(item.duration) || realDuration(video.duration);
@@ -79,7 +80,7 @@ export function wireTelemetry(item: PlayerItem, video: HTMLVideoElement | null, 
         const trace = real?.closest<HTMLElement>('[data-item-trace]');
         if (real && trace?.dataset.itemTrace === String(item.id) && result && result.real_ratio != null) {
           const percent = Math.min(result.real_ratio, 1) * 100;
-          real.textContent = `${percent.toFixed(0)}%`;
+          setDisplayText(real, `${percent.toFixed(0)}%`);
           const bar = trace.querySelector<HTMLElement>('#realBar'); if (bar) bar.style.width = `${percent.toFixed(1)}%`;
         }
       }).catch(() => {});

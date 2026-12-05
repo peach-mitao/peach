@@ -54,6 +54,7 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ### Fixed / 修复
 
+- **Playback**: Reduce pauses during playback and when scrolling video details with ambient lighting enabled (#1016). / **播放**：开启氛围效果观看视频时，减少连续播放和滚动详情页时的停顿（#1016）。
 - **Settings**: Theme buttons, glow sliders, and line icons in the settings panel look as before, and the sidebar filter list no longer scrolls inside the panel (#999). / **配置**：设置面板的主题键、光晕滑杆和线条图标恢复原样，侧栏筛选列表不再在面板内单独滚动（#999）。
 - **Interface**: When the theme follows a dark system setting, secondary text matches the dark theme (#1003). / **界面**：主题跟随系统且系统为深色时，次级文字与深色主题一致（#1003）。
 - **Interface**: Checkboxes in duplicate file rows and selectable tables line up with the first line of text (#1002). / **界面**：重复文件行和可勾选表格里的勾选框与第一行文字对齐（#1002）。
