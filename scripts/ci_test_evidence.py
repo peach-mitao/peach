@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime
 import hashlib
 import io
@@ -11,6 +13,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 import time
 import zipfile
 
@@ -79,6 +82,8 @@ def export(root: Path, base: str, destination: Path, *, full: bool = False) -> d
              'run_id': int(os.environ['GITHUB_RUN_ID']),
              'attempt': int(os.environ['GITHUB_RUN_ATTEMPT']), 'event': event,
              'checkout': test_evidence.git(root, 'rev-parse', 'HEAD'),
+             # PR 检出的是 GitHub 的合并提交：第一父是当时的目标分支，第二父是 PR 头。
+             'parents': test_evidence.git(root, 'rev-list', '--parents', '-n', '1', 'HEAD').split()[1:],
              'tree': test_evidence.git(root, 'rev-parse', 'HEAD^{tree}'),
              'base': base, 'scopes': list(scopes), 'plan': plan}
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -121,6 +126,63 @@ def validate_run(root: Path, repo: str, run: dict, *, head: str | None = None) -
     return head
 
 
+def _sha(value: object) -> bool:
+    return isinstance(value, str) and re.fullmatch('[0-9a-f]{40}', value) is not None
+
+
+def _bound_to_run(proof: object, repo: str, run: dict) -> bool:
+    """证明出自这次运行的这次尝试，字段形状齐全；内容是否相符另行核对。"""
+    return (isinstance(proof, dict) and proof.get('schema') == 1
+            and proof.get('repository') == repo and proof.get('run_id') == run['id']
+            and type(proof.get('attempt')) is int and 1 <= proof['attempt'] <= run['run_attempt']
+            and proof.get('event') == run['event']
+            and isinstance(proof.get('tree'), str) and isinstance(proof.get('plan'), dict)
+            and _sha(proof.get('checkout')) and _sha(proof.get('base')))
+
+
+def pull_request_merge(root: Path, run: dict, proof: dict, head: str) -> str:
+    """分支落后目标分支时，PR Test 测的是 GitHub 合并引用上的内容，不是分支头本身。
+
+    证明记下了那次合并的两个父提交。本地用同样两个父提交重建合并：第二父必须是分支头，
+    合并结果的树必须等于证明里的树，内容相同就是同一份验证。返回重建的合并提交，只用来
+    重算选测计划，不写任何引用。目标分支之后再前进，由 `integrate` 在锁内 rebase 补验。
+    """
+    parents = proof.get('parents')
+    if (run['event'] != 'pull_request' or not isinstance(parents, list) or len(parents) != 2
+            or not all(_sha(parent) for parent in parents) or parents[1] != head):
+        raise ValueError(t("ci_test_evidence.identityMismatch"))
+    if subprocess.run(['git', '-C', str(root), 'cat-file', '-e', parents[0] + '^{commit}'],
+                      capture_output=True).returncode:
+        raise ValueError(t("ci_test_evidence.mergeBaseMissing", base=parents[0]))
+    merged = subprocess.run(['git', '-C', str(root), 'merge-tree', '--write-tree', parents[0], head],
+                            capture_output=True, text=True, encoding='utf8')
+    if merged.returncode or merged.stdout.split()[:1] != [proof['tree']]:
+        raise ValueError(t("ci_test_evidence.identityMismatch"))
+    # 固定署名与时间，同一份证明每次重建出同一个提交；不依赖本机的 Git 身份配置。
+    identity = {f'GIT_{role}_{field}': value for role in ('AUTHOR', 'COMMITTER')
+                for field, value in (('NAME', 'Peach CI proof'), ('EMAIL', 'ci-proof@peach.invalid'),
+                                     ('DATE', '1970-01-01T00:00:00Z'))}
+    return subprocess.run(['git', '-C', str(root), 'commit-tree', proof['tree'], '-p', parents[0], '-p', head,
+                           '-m', 'ci proof merge'], capture_output=True, text=True, encoding='utf8', check=True,
+                          env=os.environ | identity).stdout.strip()
+
+
+@contextmanager
+def _checkout(root: Path, commit: str | None) -> Iterator[Path]:
+    """选测计划读工作区里的文件（浏览器用例与计时表），重建的合并提交要检出到临时目录再算。"""
+    if commit is None:
+        yield root
+        return
+    with tempfile.TemporaryDirectory(prefix='peach-ci-proof-') as folder:
+        path = Path(folder) / 'tree'
+        subprocess.run(['git', '-C', str(root), 'worktree', 'add', '--detach', '--quiet', str(path), commit],
+                       capture_output=True, check=True)
+        try:
+            yield path
+        finally:
+            subprocess.run(['git', '-C', str(root), 'worktree', 'remove', '--force', str(path)], capture_output=True)
+
+
 def validate(root: Path, repo: str, run: dict, proof: dict, jobs: list[dict],
              scopes: tuple[str, ...], target: str, *, head: str | None = None) -> dict:
     head = validate_run(root, repo, run, head=head)
@@ -128,22 +190,16 @@ def validate(root: Path, repo: str, run: dict, proof: dict, jobs: list[dict],
     contents = test_runner.changed_contents(root, target, changes)
     if any(path not in contents or change_impact.kind(path, *contents[path]) != 'prose' for path in changes):
         raise ValueError(t("ci_test_evidence.protocolChanged"))
-    if (not isinstance(proof, dict) or proof.get('schema') != 1
-            or proof.get('repository') != repo or proof.get('run_id') != run['id']
-            or type(proof.get('attempt')) is not int or not 1 <= proof['attempt'] <= run['run_attempt']
-            or proof.get('event') != run['event']
-            or proof.get('tree') != test_evidence.git(root, 'rev-parse', 'HEAD^{tree}')
-            or not isinstance(proof.get('plan'), dict)
-            or not isinstance(proof.get('checkout'), str)
-            or not re.fullmatch('[0-9a-f]{40}', proof['checkout'])
-            or not isinstance(proof.get('base'), str)
-            or not re.fullmatch('[0-9a-f]{40}', proof['base'])):
+    if not _bound_to_run(proof, repo, run):
         raise ValueError(t("ci_test_evidence.identityMismatch"))
+    merged = None if proof['tree'] == test_evidence.git(root, 'rev-parse', 'HEAD^{tree}') \
+        else pull_request_merge(root, run, proof, head)
     full = proof['plan'].get('wide') is True
     if not full:
-        subprocess.run(['git', '-C', str(root), 'merge-base', '--is-ancestor', proof['base'], head],
+        subprocess.run(['git', '-C', str(root), 'merge-base', '--is-ancestor', proof['base'], merged or head],
                        check=True, capture_output=True)
-    plan, tested_scopes = selected_plan(root, run['event'], proof['base'], full=full)
+    with _checkout(root, merged) as tested_root:
+        plan, tested_scopes = selected_plan(tested_root, run['event'], proof['base'], full=full)
     if proof.get('plan') != plan or proof.get('scopes') != list(tested_scopes):
         raise ValueError(t("ci_test_evidence.planMismatch"))
     if 'full' not in tested_scopes and not set(scopes) <= set(tested_scopes):
@@ -155,9 +211,10 @@ def validate(root: Path, repo: str, run: dict, proof: dict, jobs: list[dict],
         raise ValueError(t("ci_test_evidence.missingJobs"))
     if any(row.get('conclusion') not in {'success', 'skipped'} for row in jobs):
         raise ValueError(t("ci_test_evidence.unfinishedJobs"))
-    return {'source': 'github', 'repository': repo, 'run_id': run['id'], 'attempt': run['run_attempt'],
-            'head': head, 'tree': proof['tree'], 'base': proof['base'], 'scopes': list(tested_scopes),
-            'jobs': sorted(required), 'url': run['html_url']}
+    receipt = {'source': 'github', 'repository': repo, 'run_id': run['id'], 'attempt': run['run_attempt'],
+               'head': head, 'tree': proof['tree'], 'base': proof['base'], 'scopes': list(tested_scopes),
+               'jobs': sorted(required), 'url': run['html_url']}
+    return receipt | ({'merged_with': proof['parents'][0]} if merged else {})
 
 
 def verify(root: Path, run_id: int, scopes: tuple[str, ...], target: str) -> dict:

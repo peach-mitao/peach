@@ -2162,6 +2162,7 @@
     "ciProofExpired": "CI 测试证明已过有效期",
     "protocolChanged": "测试证明或执行协议有改动；本次须运行本机正式验证",
     "identityMismatch": "测试证明与运行身份或交付内容不符",
+    "mergeBaseMissing": "测试证明测的是分支合进 {{base}} 后的内容，本机没有这个提交；先 git fetch 再试",
     "planMismatch": "测试证明的基线、计划或范围不符",
     "scopeNotCovered": "CI 测试范围未覆盖当前交付",
     "missingJobs": "CI 缺少必需平台、分片或成功汇总",

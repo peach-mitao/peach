@@ -123,6 +123,50 @@ class GitHubTestEvidenceTests(unittest.TestCase):
         with patch.object(evidence, 'selected_plan', return_value=(plan, ('full',))):
             self.assertEqual(self.validate(proof=proof, jobs=jobs, scopes=('web',))['scopes'], ['full'])
 
+    def behind_target(self, name='NOTES.md'):
+        """主线在 PR Test 之前前进了一个提交；返回 GitHub 合并引用的第一父与合并后的树。"""
+        self.git('checkout', 'master')
+        (self.root / name).write_text('mainline\n', encoding='utf8')
+        self.git('add', '--', name)
+        self.git('commit', '-m', 'docs: mainline')
+        target = self.git('rev-parse', 'HEAD')
+        self.git('checkout', 'agent/codex/proof')
+        merged = subprocess.run(['git', '-C', str(self.root), 'merge-tree', '--write-tree', target, self.head],
+                                capture_output=True, text=True, encoding='utf8')
+        return target, merged.stdout.split()[0]
+
+    def test_a_branch_behind_the_target_accepts_the_proof_from_its_pull_request_merge(self):
+        target, tree = self.behind_target()
+        proof = self.proof | {'checkout': 'e' * 40, 'parents': [target, self.head], 'tree': tree, 'base': target}
+        planned = []
+
+        def plan(root, *_args, **_kwargs):
+            planned.append((root, (root / 'NOTES.md').exists(), (root / 'README.md').exists()))
+            return self.plan, ('checks',)
+        with patch.object(evidence, 'selected_plan', side_effect=plan):
+            receipt = self.validate(proof=proof, target=self.base)
+        self.assertEqual((receipt['head'], receipt['tree'], receipt['merged_with']), (self.head, tree, target))
+        [(root, mainline, branch)] = planned
+        self.assertNotEqual(root, self.root)
+        self.assertEqual((mainline, branch), (True, True), '选测计划在合并后的内容上重算')
+        self.assertEqual(len(self.git('worktree', 'list', '--porcelain').split('worktree ')) - 1, 1)
+        rejected = [proof | {'parents': [target, self.base]}, proof | {'parents': [target]},
+                    {key: value for key, value in proof.items() if key != 'parents'},
+                    proof | {'tree': self.git('rev-parse', f'{target}^{{tree}}')}]
+        for change in rejected:
+            with self.subTest(change=change.get('parents')), self.assertRaisesRegex(ValueError, '运行身份'):
+                self.validate(proof=change, target=self.base)
+        with self.assertRaisesRegex(ValueError, '运行身份'):
+            self.validate(run=self.run | {'event': 'push'}, proof=proof | {'event': 'push'}, target=self.base)
+        with self.assertRaisesRegex(ValueError, '本机没有'):
+            self.validate(proof=proof | {'parents': ['a' * 40, self.head]}, target=self.base)
+
+    def test_a_conflicting_merge_with_the_target_is_not_the_branch_content(self):
+        target, _ = self.behind_target('README.md')
+        proof = self.proof | {'checkout': 'e' * 40, 'parents': [target, self.head], 'tree': '1' * 40, 'base': target}
+        with self.assertRaisesRegex(ValueError, '运行身份'):
+            self.validate(proof=proof, target=self.base)
+
     def merged(self, *, plan=None, **overrides):
         """主线合并提交向 GitHub 查同内容 PR 运行：运行列表、作业与证明制品都由夹具回答。"""
         values = {'run': self.run, 'proof': self.proof, 'jobs': self.jobs} | overrides
@@ -203,6 +247,7 @@ class GitHubTestEvidenceTests(unittest.TestCase):
             proof = evidence.export(self.root, '0' * 40, destination, full=True)
         self.assertEqual(proof['base'], self.head)
         self.assertEqual(proof['tree'], self.tree)
+        self.assertEqual(proof['parents'], [self.base])
         self.assertEqual(json.loads(destination.read_text(encoding='utf8')), proof)
 
     def test_ready_and_integration_recheck_the_remote_receipt_without_signing_local_results(self):

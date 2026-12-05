@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/adr/0178-one-verification-per-content.md sha256:fe23d6a849ad -->
+<!-- translated-from: docs/zh-CN/adr/0178-one-verification-per-content.md sha256:1cd2b14501f4 -->
 
 # ADR-0178: Verify the same content only once
 
@@ -7,6 +7,7 @@
 - Status: Accepted
 - Date: 2026-11-26
 - Relations: Extends the trusted CI proof of [ADR-0151](0151-trusted-ci-test-proof.md); the machine-wide slots of [ADR-0172](0172-machine-wide-test-slots.md) and the committed build output of [ADR-0022](0022-frontend-vite-preact-strangler.md) don't change
+- Revision history: 2026-12-03, item 3 completes `ready --ci-run`: when a branch is behind, the PR Test runs on GitHub's merge ref, so the proof records both of its parents; `ready` rebuilds the same merge locally and accepts the proof when the trees match, no longer requiring the branch to rebase first.
 
 ## Context
 
@@ -20,7 +21,7 @@
 
 1. **The official proof for ordinary changes is the PR Test by default.** Locally, only targeted cases and the pre-push self-check run (`-Gate`: the fast gates in the current scope plus the frontend build and unit tests), and delivery after pushing uses `ready --ci-run`. Logic changes to the proof or execution protocol, acceptance that needs the local desktop or real data, and working without a network still use local `auto` or `full`.
 2. **Mainline merge commits reuse the PR proof for the same content.** The planning job checks by the same criteria as `ready --ci-run`: a successful run in the same repository, the content tree in the proof, an unchanged protocol, a complete plan and jobs, and scope coverage. When it passes, this round keeps only the planning and summary jobs, and the run's conclusion serves as the verified baseline afterward as usual. Direct commits, release commits, and merge commits whose content differs from the PR head run as usual.
-3. **Being behind the mainline is handled by the integration entry point.** `preflight` and `ready` only report how many commits behind the branch is; `integrate` takes the lock, rebases, re-verifies, and pushes. Frontend output changed on both sides is rebuilt from the merged source after the rebase and added as an extra commit; a changelog merged by union doesn't count as an overlap that needs review. Source overlaps are still refused.
+3. **Being behind the mainline is handled by the integration entry point.** `preflight` and `ready` only report how many commits behind the branch is; a behind branch's PR Test runs on its merge with the mainline of that moment, and `ready --ci-run` rebuilds that merge locally from the same two parents and accepts the proof when the trees match; `integrate` takes the lock, rebases, re-verifies, and pushes. Frontend output changed on both sides is rebuilt from the merged source after the rebase and added as an extra commit; a changelog merged by union doesn't count as an overlap that needs review. Source overlaps are still refused.
 4. **A PR that's already red isn't merged.** `integrate` refuses when the most recent Test on the PR head has failed; it doesn't block when the run is still in progress, was canceled, doesn't exist, or can't be fetched.
 5. **Changelog entries can omit the number at first.** Entries in the unreleased section write the issue when there is one; when there isn't, nothing is written, and at release time the PR number is filled in from the mainline merge commit that introduced the entry. `CHANGELOG.md` is merged by union, and duplicate group headings are combined into one group at release time.
 6. **Local state isn't part of the delivery gates.** Unregistered leftover worktree folders are reported by `create` and reclaimed by `prune`; `GIT_CONFIG_*` injected by the outer session is removed before the runner starts; and when a new worktree lacks frontend dependencies, the entry point installs them from the lock file.

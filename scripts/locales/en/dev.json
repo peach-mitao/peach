@@ -2162,6 +2162,7 @@
     "ciProofExpired": "The CI test proof is past its validity period",
     "protocolChanged": "The test proof or execution protocol changed; run the formal local verification this time",
     "identityMismatch": "The test proof does not match the run identity or delivered content",
+    "mergeBaseMissing": "The test proof covers the branch merged into {{base}}, which is not available locally; run git fetch and try again",
     "planMismatch": "The test proof's baseline, plan or scope does not match",
     "scopeNotCovered": "The CI test scope does not cover the current delivery",
     "missingJobs": "CI lacks a required platform, shard or successful summary",
