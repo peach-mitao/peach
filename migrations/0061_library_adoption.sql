@@ -23,6 +23,27 @@ CREATE TABLE library_adoption_change (
 );
 CREATE INDEX idx_library_adoption_change_asset ON library_adoption_change(asset_id);
 
+INSERT INTO ledger_revision(tbl) VALUES ('library_adoption_batch'), ('library_adoption_change');
+
+CREATE TRIGGER rev_library_adoption_batch_insert AFTER INSERT ON library_adoption_batch BEGIN
+  UPDATE ledger_revision SET n=n+1 WHERE tbl='library_adoption_batch';
+END;
+CREATE TRIGGER rev_library_adoption_batch_update AFTER UPDATE ON library_adoption_batch BEGIN
+  UPDATE ledger_revision SET n=n+1 WHERE tbl='library_adoption_batch';
+END;
+CREATE TRIGGER rev_library_adoption_batch_delete AFTER DELETE ON library_adoption_batch BEGIN
+  UPDATE ledger_revision SET n=n+1 WHERE tbl='library_adoption_batch';
+END;
+CREATE TRIGGER rev_library_adoption_change_insert AFTER INSERT ON library_adoption_change BEGIN
+  UPDATE ledger_revision SET n=n+1 WHERE tbl='library_adoption_change';
+END;
+CREATE TRIGGER rev_library_adoption_change_update AFTER UPDATE ON library_adoption_change BEGIN
+  UPDATE ledger_revision SET n=n+1 WHERE tbl='library_adoption_change';
+END;
+CREATE TRIGGER rev_library_adoption_change_delete AFTER DELETE ON library_adoption_change BEGIN
+  UPDATE ledger_revision SET n=n+1 WHERE tbl='library_adoption_change';
+END;
+
 CREATE TRIGGER library_adoption_play_count_changed AFTER UPDATE OF play_count ON asset BEGIN
   UPDATE library_adoption_change SET superseded=1 WHERE asset_id=NEW.id AND kind='playback' AND key='play_count';
 END;
