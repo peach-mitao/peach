@@ -81,6 +81,8 @@ class LibraryAdoptionPreviewTests(unittest.TestCase):
     def test_case_only_disk_names_block_apply(self):
         (self.media / 'Film.mp4').write_bytes(b'a')
         (self.media / 'film.mp4').write_bytes(b'b')
+        if (self.media / 'Film.mp4').samefile(self.media / 'film.mp4'):
+            self.skipTest('this filesystem cannot store distinct case-only names')
         plan = self.run_preview(groups=['metadata'])
         self.assertFalse(plan['complete'])
         self.assertEqual(plan['reasons']['case_only_duplicates'], 1)
