@@ -355,6 +355,14 @@ describe('馆藏卡片与列表', () => {
       await page.locator('[data-table-column-filter="dur"][data-filter-active]').waitFor();
       await page.waitForFunction(() => document.querySelectorAll('#grid [data-catalog-row]').length === 1);
       assert.equal(await rows.first().getAttribute('data-id'), '99100');
+      await limit('筛选观看次数', '3');
+      const arrow = page.locator('[data-sort-arrow="dur"]');
+      await arrow.click();
+      await page.waitForURL(url => url.searchParams.get('sort') === 'dur' && url.searchParams.get('dir') !== 'asc');
+      await arrow.dblclick();
+      await arrow.waitFor({ state: 'detached' });
+      assert.equal(await page.locator('[data-table-column-filter="dur"][data-filter-active]').count(), 0);
+      await page.locator('[data-table-column-filter="plays"][data-filter-active]').waitFor();
     } finally { await opened.close() }
   });
   for (const viewport of VIEWPORTS) it(`${viewport.name}：多选隐藏卡片悬浮操作，退出后恢复`, { timeout: 60000 }, async () => {

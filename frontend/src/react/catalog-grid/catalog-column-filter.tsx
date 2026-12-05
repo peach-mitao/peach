@@ -18,7 +18,7 @@ interface CatalogFilterState {
   onChange(filters: Record<string, string>): void;
 }
 
-function catalogSelection<K extends keyof ColumnFilters>(
+export function catalogSelection<K extends keyof ColumnFilters>(
   filters: Readonly<Record<string, string>>, column: K, next: ColumnFilters[K],
 ): Record<string, string> {
   const encoded = writeColumnFilters(readColumnFilters(filters.column_filters), column, next);

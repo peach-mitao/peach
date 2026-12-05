@@ -37,11 +37,11 @@ function Badge({ scope, count, pending }: { scope: string; count: number; pendin
 /** 下排「全选」：这一屏已取回的那几张。 */
 export interface JunkPickAll { loaded: number[]; picked: number; onChange(on: boolean): void }
 
-export function JunkCount({ route, page, failed, pickAll, sorts, onSort, onNavigate, onDisposeAll, search, onSearch, showSearch }: {
+export function JunkCount({ route, page, failed, pickAll, sorts, onSort, onReset, onNavigate, onDisposeAll, search, onSearch, showSearch }: {
   /** 浮层下排的查找词，并进发给服务端的同一份筛选。 */
   showSearch: boolean; search: string; onSearch(q: string): void;
   route: JunkRoute; page: JunkPage | undefined; failed: boolean; pickAll: JunkPickAll | null;
-  sorts: readonly EntitySortKey[]; onSort(key: string, dir: 'asc' | 'desc'): void; onNavigate(path: string): void;
+  onReset(key: string): void; sorts: readonly EntitySortKey[]; onSort(key: string, dir: 'asc' | 'desc'): void; onNavigate(path: string): void;
   /** 「全部移入回收站」：只在待判断视图、这一类有条目时给。 */
   onDisposeAll?(): void;
 }) {
@@ -95,7 +95,7 @@ export function JunkCount({ route, page, failed, pickAll, sorts, onSort, onNavig
         </span>
         <span data-entity-sorts="">
           <CatalogViewToggle />
-          <SortKeys sorts={sorts} onSort={onSort} />
+          <SortKeys sorts={sorts} onSort={onSort} onReset={onReset} />
         </span>
       </>}
     />

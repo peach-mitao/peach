@@ -395,7 +395,7 @@ export function DuplicatesPage({ openItem, toast, failure }: DuplicatesProps) {
             onQuery={value => { setQuery(value); setPicked(new Set()); setPickedFiles(new Set()) }} />
           {groups.length ? selectPage : null}
         </span>
-        <span data-entity-sorts=""><SortKeys sorts={order.sorts} onSort={order.onSort} /></span></>} />
+        <span data-entity-sorts=""><SortKeys sorts={order.sorts} onReset={() => order.setSorting([])} onSort={order.onSort} /></span></>} />
       <SelectionDock label={t('cleanup:duplicates.dockLabel')} visible={chosen.length > 0}
         count={t('cleanup:duplicates.selectedGroups', { count: chosen.length })}
         actions={dockActions.map((action) => ({ action, items: chosen, host, done: () => setPicked(new Set()) }))}>

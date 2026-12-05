@@ -194,7 +194,10 @@ export function QualityGoalsPage({ toast, ...props }: QualityGoalsProps) {
           {view === 'cards' && <FilterSearch label={t('manage:hdUpgrades.search')} value={query} onQuery={changeSearch} />}
           <SelectAllButton label={t('manage:hdUpgrades.selectAll')} picked={items.filter(item => picked.has(item.id)).length} total={items.length} onChange={pickAll} />
         </span>
-        <span data-entity-sorts=""><CatalogViewToggle /><SortKeys sorts={order.sorts} onSort={order.onSort} /></span></>} />
+        <span data-entity-sorts=""><CatalogViewToggle /><SortKeys sorts={order.sorts} onReset={key => {
+          order.setSorting([]);
+          setFilters(current => { const next = { ...current }; delete next[key]; return next });
+        }} onSort={order.onSort} /></span></>} />
       {view === 'cards' && filtered ? <div className="mb-4">
         <QueueFilterChips table="quality-goals" filters={filters} onChange={setFilters}
           valueLabel={(column, value) => column === 'source' ? LOC[value] ?? value : value} />

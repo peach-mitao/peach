@@ -212,7 +212,7 @@ function Discover({ readOnly, receipt, resource, query, navigate, clearText }: {
       return !filter || withinColumnRange(columnRangeKinds[key], filter.range, value);
     }) && (!query || [item.code, item.title, item.performers, item.studio, ...(item.tags || []), ...(item.performer_refs || []).map(ref => ref.name)].join(' ').toLocaleLowerCase().includes(query.toLocaleLowerCase())));
   const rangeMenu = (key: DiscoveryRange, label: string) => ({
-    active: !!ranges[key], shouldCloseOnInteractOutside: key === 'release' ? outsideTableDateBound : undefined,
+    clear: () => setRange(key, undefined), active: !!ranges[key], shouldCloseOnInteractOutside: key === 'release' ? outsideTableDateBound : undefined,
     render: (close: () => void) => <TableRangeFields label={label} kind={columnRangeKinds[key]} value={ranges[key]}
       rangeValues={key === 'release' ? all.map(item => item.release_date) : undefined}
       onChange={value => { setRange(key, value); close() }} />,
@@ -302,13 +302,13 @@ function Discover({ readOnly, receipt, resource, query, navigate, clearText }: {
         <CatalogDisplayControls cardLayout={<Segments label={t('catalog:entityFilter.javCardLayout')} value={layout} options={JAV_LAYOUTS} onChange={storeJavLayout} />} />
         </>} fields={<>
           {toolbarFacets.people}{toolbarFacets.studio}{toolbarFacets.tags}
-        </>} sorts={<SortKeys group="discover" sorts={DISCOVERY_SORTS.map(([key, label, ariaLabel]) => ({ key, label, ariaLabel,
+        </>} sorts={<SortKeys onReset={() => setSort('taste', 'desc')} group="discover" sorts={DISCOVERY_SORTS.map(([key, label, ariaLabel]) => ({ key, label, ariaLabel,
           pressed: key === sort, dir: direction }))} onSort={(key, dir) => setSort(key as DiscoverySort, dir)} filters={{
             release_date: rangeMenu('release', t('catalog:catalogList.releaseDate')),
             duration: rangeMenu('dur', t('catalog:catalogList.duration')),
             source_score: rangeMenu('score', t('catalog:javSort.siteRating')),
             taste: rangeMenu('taste', t('catalog:javSort.taste')),
-            code: { active: !!code, render: codeMenu },
+            code: { clear: () => setCode(''), active: !!code, render: codeMenu },
           }} />} />
       </>} />
     {waiting && view === 'cards' ? <div role="status" aria-label={t('catalog:javDiscover.loading')} dangerouslySetInnerHTML={{ __html: javContentSkeleton('discover', layout) }} /> : null}

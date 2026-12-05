@@ -26,6 +26,7 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ### Changed / 变更
 
+- **Interface**: Click the active sort arrow to reverse the order, or double-click it to restore the default order and clear that field’s filter. / **界面**：单击当前排序箭头可反转方向，双击可恢复默认排序并清除该字段的筛选。
 - **Playback**: The video wall shows portraits beside cast names, with a clearer close icon and consistent type for film details. / **播放**：播放墙在署名旁显示头像，调整了资料卡的关闭图标，并统一了番号、日期等资料的字体。
 - **Review**: Scans flag listed promotional attachments by name and size for review. Automatic isolation of these copies requires a matching SHA-256 (#953). / **复核**：扫描按文件名和大小列出疑似推广附件，内容 SHA-256 匹配才自动隔离这些副本（#953）。
 - **Interface**: Empty pages, connection and filter notices, and the sidebar library menu and theme switch use the shared Board UI components (#987). / **界面**：空页面、网络与筛选提示、侧栏媒体库菜单与明暗切换改用统一的 Board UI 组件（#987）。

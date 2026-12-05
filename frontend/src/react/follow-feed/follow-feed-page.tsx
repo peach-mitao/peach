@@ -499,7 +499,7 @@ function Glass({ facets, view, total, busy, props, route }: {
             onClear={facets.provider ? () => route({ provider: '' }) : undefined} /> : null}
           {tagChoices.length || busy ? <FilterDropdown id="follow-tags" orderKey="tags" label={t('catalog:shared.tags')}
             choices={tagChoices} pending={busy && !tagChoices.length} onSelect={toggleTag} onClear={view.tags.length ? () => route({ tags: [] }) : undefined} /> : null}
-        </> : null} sorts={<SortKeys group="follow" follow sorts={FOLLOW_FEED_SORTS.map(([key, label]) => ({
+        </> : null} sorts={<SortKeys group="follow" onReset={key => route({ sort: 'new', dir: 'desc', ...(key === 'dur' && { durMin: 0, durMax: 0 }) })} follow sorts={FOLLOW_FEED_SORTS.map(([key, label]) => ({
             key, label, pressed: view.sort === key, dir: view.dir, ariaLabel: sortAriaLabel(key, label, view.sort, view.dir),
           }))} onSort={(sort, dir) => route({ sort: sort as FollowView['sort'], dir })} />} />
       </>}

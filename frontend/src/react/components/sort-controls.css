@@ -1,2 +1,24 @@
 .peach-react [data-sort-controls] { display:inline-flex;flex:none;align-items:center;gap:4px;overflow:visible; }
 .peach-react [data-sort-settings-dialog] { max-height: 70dvh; }
+
+.peach-react [data-entity-sort]:has(+ [data-sort-arrow]) { padding-inline-end: 2px; }
+.peach-react [data-sort-arrow] {
+  display: inline-grid;
+  align-items: center;
+  justify-items: start;
+  justify-content: start;
+  flex: none;
+  min-width: 24px;
+  padding-inline: 2px 0;
+  height: var(--control-h-compact);
+  margin-inline-start: -4px;
+  border-radius: 7px;
+  color: var(--glass-text);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.peach-react [data-sort-arrow] svg { transition: transform 180ms ease-out; }
+.peach-react [data-sort-arrow][data-direction="desc"] svg { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) {
+  .peach-react [data-sort-arrow] svg { transition: none; }
+}

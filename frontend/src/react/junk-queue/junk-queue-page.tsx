@@ -78,7 +78,10 @@ export function JunkQueuePage(props: JunkQueueProps) {
     onChange: (on: boolean) => selectAll(loaded, on) } : null;
   const count = host
     ? createPortal(<JunkCount route={route} page={query.data} failed={query.isError && !query.data} pickAll={pickAll}
-      sorts={order.sorts} onSort={order.onSort} onNavigate={navigate} showSearch={layout === 'cards'} search={search} onSearch={setSearch}
+      sorts={order.sorts} onReset={key => {
+          order.setSorting([]);
+          setFilters(current => { const next = { ...current }; delete next[key]; return next });
+        }} onSort={order.onSort} onNavigate={navigate} showSearch={layout === 'cards'} search={search} onSearch={setSearch}
       onDisposeAll={!query.isFetching && !query.isError && route.view === 'pending' && Number(query.data?.total || 0) > 0
         ? () => encoded === '{}' ? props.actions.disposeAll(route.kind, Number(query.data!.total))
           : props.actions.disposeAll(route.kind, Number(query.data!.total), encoded) : undefined} />, host)
