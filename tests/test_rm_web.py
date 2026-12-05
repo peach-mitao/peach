@@ -2085,6 +2085,7 @@ class WebDataTests(unittest.TestCase):
             "/api/tag-management",
             "/api/tasks",
             "/api/library-processing",
+            "/api/library-adoption",
             "/api/library-processing/issues",
             "/api/media-processing",
             "/api/thumbnail-jobs", "/api/timeline", "/api/media-repair",
@@ -2121,7 +2122,7 @@ class WebDataTests(unittest.TestCase):
         self.assertEqual(set(rm_web.POST_HANDLERS), {
             "/api/tag-management", "/api/tag-management/preview", "/api/follow/tag",
             "/api/downloads", "/api/downloads/cancel", "/api/downloads/postprocess",
-            "/api/library-processing", "/api/library-adoption/preview", "/api/thumbnail-jobs", "/api/media-repair",
+            "/api/library-processing", "/api/library-adoption", "/api/library-adoption/preview", "/api/thumbnail-jobs", "/api/media-repair",
             "/api/media-processing",
             "/api/scraping/settings", "/api/scraping/check", "/api/scraping/check-all",
             "/api/scraping/cover", "/api/jav/cover", "/api/jav/discoveries/metadata", "/api/jav/releases/metadata",

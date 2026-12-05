@@ -251,6 +251,7 @@ follow = [
 "src/peach/library_processing.py" = ["metadata", "web"]
 "src/peach/library_processing_scope.py" = ["metadata", "web"]
 "src/peach/library_adoption.py" = ["metadata", "web"]
+"src/peach/library_adoption_remote.py" = ["metadata", "web"]
 "src/peach/local_poster.py" = ["metadata", "web"]
 "src/peach/media_io.py" = ["metadata", "media", "tooling"]
 "src/peach/processing_control.py" = ["media", "metadata", "web"]

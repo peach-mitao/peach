@@ -401,6 +401,9 @@ function MediaForm({ data, receipt }: ConfigurationGroupProps) {
           </Help>
         ))}
         <Checkbox isSelected={scanNow} onChange={setScanNow}>{t('settings:mediaLibraries.scanAfterSave')}</Checkbox>
+        <a href="/data-cleanup#libraryAdoption" className="text-body-medium text-accent-600 underline">
+          {t('settings:libraryAdoption.open')}
+        </a>
         {failure ? <Note tone="error" title={t('settings:shared.notSaved')}>{failure}</Note> : null}
       </Stack>
       <Footer status={t('settings:libraryFolders.restartNotice')}>
