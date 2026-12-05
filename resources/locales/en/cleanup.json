@@ -133,7 +133,7 @@
     "group": {
       "metadata": "Metadata",
       "covers": "Posters",
-      "cast": "Cast",
+      "cast": "Performers",
       "playback": "Viewing history",
       "favorites": "Favorites",
       "ratings": "Ratings"
@@ -156,7 +156,7 @@
       "registered": "Already registered",
       "unregistered": "New",
       "path_conflict": "Path conflict",
-      "ledger_conflict": "Ledger conflict"
+      "ledger_conflict": "Database conflict"
     },
     "running": "Import is running in the background.",
     "failed": "Import failed. Check the task log.",

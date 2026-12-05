@@ -2,7 +2,7 @@
 (function() {
 	try {
 		var e = typeof globalThis < "u" ? globalThis : typeof window < "u" ? window : typeof global < "u" ? global : typeof self < "u" ? self : {}, t = new e.Error().stack;
-		t && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[t] = "22e1f00f-88b5-49a8-b1a2-ddce4fb949b7", e._sentryDebugIdIdentifier = "sentry-dbid-22e1f00f-88b5-49a8-b1a2-ddce4fb949b7");
+		t && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[t] = "669ded80-6ef5-4d67-83c2-881245901221", e._sentryDebugIdIdentifier = "sentry-dbid-669ded80-6ef5-4d67-83c2-881245901221");
 	} catch {}
 })();
 var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescriptor, r = Object.getOwnPropertyNames, i = Object.getPrototypeOf, a = Object.prototype.hasOwnProperty, o = (e, t, n) => () => {
@@ -3244,7 +3244,7 @@ var Ue = "peach.settings.v1", We = {
 		group: {
 			metadata: "Metadata",
 			covers: "Posters",
-			cast: "Cast",
+			cast: "Performers",
 			playback: "Viewing history",
 			favorites: "Favorites",
 			ratings: "Ratings"
@@ -3267,7 +3267,7 @@ var Ue = "peach.settings.v1", We = {
 			registered: "Already registered",
 			unregistered: "New",
 			path_conflict: "Path conflict",
-			ledger_conflict: "Ledger conflict"
+			ledger_conflict: "Database conflict"
 		},
 		running: "Import is running in the background.",
 		failed: "Import failed. Check the task log.",
@@ -62487,4 +62487,4 @@ Lt(), zI();
 var VI = document.getElementById("peach-page"), HI = VI ? BI[VI.dataset.page ?? ""] : void 0;
 VI && HI && (0, Kt.createRoot)(VI).render(/* @__PURE__ */ (0, K.jsx)(A6, { children: /* @__PURE__ */ (0, K.jsx)(HI, { data: { ...VI.dataset } }) }));
 
-//# debugId=22e1f00f-88b5-49a8-b1a2-ddce4fb949b7
+//# debugId=669ded80-6ef5-4d67-83c2-881245901221
