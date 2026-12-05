@@ -28,8 +28,7 @@ def _remote_path(value, root, directory):
     return str(PureWindowsPath(directory, *tail))
 
 
-def fetch(source, directory, *, transport=None):
-    """Fetch one bounded, user-scoped snapshot. Credentials never enter the result."""
+def _source_options(source, directory):
     if not isinstance(source, dict) or source.get('kind') not in {'jellyfin', 'emby'}:
         raise UserValueError('api.libraryAdoption.sourceInvalid')
     kind, url, user, token, root = (source.get(key) for key in
@@ -51,6 +50,44 @@ def fetch(source, directory, *, transport=None):
     endpoint = '/Items' if kind == 'jellyfin' else f'/Users/{user}/Items'
     headers = ({'Authorization': f'MediaBrowser Client="Peach", Token="{token}"'}
                if kind == 'jellyfin' else {'X-Emby-Token': token})
+    return kind, url, user, root, endpoint, headers
+
+
+def _page(client, url, endpoint, params):
+    with client.stream('GET', url.rstrip('/') + endpoint, params=params) as response:
+        response.raise_for_status()
+        chunks, size = [], 0
+        for chunk in response.iter_bytes():
+            size += len(chunk)
+            if size > MAX_PAGE_BYTES:
+                raise UserValueError('api.libraryAdoption.sourceInvalid')
+            chunks.append(chunk)
+    payload = json.loads(b''.join(chunks))
+    if not isinstance(payload, dict) or not isinstance(payload.get('Items'), list):
+        raise UserValueError('api.libraryAdoption.sourceInvalid')
+    return payload
+
+
+def _map_page(items, root, directory, mapped, duplicates):
+    unmatched = 0
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        path = _remote_path(item.get('Path'), root, directory)
+        if not path:
+            unmatched += 1
+            continue
+        key = path.casefold()
+        if key in mapped:
+            duplicates.add(key)
+        else:
+            mapped[key] = item
+    return unmatched
+
+
+def fetch(source, directory, *, transport=None):
+    """Fetch one bounded, user-scoped snapshot. Credentials never enter the result."""
+    kind, url, user, root, endpoint, headers = _source_options(source, directory)
     mapped, unmatched, duplicates = {}, 0, set()
     try:
         with httpx.Client(trust_env=False, follow_redirects=False, timeout=15,
@@ -58,30 +95,9 @@ def fetch(source, directory, *, transport=None):
             for start in range(0, MAX_ITEMS, PAGE):
                 params = {'UserId': user, 'Recursive': 'true', 'IncludeItemTypes': 'Movie,Episode,Video',
                           'EnableUserData': 'true', 'StartIndex': start, 'Limit': PAGE}
-                with client.stream('GET', url.rstrip('/') + endpoint, params=params) as response:
-                    response.raise_for_status()
-                    chunks, size = [], 0
-                    for chunk in response.iter_bytes():
-                        size += len(chunk)
-                        if size > MAX_PAGE_BYTES:
-                            raise UserValueError('api.libraryAdoption.sourceInvalid')
-                        chunks.append(chunk)
-                payload = json.loads(b''.join(chunks))
-                if not isinstance(payload, dict) or not isinstance(payload.get('Items'), list):
-                    raise UserValueError('api.libraryAdoption.sourceInvalid')
+                payload = _page(client, url, endpoint, params)
                 items = payload['Items']
-                for item in items:
-                    if not isinstance(item, dict):
-                        continue
-                    path = _remote_path(item.get('Path'), root, directory)
-                    if not path:
-                        unmatched += 1
-                        continue
-                    key = path.casefold()
-                    if key in mapped:
-                        duplicates.add(key)
-                    else:
-                        mapped[key] = item
+                unmatched += _map_page(items, root, directory, mapped, duplicates)
                 total = payload.get('TotalRecordCount')
                 if total is not None and (not isinstance(total, int) or total > MAX_ITEMS):
                     raise UserValueError('api.libraryAdoption.sourceTooLarge')

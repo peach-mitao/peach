@@ -125,9 +125,9 @@ export function LibraryAdoptionCard() {
           <SelectItem id="none">{t('cleanup:libraryAdoption.localOnly')}</SelectItem>
           <SelectItem id="jellyfin">Jellyfin</SelectItem><SelectItem id="emby">Emby</SelectItem>
         </Select>
-        {kind ? <div className="grid gap-3 @md:grid-cols-2">
+        {kind ? <div className="flex flex-col gap-3 @md:flex-row @md:flex-wrap">
           <label className="flex flex-col gap-1 text-body-2-medium">{t('cleanup:libraryAdoption.server')}
-            <Input value={server} onChange={value => { setServer(value); changed(); }} placeholder="http://192.168.1.2:8096" /></label>
+            <Input value={server} onChange={value => { setServer(value); changed(); }} placeholder="http://media.example.test:8096" /></label>
           <label className="flex flex-col gap-1 text-body-2-medium">{t('cleanup:libraryAdoption.user')}
             <Input value={user} onChange={value => { setUser(value); changed(); }} /></label>
           <label className="flex flex-col gap-1 text-body-2-medium">{t('cleanup:libraryAdoption.token')}

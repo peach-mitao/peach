@@ -245,10 +245,10 @@ class LibraryAdoptionPreviewTests(unittest.TestCase):
         self.assertEqual(undone['counts']['retained'], 0)
 
     def test_emby_transport_and_path_boundary(self):
-        source = {'kind': 'emby', 'url': 'http://127.0.0.1:8096', 'user_id': 'user-1',
+        source = {'kind': 'emby', 'url': 'http://127.0.0.1:8096', 'user_id': 'example-user',
                   'token': 'secret', 'remote_root': '/videos'}
         def response(request):
-            self.assertEqual(request.url.path, '/Users/user-1/Items')
+            self.assertEqual(request.url.path, f"/Users/{source['user_id']}/Items")
             self.assertEqual(request.headers['x-emby-token'], 'secret')
             return httpx.Response(200, json={'Items': [
                 {'Path': '/videos/one.mp4'}, {'Path': '/videos/../private.mp4'},

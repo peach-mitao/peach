@@ -130,24 +130,7 @@ def _video_row(connection, video, path, matches, index, groups, counts, reasons,
         counts['metadata_fill'] += 1
     if fields['conflict']:
         counts['metadata_conflict'] += 1
-    remote_fields = {'fill': [], 'same': [], 'conflict': []}
-    if remote is not None:
-        from .library_adoption_remote import metadata
-        projected = dict(asset or {})
-        if status in {'registered', 'unregistered'} and not error and nfo and 'metadata' in groups:
-            try:
-                local, _raw = read_nfo(nfo)
-                for source, column in FIELDS.items():
-                    if not projected.get(column) and local.get(source):
-                        projected[column] = local[source]
-            except (OSError, ValueError, ET.ParseError):
-                pass
-        remote_fields = _fields(metadata(remote), projected) if 'metadata' in groups else remote_fields
-        if remote_fields['conflict']:
-            counts['remote_metadata_conflict'] += 1
-        if remote_fields['fill']:
-            counts['remote_metadata_fill'] += 1
-        counts['remote_matched'] += 1
+    remote_fields = _remote_field_evidence(remote, asset, nfo, status, error, groups, counts)
     planned = (_additional_evidence(connection, asset, nfo, remote, groups, counts)
                if status in {'registered', 'unregistered'} else
                {'cast': 0, 'playback': 0, 'favorites': 0, 'ratings': 0})
@@ -158,51 +141,83 @@ def _video_row(connection, video, path, matches, index, groups, counts, reasons,
             'remote': remote is not None, 'planned': planned}
 
 
-def _additional_evidence(connection, asset, nfo, remote, groups, counts):
-    """Show planned non-metadata imports and conflicts without writing to the ledger."""
-    planned = {'cast': 0, 'playback': 0, 'favorites': 0, 'ratings': 0}
-    if 'cast' in groups:
-        from .entities import resolve_entity
-        names = []
-        if nfo:
-            try:
-                payload, _raw = read_nfo(nfo)
-                names.extend(actor.get('japanese_name') for actor in payload.get('actresses', [])
-                             if isinstance(actor, dict))
-            except (OSError, ValueError, ET.ParseError):
-                pass
-        if remote:
-            names.extend(person.get('Name') for person in remote.get('People', [])
-                         if isinstance(person, dict) and person.get('Type') == 'Actor')
-        for name in dict.fromkeys(value.strip() for value in names
-                                  if isinstance(value, str) and value.strip()):
-            entity = resolve_entity(connection, 'performer', name)
-            if entity and asset and connection.execute(
-                    "SELECT 1 FROM asset_entity WHERE asset_id=? AND entity_id=? AND role='performer'",
-                    (asset['id'], entity['id'])).fetchone():
-                continue
-            planned['cast'] += 1
-            counts['cast_planned'] += 1
+def _remote_field_evidence(remote, asset, nfo, status, error, groups, counts):
+    fields = {'fill': [], 'same': [], 'conflict': []}
+    if remote is None:
+        return fields
+    counts['remote_matched'] += 1
+    if 'metadata' not in groups:
+        return fields
+    from .library_adoption_remote import metadata
+    projected = dict(asset or {})
+    if status in {'registered', 'unregistered'} and not error and nfo:
+        try:
+            local, _raw = read_nfo(nfo)
+            for source, column in FIELDS.items():
+                if not projected.get(column) and local.get(source):
+                    projected[column] = local[source]
+        except (OSError, ValueError, ET.ParseError):
+            pass
+    fields = _fields(metadata(remote), projected)
+    if fields['conflict']:
+        counts['remote_metadata_conflict'] += 1
+    if fields['fill']:
+        counts['remote_metadata_fill'] += 1
+    return fields
+
+
+def _cast_preview(connection, asset, nfo, remote, counts):
+    from .entities import resolve_entity
+    names = []
+    if nfo:
+        try:
+            payload, _raw = read_nfo(nfo)
+            names.extend(actor.get('japanese_name') for actor in payload.get('actresses', [])
+                         if isinstance(actor, dict))
+        except (OSError, ValueError, ET.ParseError):
+            pass
+    if remote:
+        names.extend(person.get('Name') for person in remote.get('People', [])
+                     if isinstance(person, dict) and person.get('Type') == 'Actor')
+    planned = 0
+    for name in dict.fromkeys(value.strip() for value in names
+                              if isinstance(value, str) and value.strip()):
+        entity = resolve_entity(connection, 'performer', name)
+        if entity and asset and connection.execute(
+                "SELECT 1 FROM asset_entity WHERE asset_id=? AND entity_id=? AND role='performer'",
+                (asset['id'], entity['id'])).fetchone():
+            continue
+        planned += 1
+        counts['cast_planned'] += 1
+    return planned
+
+
+def _playback_values(item):
+    from datetime import datetime
+    data = item.get('UserData') or {}
+    values = {}
+    if isinstance(data.get('PlayCount'), int) and data['PlayCount'] > 0:
+        values['play_count'] = data['PlayCount']
+    if isinstance(data.get('PlayedPercentage'), (int, float)) and 0 < data['PlayedPercentage'] <= 100:
+        values['max_reached'] = data['PlayedPercentage'] / 100
+    ticks, runtime = data.get('PlaybackPositionTicks'), item.get('RunTimeTicks')
+    if isinstance(ticks, int) and isinstance(runtime, int) and 0 < ticks <= runtime:
+        values['leave_ratio'] = ticks / runtime
+    if isinstance(data.get('LastPlayedDate'), str) and data['LastPlayedDate']:
+        try:
+            values['last_played'] = datetime.fromisoformat(
+                data['LastPlayedDate'].replace('Z', '+00:00')).timestamp()
+        except ValueError:
+            pass
+    return values
+
+
+def _personal_preview(connection, asset, remote, groups, counts, planned):
     data = remote.get('UserData') if remote else None
     if not isinstance(data, dict):
-        return planned
+        return
     if 'playback' in groups:
-        from datetime import datetime
-        values = {}
-        if isinstance(data.get('PlayCount'), int) and data['PlayCount'] > 0:
-            values['play_count'] = data['PlayCount']
-        if isinstance(data.get('PlayedPercentage'), (int, float)) and 0 < data['PlayedPercentage'] <= 100:
-            values['max_reached'] = data['PlayedPercentage'] / 100
-        ticks, runtime = data.get('PlaybackPositionTicks'), remote.get('RunTimeTicks')
-        if isinstance(ticks, int) and isinstance(runtime, int) and 0 < ticks <= runtime:
-            values['leave_ratio'] = ticks / runtime
-        if isinstance(data.get('LastPlayedDate'), str) and data['LastPlayedDate']:
-            try:
-                values['last_played'] = datetime.fromisoformat(
-                    data['LastPlayedDate'].replace('Z', '+00:00')).timestamp()
-            except ValueError:
-                pass
-        for column in values:
+        for column in _playback_values(remote):
             if asset and connection.execute(f'SELECT {column} FROM asset WHERE id=?',
                                             (asset['id'],)).fetchone()[0] not in (None, 0):
                 counts['playback_conflict'] += 1
@@ -218,7 +233,7 @@ def _additional_evidence(connection, asset, nfo, remote, groups, counts):
         elif current != int(round(data['Rating'] * 10)):
             counts['ratings_conflict'] += 1
     if 'favorites' in groups and data.get('IsFavorite') is True:
-        from .web_activity import DEFAULT_PROFILE_ID
+        from .profiles import DEFAULT_PROFILE_ID
         current = connection.execute(
             'SELECT liked FROM asset_preference WHERE profile_id=? AND asset_id=?',
             (DEFAULT_PROFILE_ID, asset['id'])).fetchone() if asset else None
@@ -227,6 +242,14 @@ def _additional_evidence(connection, asset, nfo, remote, groups, counts):
             counts['favorites_planned'] += 1
         elif current[0] != 1:
             counts['favorites_conflict'] += 1
+
+
+def _additional_evidence(connection, asset, nfo, remote, groups, counts):
+    """Show planned non-metadata imports and conflicts without writing to the ledger."""
+    planned = {'cast': 0, 'playback': 0, 'favorites': 0, 'ratings': 0}
+    if 'cast' in groups:
+        planned['cast'] = _cast_preview(connection, asset, nfo, remote, counts)
+    _personal_preview(connection, asset, remote, groups, counts, planned)
     return planned
 
 
@@ -344,6 +367,72 @@ def _receipt(connection, batch_id, asset_id, path, kind, key, before, after):
          json.dumps(after, ensure_ascii=False)))
 
 
+def _fill_metadata(connection, batch_id, asset_id, path, name, payload, remote, owner, counts):
+    from .library_adoption_remote import metadata
+    sources = ([payload] if payload else []) + ([metadata(remote)] if remote else [])
+    for evidence in sources:
+        filename_code = release_code_from_filename(name)
+        row = connection.execute(
+            'SELECT id,code,catalog_title,original_title,studio,series,release_date,field_owners '
+            'FROM asset WHERE id=?', (asset_id,)).fetchone()
+        before = dict(row)
+        if evidence.get('id') and ((filename_code and not same_release_code(evidence['id'], filename_code))
+                or (before['code'] and not same_release_code(evidence['id'], before['code']))):
+            counts['conflicted'] += 1
+            continue
+        for field, column in FIELDS.items():
+            value = str(evidence.get(field) or '').strip()
+            if not value:
+                continue
+            if str(before[column] or '').strip():
+                if str(before[column]).casefold() != value.casefold():
+                    counts['conflicted'] += 1
+                continue
+            old = {'value': before[column], 'owner': owner_of(before['field_owners'], column)}
+            write_owned_fields(connection, [asset_id], {column: value},
+                               owner, require_empty=True)
+            actual = connection.execute(
+                f'SELECT {column},field_owners FROM asset WHERE id=?', (asset_id,)).fetchone()
+            if actual[0] == value and owner_of(actual[1], column) == owner:
+                _receipt(connection, batch_id, asset_id, path, 'field', column, old,
+                         {'value': value, 'owner': owner})
+                counts['filled'] += 1
+            else:
+                counts['skipped'] += 1
+
+
+def _plan_cover(connection, batch_id, asset_id, path, poster_hashes,
+                cover_root, poster_root, planned_targets, counts):
+    if path not in poster_hashes:
+        return
+    from .western_artwork import artwork_key
+    code = connection.execute('SELECT code FROM asset WHERE id=?', (asset_id,)).fetchone()[0]
+    target = ((cover_root / (artwork_key(asset_id, code) + '.jpg')) if code else
+              (poster_root / f'{asset_id}_4.jpg'))
+    if not target.is_file() and str(target) not in planned_targets:
+        origin, digest = poster_hashes[path]
+        _receipt(connection, batch_id, asset_id, path, 'cover', str(target),
+                 {'source': origin}, {'target': str(target), 'sha256': digest,
+                                      'installed': False})
+        planned_targets.add(str(target))
+    elif str(target) in planned_targets:
+        counts['cover_shared'] += 1
+
+
+def _poster_hashes(candidates):
+    """Validate JPEG candidates before taking the ledger writer lock."""
+    from .local_poster import read_jpeg
+    hashes = {}
+    for path, _name, _stat, _payload, posters in candidates:
+        if posters:
+            try:
+                data, _size = read_jpeg(posters[0])
+                hashes[path] = (str(posters[0]), hashlib.sha256(data).hexdigest())
+            except (OSError, ValueError):
+                pass
+    return hashes
+
+
 def apply(config, database, directory, groups, fingerprint, source=None,
           *, cover_root=None, poster_root=None):
     """Adopt local videos atomically; every automatic field has a CAS rollback receipt."""
@@ -368,16 +457,7 @@ def apply(config, database, directory, groups, fingerprint, source=None,
     selected = observed['groups']
     if 'covers' in selected and (cover_root is None or poster_root is None):
         raise UserValueError('api.libraryAdoption.coversUnavailable')
-    poster_hashes = {}
-    if 'covers' in selected:
-        from .local_poster import read_jpeg
-        for path, _name, _stat, _payload, posters in candidates:
-            if posters:
-                try:
-                    data, _size = read_jpeg(posters[0])
-                    poster_hashes[path] = (str(posters[0]), hashlib.sha256(data).hexdigest())
-                except (OSError, ValueError):
-                    pass
+    poster_hashes = _poster_hashes(candidates) if 'covers' in selected else {}
     batch_id = uuid.uuid4().hex
     owner = 'auto:library-adoption-' + batch_id
     now, first_seen = _scan_stamps()
@@ -415,60 +495,15 @@ def apply(config, database, directory, groups, fingerprint, source=None,
             remote = None if remote_items is None or path.casefold() in remote_items['duplicates'] else (
                 remote_items['items'].get(path.casefold()))
             if 'metadata' in selected:
-                from .library_adoption_remote import metadata
-                sources = []
-                if payload:
-                    sources.append(payload)
-                if remote:
-                    sources.append(metadata(remote))
-                for evidence in sources:
-                    filename_code = release_code_from_filename(name)
-                    row = connection.execute(
-                        'SELECT id,code,catalog_title,original_title,studio,series,release_date,field_owners '
-                        'FROM asset WHERE id=?', (asset_id,)).fetchone()
-                    before = dict(row)
-                    if evidence.get('id') and ((filename_code and not same_release_code(evidence['id'], filename_code))
-                            or (before['code'] and not same_release_code(evidence['id'], before['code']))):
-                        counts['conflicted'] += 1
-                        continue
-                    for field, column in FIELDS.items():
-                        value = str(evidence.get(field) or '').strip()
-                        if not value:
-                            continue
-                        if str(before[column] or '').strip():
-                            if str(before[column]).casefold() != value.casefold():
-                                counts['conflicted'] += 1
-                            continue
-                        old = {'value': before[column], 'owner': owner_of(before['field_owners'], column)}
-                        write_owned_fields(connection, [asset_id], {column: value},
-                                           owner, require_empty=True)
-                        actual = connection.execute(
-                            f'SELECT {column},field_owners FROM asset WHERE id=?', (asset_id,)).fetchone()
-                        if actual[0] == value and owner_of(actual[1], column) == owner:
-                            _receipt(connection, batch_id, asset_id, path, 'field', column, old,
-                                     {'value': value, 'owner': owner})
-                            counts['filled'] += 1
-                        else:
-                            counts['skipped'] += 1
+                _fill_metadata(connection, batch_id, asset_id, path, name,
+                               payload, remote, owner, counts)
             if remote:
                 _import_remote_personal(connection, batch_id, asset_id, path, remote,
                                         selected, counts)
             if 'cast' in selected:
                 _import_cast(connection, batch_id, asset_id, path, payload, remote, counts)
-            if path in poster_hashes:
-                from .western_artwork import artwork_key
-                code = connection.execute('SELECT code FROM asset WHERE id=?',
-                                          (asset_id,)).fetchone()[0]
-                target = ((cover_root / (artwork_key(asset_id, code) + '.jpg')) if code else
-                          (poster_root / f'{asset_id}_4.jpg'))
-                if not target.is_file() and str(target) not in planned_targets:
-                    origin, digest = poster_hashes[path]
-                    _receipt(connection, batch_id, asset_id, path, 'cover', str(target),
-                             {'source': origin}, {'target': str(target), 'sha256': digest,
-                                                  'installed': False})
-                    planned_targets.add(str(target))
-                elif str(target) in planned_targets:
-                    counts['cover_shared'] += 1
+            _plan_cover(connection, batch_id, asset_id, path, poster_hashes,
+                        cover_root, poster_root, planned_targets, counts)
         connection.execute('UPDATE library_adoption_batch SET counts_json=? WHERE id=?',
                            (json.dumps(dict(counts)), batch_id))
     counts['covers'] = _install_covers(database, batch_id)
@@ -526,30 +561,12 @@ def _install_covers(database, batch_id):
 
 
 def _import_remote_personal(connection, batch_id, asset_id, path, item, groups, counts):
-    from datetime import datetime
-    from .web_activity import DEFAULT_PROFILE_ID
+    from .profiles import DEFAULT_PROFILE_ID
     data = item.get('UserData')
     if not isinstance(data, dict):
         return
     if 'playback' in groups:
-        values = {}
-        plays = data.get('PlayCount')
-        if isinstance(plays, int) and plays > 0:
-            values['play_count'] = plays
-        percent = data.get('PlayedPercentage')
-        if isinstance(percent, (int, float)) and 0 < percent <= 100:
-            values['max_reached'] = percent / 100
-        ticks = data.get('PlaybackPositionTicks')
-        runtime = item.get('RunTimeTicks')
-        if isinstance(ticks, int) and isinstance(runtime, int) and 0 < ticks <= runtime:
-            values['leave_ratio'] = ticks / runtime
-        date = data.get('LastPlayedDate')
-        if isinstance(date, str) and date:
-            try:
-                values['last_played'] = datetime.fromisoformat(date.replace('Z', '+00:00')).timestamp()
-            except ValueError:
-                pass
-        for column, value in values.items():
+        for column, value in _playback_values(item).items():
             row = connection.execute(f'SELECT {column} FROM asset WHERE id=?', (asset_id,)).fetchone()
             if row[0] not in (None, 0):
                 counts['conflicted'] += 1
@@ -662,7 +679,7 @@ def rollback(database, batch_id):
                 elif after.get('installed'):
                     counts['retained'] += 1
             elif kind == 'preference':
-                from .web_activity import DEFAULT_PROFILE_ID
+                from .profiles import DEFAULT_PROFILE_ID
                 current = connection.execute(
                     'SELECT liked,reason,source FROM asset_preference WHERE profile_id=? AND asset_id=?',
                     (DEFAULT_PROFILE_ID, asset_id)).fetchone()

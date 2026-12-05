@@ -1,7 +1,7 @@
 (function() {
 	try {
 		var e = typeof globalThis < "u" ? globalThis : typeof window < "u" ? window : typeof global < "u" ? global : typeof self < "u" ? self : {}, t = new e.Error().stack;
-		t && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[t] = "dc9c5713-c15e-4868-a74a-853f2b0d19bb", e._sentryDebugIdIdentifier = "sentry-dbid-dc9c5713-c15e-4868-a74a-853f2b0d19bb");
+		t && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[t] = "0681e353-1059-4bec-ace7-0c44c2731315", e._sentryDebugIdIdentifier = "sentry-dbid-0681e353-1059-4bec-ace7-0c44c2731315");
 	} catch {}
 })();
 import { AnimatedNumber as e, BATCH_DELETE_TEXT as t, BC as n, BoardTabs as r, Button as i, ButtonLink as a, CLEANUP_ENTRY as o, CLEANUP_ENTRY_GRID as s, CLEANUP_HASH_REDIRECTS as c, CLEANUP_TOOLS as l, Checkbox as u, Chip as d, ColumnFilterAvatar as f, CountBadge as p, DIRECTORY_TEMPLATE_ERROR as m, DUPLICATES_KEY as h, DataTable as g, DeleteIcon as _, EmptyState as v, Fieldset as y, FieldsetTitle as b, IDLE_REPAIR as x, IconButton as S, ImageWithFallback as C, IndexSearch as w, Input as T, JUNK_KEY as E, LEGACY_AVATAR_IMG as D, LINKS_KEY as O, LINK_CHECK_KEY as k, LINK_KINDS as A, LINK_PRUNE_KEY as j, LOC as ee, LibraryLabel as M, LibraryProcessingCard as N, M6 as P, MEDIA_REPAIR_KEY as F, MEDIA_REPAIR_URL as I, MEDIA_SOURCES_KEY as L, MEDIA_SOURCE_ICONS as R, Note as z, ORGANIZE_KEY as te, ORGANIZE_PARAMETER_HINT as ne, ORGANIZE_SCOPE_HINT as B, ORGANIZE_TEXT as re, ORPHAN_RECORDS_KEY as ie, ORPHAN_RECORDS_TEXT as ae, PERFORMER_DELETE_KEY as oe, Progress as se, QUALITY_GOALS_KEY as ce, QueryErrorNote as V, RECORD_LABELS as le, REPAIR_CARD_TEXT as ue, REPAIR_LIBRARIES_KEY as de, RESOURCE_APPLY_KEY as H, RESOURCE_SCAN_KEY as fe, RESOURCE_SYNC_TEXT as U, REVIEW_COUNTS_KEY as pe, SOURCE_LABELS as me, STAT_STRIP_FIVE as he, SectionHeading as ge, Select as _e, SelectItem as ve, SiteMark as ye, SourceLabel as be, SourceMark as xe, StatButton as Se, StatusLabel as Ce, TRASH_KEY as we, TaskProgress as Te, Wt as Ee, Yt as De, _8 as Oe, __toESM as ke, activityKind as Ae, apiGet as je, apiSend as Me, applyConfirmText as Ne, applyLeftovers as Pe, applyPlanText as Fe, applyText as Ie, attachOrphan as Le, baseName as Re, busyProps as W, candidateText as ze, cardClass as Be, checkLine as Ve, cleanupToolSkeletonHtml as He, codedText as Ue, confirmModal as We, cx as Ge, dZ as Ke, deletePerformerVideos as qe, entityDisplayName as Je, entityFaceImg as Ye, entityPath as Xe, errorMessage as G, esc as Ze, fetchDeletePerformers as Qe, fetchDeletePlan as $e, fetchDuplicates as et, fetchJunkSummary as tt, fetchLinkCheck as nt, fetchLinkPrune as rt, fetchLinkStats as it, fetchMediaRepair as at, fetchMediaSources as ot, fetchOrganize as st, fetchOrganizeExample as ct, fetchOrphanRecords as lt, fetchQualityGoals as ut, fetchRepairLibraries as dt, fetchResourceApply as ft, fetchResourceScan as pt, fetchReviewCounts as mt, fetchTrashSummary as ht, firstGrapheme as gt, fmtSize as _t, hasChanges as vt, hasResourceRoots as yt, hs as bt, jobText as K, junkBreakdown as xt, ks as St, linkLabel as Ct, m7 as wt, missingToolText as Tt, organizeOutcome as Et, peachHistory$1 as Dt, pickOrganizeFolder as Ot, planSummary as kt, previewOrganize as At, pruneText as jt, purgeCount as Mt, purgeOrphan as Nt, queryClient as q, recordsText as Pt, rememberTemplates as Ft, require_jsx_runtime as It, require_react as Lt, reviewSummary as Rt, runBulkAction as zt, scanLine as Bt, serverLabel as Vt, sourceMeta as Ht, spriteGlyph as J, stageText as Ut, startLinkCheck as Wt, startLinkPrune as Gt, startOrganize as Kt, startResourceApply as qt, startResourceScan as Jt, statusLine as Yt, t as Y, useAction as Xt, useBackgroundJob as Zt, useEntityNames as Qt, useMutation as $t, useOrderedLibraries as en, useQuery as X, withOrganizeJob as tn, writeClipboardText as nn, xm as rn } from "./peach-app.js";
@@ -184,7 +184,7 @@ function hn() {
 							]
 						}),
 						d ? /* @__PURE__ */ (0, Q.jsxs)("div", {
-							className: "grid gap-3 @md:grid-cols-2",
+							className: "flex flex-col gap-3 @md:flex-row @md:flex-wrap",
 							children: [
 								/* @__PURE__ */ (0, Q.jsxs)("label", {
 									className: "flex flex-col gap-1 text-body-2-medium",
@@ -193,7 +193,7 @@ function hn() {
 										onChange: (e) => {
 											m(e), j();
 										},
-										placeholder: "http://192.168.1.2:8096"
+										placeholder: "http://media.example.test:8096"
 									})]
 								}),
 								/* @__PURE__ */ (0, Q.jsxs)("label", {
@@ -2394,4 +2394,4 @@ function ur({ toast: e, open: t, navigate: n }) {
 }
 export { ur as DataCleanupPage, er as DataCleanupToolPage };
 
-//# debugId=dc9c5713-c15e-4868-a74a-853f2b0d19bb
+//# debugId=0681e353-1059-4bec-ace7-0c44c2731315
