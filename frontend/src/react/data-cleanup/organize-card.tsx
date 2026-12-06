@@ -44,11 +44,21 @@ function PlanRows({ plan }: { plan: OrganizePlan }) {
     <>
       <ol className="mt-2 flex min-w-0 flex-col gap-1">
         {plan.rows.slice(0, PLAN_ROWS).map((row) => (
-          <li key={row.current_path}
-            className="flex min-w-0 items-center gap-2 text-caption-1-regular text-text-secondary">
-            <span data-middle-truncate title={row.current_path} className="min-w-0 truncate">{baseName(row.current_path)}</span>
-            <span aria-hidden>→</span>
-            <span data-middle-truncate title={row.target_path} className="min-w-0 truncate text-text-primary">{baseName(row.target_path)}</span>
+          <li key={row.current_path} className="min-w-0 text-caption-1-regular text-text-secondary">
+            <div className="flex min-w-0 items-center gap-2">
+              <span data-middle-truncate title={row.current_path} className="min-w-0 truncate">{baseName(row.current_path)}</span>
+              {row.action === 'skip'
+                ? <span className="text-status-yellow-text">{t('cleanup:organize.pendingGroup')}</span>
+                : <><span aria-hidden>→</span><span data-middle-truncate title={row.target_path}
+                    className="min-w-0 truncate text-text-primary">{baseName(row.target_path)}</span></>}
+            </div>
+            {row.sidecars?.map((sidecar) => <div key={sidecar.current_path} className="ml-4 flex min-w-0 items-center gap-2">
+              <span data-middle-truncate title={sidecar.current_path} className="min-w-0 truncate">{baseName(sidecar.current_path)}</span>
+              <span aria-hidden>→</span>
+              <span data-middle-truncate title={sidecar.target_path} className="min-w-0 truncate text-text-primary">{baseName(sidecar.target_path)}</span>
+            </div>)}
+            {row.pending_sidecars?.map((sidecar) => <div key={sidecar} className="ml-4 truncate text-status-yellow-text"
+              title={sidecar}>{t('cleanup:organize.pendingSidecar', { name: baseName(sidecar) })}</div>)}
           </li>
         ))}
       </ol>
@@ -205,7 +215,7 @@ export function OrganizeCard(
   } else if (preview.isError && previewMatches) {
     state = <Note tone="error" title={t('cleanup:organize.previewFailed')}>{errorMessage(preview.error)}</Note>;
   } else if (plan) {
-    state = <><Note tone="neutral" title={t('cleanup:organize.previewResult')}>{planSummary(plan)}</Note>{changes ? <PlanRows plan={plan} /> : null}</>;
+    state = <><Note tone="neutral" title={t('cleanup:organize.previewResult')}>{planSummary(plan)}</Note>{plan.rows.length ? <PlanRows plan={plan} /> : null}</>;
   }
 
   return (

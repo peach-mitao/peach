@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/deploy/OPERATIONS.md sha256:690ffa2b749c -->
+<!-- translated-from: docs/zh-CN/deploy/OPERATIONS.md sha256:da646dc65fec -->
 
 # Daily use and maintenance
 
@@ -245,6 +245,8 @@ Go to **Manage → Library tools → Organize files**:
 3. Select **Preview** to check the scope and the change for each file. After changing the path, source, or templates, preview again.
 4. Select **Organize now**, check the scope in the confirmation dialog, and confirm.
 
+Clearly paired subtitles in the same directory (matching names or known language suffixes), matching NFO files, and matching covers are renamed or moved with the video. In a directory with one video, `poster`, `folder`, and `cover` images and `movie.nfo` move with it too. The preview lists these companion files. When a code match or a shared cover does not establish ownership, Peach marks the whole group as pending and skips it. Give the files unambiguous names and preview again. Groups with companion files on PikPak are currently skipped because their cloud moves cannot be verified.
+
 Name cleanup removes decorative symbols, emoji, the replacement character `�`, private-use characters, and invisible characters. It keeps normal text, common punctuation, units, sequence numbers, and extensions. If cleanup can't produce a valid name, the original name is kept. Fully garbled names aren't guessed back.
 
 ### Write templates
@@ -271,14 +273,14 @@ The **File name template** sets the new file name; the extension stays the same.
 
 ### Preview and run
 
-- **Preview** is read-only and changes neither files nor the database. The result shows how many files will be renamed or moved, how many already have their target names, and the reasons for skipping: storage not mounted, missing field, outside the storage root, target already exists, different drive, or path too long. The page lists only the first 8 rows; the full plan is in the plan CSV under `generated/` in the data directory.
+- **Preview** is read-only and changes neither files nor the database. The result shows how many videos and companion files will be renamed or moved, how many videos already have their target names, and the reasons for skipping: storage not mounted, missing field, outside the storage root, target already exists, different drive, path too long, uncertain companion ownership, or an unreadable directory. The page lists the first 8 groups; the full plan is in the plan CSV under `generated/` in the data directory.
 - **Organize now** runs as a background task. You can follow its progress on the card and in **Tasks**. Before it runs, Peach backs up the database automatically; for how many backups are kept, see [Retention](#retention).
 - A run first moves junk files in the organize scope with strong enough evidence to the trash, using the same rules as automatic quarantine in [Junk files](#junk-files), and then organizes the remaining files.
-- Files are renamed or moved only within the same drive; items that would cross drives are skipped. Items whose target is taken or whose source file is gone at run time are reported separately and don't affect the other files. If writing to the database fails, Peach undoes that file's rename or move.
+- Files are renamed or moved only within the same drive; items that would cross drives are skipped. Items whose target is taken or whose source file is gone at run time are reported separately and don't affect other groups. For each group, Peach moves companion files first and the video last, then updates the video and registered subtitle paths in one database transaction. If the database write fails, it reverses the moves. After an interruption, the batch record supports resuming or rollback. If identity, occupancy, or permissions cannot be verified, Peach keeps the record for manual review and does not overwrite existing files.
 
 ### Roll back the last batch
 
-**Roll back last batch** moves the files from the most recent organize batch back to their original names and locations, and restores their paths in the database. Peach also backs up the database automatically before rolling back.
+**Roll back last batch** moves the videos and companion files from the most recent organize batch back to their original names and locations, and restores their paths in the database. Peach also backs up the database automatically before rolling back.
 
 - After a batch is fully rolled back, selecting it again rolls back the batch before it. Peach keeps records of only the 5 most recent batches.
 - Each automatic organize after a cloud download is imported also counts as a batch.

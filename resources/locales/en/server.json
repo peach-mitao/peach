@@ -1257,6 +1257,7 @@
       "unknownSource": "Unknown source: {{location}}",
       "confirmRequired": "Organizing needs confirmation",
       "cloudRollbackRequired": "The previous PikPak batch has an unconfirmed file. Roll back that batch first.",
+      "groupRollbackRequired": "The previous grouped organize batch has unconfirmed files. Roll it back or resume it first.",
       "rollbackConfirmRequired": "Rolling back needs confirmation",
       "noBatchToRollBack": "No batch to roll back"
     },
@@ -3813,7 +3814,10 @@
         "outsideRoot": "Outside the storage root",
         "targetExists": "Target already exists",
         "crossVolume": "Different drive",
-        "tooLong": "Path too long"
+        "tooLong": "Path too long",
+        "sidecarUnknown": "Sidecar ownership needs confirmation",
+        "sidecarUnreadable": "Could not read companion files",
+        "sidecarUnverified": "Could not verify cloud moves of companion files"
       },
       "failure": {
         "sourceMissing": "Source file not found",

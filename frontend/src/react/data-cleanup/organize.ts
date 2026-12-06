@@ -52,7 +52,13 @@ export interface OrganizeData extends OrganizeJob {
   last_batch: string;
 }
 
-export interface OrganizePlanRow { current_path: string; target_path: string; action: string }
+export interface OrganizePlanRow {
+  current_path: string;
+  target_path: string;
+  action: string;
+  sidecars?: { current_path: string; target_path: string; kind: string }[];
+  pending_sidecars?: string[];
+}
 
 export interface OrganizePlan {
   path?: string;
@@ -123,6 +129,7 @@ export function planSummary(plan: OrganizePlan): string {
       .join(t('cleanup:shared.sentenceGap'));
   }
   return t('cleanup:organize.planChanges', { count: Number(plan.counts.change), unchanged: count(plan.counts.unchanged) })
+    + (Number(plan.counts.sidecars || 0) ? t('cleanup:organize.planGrouped', { count: Number(plan.counts.sidecars) }) : '')
     + (skipped ? t('cleanup:organize.planChangesSkipped', { reasons: skipped }) : '') + t('cleanup:shared.sentenceEnd');
 }
 

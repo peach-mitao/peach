@@ -16,6 +16,10 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+### Added / 新增
+
+- **Library**: Organize clearly paired subtitles, NFO files, and covers with their video, and roll back the group together (#568). / **馆藏**：整理视频时一同处理归属明确的字幕、NFO 和封面，并可整组回滚（#568）。
+
 ## [0.65.0] - 2026-12-06
 
 ### Added / 新增

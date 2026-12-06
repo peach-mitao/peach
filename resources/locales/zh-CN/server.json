@@ -1257,6 +1257,7 @@
       "unknownSource": "不认识的来源：{{location}}",
       "confirmRequired": "整理需要确认",
       "cloudRollbackRequired": "上次 PikPak 整理还有待确认的文件，请先回滚上一批。",
+      "groupRollbackRequired": "上次成组整理还有待确认的文件，请先回滚该批次或恢复执行。",
       "rollbackConfirmRequired": "回滚需要确认",
       "noBatchToRollBack": "没有可以回滚的批次"
     },
@@ -3813,7 +3814,10 @@
         "outsideRoot": "不在来源根内",
         "targetExists": "目标已存在",
         "crossVolume": "跨盘",
-        "tooLong": "路径过长"
+        "tooLong": "路径过长",
+        "sidecarUnknown": "旁挂文件归属待确认",
+        "sidecarUnreadable": "无法读取配套文件",
+        "sidecarUnverified": "无法核验配套文件的云端移动"
       },
       "failure": {
         "sourceMissing": "源文件不存在",

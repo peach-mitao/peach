@@ -735,6 +735,33 @@ describe('整理', () => {
     });
   }
 
+  it('预览把视频和配套文件列成一组，并标出归属待确认的文件', async () => {
+    serve({ '/api/organize': organizeIdle, '/api/organize/preview': {
+      counts: { change: 1, unchanged: 0, sidecars: 2, skip: 1 },
+      reasons: { sidecarUnknown: 1 },
+      reason_codes: { sidecarUnknown: 'labels.organize.skip.sidecarUnknown' },
+      truncated: false,
+      rows: [
+        { current_path: 'R:\\media\\old.mp4', target_path: 'R:\\media\\new.mp4', action: 'rename',
+          sidecars: [
+            { current_path: 'R:\\media\\old.en.srt', target_path: 'R:\\media\\new.en.srt', kind: 'subtitle' },
+            { current_path: 'R:\\media\\old-poster.jpg', target_path: 'R:\\media\\new-poster.jpg', kind: 'artwork' },
+          ] },
+        { current_path: 'R:\\media\\other.mp4', target_path: 'R:\\media\\later.mp4', action: 'skip',
+          pending_sidecars: ['R:\\media\\other-copy.srt'] },
+      ],
+    } });
+    queryClient.setQueryData(['organize'], organizeIdle);
+    const host = await wrap(<OrganizeCard toast={vi.fn()} failure={vi.fn()} />);
+    await click(buttonNamed('预览', host));
+    await settle();
+    expect(host.textContent).toContain('带上 2 个配套文件');
+    expect(host.textContent).toContain('old.en.srt');
+    expect(host.textContent).toContain('new-poster.jpg');
+    expect(host.textContent).toContain('配套文件：other-copy.srt');
+    expect(host.textContent).toContain('整组跳过');
+  });
+
   it('模板框跟着存下的模板走；预览发的是这一格的来源与模板，预览不存模板', async () => {
     const server = organizeServer();
     queryClient.setQueryData(['organize'], organizeIdle);
@@ -748,7 +775,7 @@ describe('整理', () => {
       { location: 'local', path: '', file_template: '{code} {title}', dir_template: '' },
     ]);
     expect(server.posts('/api/settings')).toEqual([]);
-    expect(host.textContent).toContain('2 个文件会改名或移动，5 个已经就是目标名字；跳过 缺番号 1。');
+    expect(host.textContent).toContain('2 个视频会改名或移动，5 个已经就是目标名字；跳过 缺番号 1。');
     expect(host.textContent).toContain('ABC-001.mp4');
   });
 
