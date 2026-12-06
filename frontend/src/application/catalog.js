@@ -276,7 +276,7 @@ export function catalogFilterActions(){
       for(const key of ['tag','creator','performer','studio','owner','column_filters',...CATALOG_ANY_KEYS])filters[key]='';
     }),
     setSort:(sort,dir)=>{
-      state.sort=sort;state.dir=dir;notifyShell();replaceCatalogAddress();
+      state.sort=sort;state.dir=sort==='seed'?'':dir;notifyShell();replaceCatalogAddress();
     },
     reshuffle:()=>refreshAll(),
     /* 读数旁的「显示全部」：这一次看全部，地址里不再带 `thumb`；回首页、刷新后按设置重新只看有预览图的。 */

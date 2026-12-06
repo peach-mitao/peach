@@ -1588,6 +1588,9 @@
     "turnOn": "Turn on subtitles"
   },
   "sortControls": {
+    "reverse": "Reverse {{field}} sort order",
+    "arrowHint": "Click to reverse {{field}}. Double-click to reset sorting and clear this field’s filter.",
+    "resetField": "Reset sorting and clear this field’s filter",
     "customize": "Customize filters and sorting",
     "reset": "Restore default order",
     "syncFailed": "Saved on this device. Sync failed. {{error}}",

@@ -1,4 +1,4 @@
-import { Children, Fragment, isValidElement, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactElement, type ReactNode } from 'react';
+import { Children, Fragment, isValidElement, useEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 import { Popover, VisuallyHidden } from 'react-aria-components';
 import { Checkbox } from '@/components/base/checkbox/checkbox';
 import { Button } from '@/components/base/buttons/button';
@@ -13,7 +13,6 @@ import { useSidebarReorder } from '../sidebar/use-sidebar-reorder';
 import type { EntitySortKey } from '../entity-filter/entity-filter';
 import { NavigationDropLine, NavigationOrderRows } from './navigation-order';
 import { FILTER_TOOLBAR_POPOVER_OFFSET, FilterIconButton } from './filter-glass';
-import { IconSwap } from './icon-swap';
 import { MenuDialog } from './menu-dialog';
 import { FilterChoiceList } from './filter-dropdown';
 import { ToolbarFieldDrag, type ToolbarFieldDragProps } from './table-column-filter';
@@ -24,11 +23,11 @@ import './sort-controls.css';
 
 const More = spriteGlyph('ellipsis');
 const Up = spriteGlyph('arrow-up');
-const Down = spriteGlyph('arrow-down');
 
 export interface SortFieldFilter {
   active: boolean;
   required?: boolean;
+  clear(): void;
   render(close: () => void): ReactNode;
   shouldCloseOnInteractOutside?(element: Element): boolean;
 }
@@ -48,9 +47,33 @@ function collectToolbarFields(children: ReactNode): ToolbarField[] {
   });
 }
 
+/** 鼠标或触屏的第二次快速点击取消第一次等待中的反转。键盘可在字段菜单中清除。 */
+function DirectionButton({ sort, reverse, reset }: { sort: EntitySortKey; reverse(): void; reset(): void }) {
+  const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [previewDirection, setPreviewDirection] = useState<SortDirection | null>(null);
+  useEffect(() => setPreviewDirection(null), [sort.key, sort.dir]);
+  useEffect(() => () => { if (pending.current !== null) { clearTimeout(pending.current); pending.current = null } }, [sort.key, sort.dir]);
+  const label = t('catalog:sortControls.reverse', { field: sort.label });
+  return <Button size="xs" variant="ghost" iconOnly leadingIcon={Up}
+    data-sort-arrow={sort.key} data-direction={previewDirection ?? sort.dir} aria-label={label}
+    title={t('catalog:sortControls.arrowHint', { field: sort.label })} onClick={event => {
+      if (pending.current !== null) {
+        clearTimeout(pending.current);
+        pending.current = null;
+        setPreviewDirection(null);
+        reset();
+      } else if (event.detail === 0) reverse();
+      else {
+        setPreviewDirection(sort.dir === 'asc' ? 'desc' : 'asc');
+        pending.current = setTimeout(() => { pending.current = null; reverse() }, 300);
+      }
+    }} />;
+}
+
 /** 筛选字段、排序项及自定义菜单共用侧栏拖拽。 */
-export function SortKeys({ sorts, onSort, group = 'catalog', follow = false, filters, fields, fieldGroup }: {
+export function SortKeys({ sorts, onSort, onReset, group = 'catalog', follow = false, filters, fields, fieldGroup }: {
   sorts: readonly EntitySortKey[]; onSort(key: string, dir: SortDirection): void; group?: SortControlGroup; follow?: boolean;
+  onReset(key: string): void;
   filters?: Record<string, SortFieldFilter>;
   fields?: ReactNode;
   fieldGroup?: ComponentProps<'span'>;
@@ -80,6 +103,11 @@ export function SortKeys({ sorts, onSort, group = 'catalog', follow = false, fil
   const current = sorts.find(sort => sort.key === directionKey && visible.includes(sort.key));
   const fieldFilter = current ? filters?.[current.key] : undefined;
   const closeDirection = () => setDirectionKey('');
+  const reset = (key: string) => {
+    if (filters?.[key]?.active) filters[key].clear();
+    onReset(key);
+    closeDirection();
+  };
   const defaults = normalizeSortControl(group, null);
   const customized = JSON.stringify(preference) !== JSON.stringify(defaults);
   const { ref: fieldRef, ...groupProps } = fieldGroup || {};
@@ -111,7 +139,7 @@ export function SortKeys({ sorts, onSort, group = 'catalog', follow = false, fil
         const field = fieldsByKey.get(key);
         if (field) return <ToolbarFieldDrag.Provider key={key} value={dragProps(key)}>{field}</ToolbarFieldDrag.Provider>;
         const sort = sorts.find(item => item.key === key)!;
-        return <button key={key} type="button" {...dragProps(key)} data-entity-sort={key} data-entity-press=""
+        return <Fragment key={key}><button type="button" {...dragProps(key)} data-entity-sort={key} data-entity-press=""
           data-follow-sort={follow ? key : undefined} data-filter-active={filters?.[key]?.active ? '' : undefined}
           data-sort-current={sort.pressed} aria-label={sort.ariaLabel || sort.label}
           aria-description={sort.pressed && sort.dir && (!sort.ariaLabel || sort.ariaLabel === sort.label)
@@ -120,8 +148,9 @@ export function SortKeys({ sorts, onSort, group = 'catalog', follow = false, fil
             directionTrigger.current = event.currentTarget;
             setDirectionKey(key);
           }}>
-          {sort.label}{sort.pressed && sort.dir ? <IconSwap a={Up} b={Down} state={sort.dir === 'asc' ? 'a' : 'b'} className="size-(--icon-inline)" /> : null}
-        </button>;
+          {sort.label}
+        </button>{sort.pressed && sort.dir && <DirectionButton sort={sort}
+          reverse={() => onSort(key, sort.dir === 'asc' ? 'desc' : 'asc')} reset={() => reset(key)} />}</Fragment>;
       })}
       <NavigationDropLine reorder={reorder} />
     </span>
@@ -141,6 +170,9 @@ export function SortKeys({ sorts, onSort, group = 'catalog', follow = false, fil
           closeDirection();
           if (!current.pressed || current.dir !== id) onSort(current.key, id as SortDirection);
         }} />
+        {current.pressed && <Button size="small" variant="ghost" className="w-full" onClick={() => reset(current.key)}>
+          {t('catalog:sortControls.resetField')}
+        </Button>}
       </MenuDialog> : null}
     </Popover>
     <FilterIconButton ref={trigger} data-sort-settings={group} label={t('catalog:sortControls.customize')}

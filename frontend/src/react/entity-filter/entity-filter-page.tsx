@@ -280,7 +280,7 @@ function VideoControls({ head, actions, fields }: { head: EntityVideoHead; actio
       <CatalogDisplayControls cardLayout={head.jav ? (
         <Segments label={t('catalog:entityFilter.javCardLayout')} value={head.jav.layout} options={head.jav.options} onChange={actions.setJavLayout} />
       ) : null} folders={<FolderBrowseToggle />} />
-    </>} fields={fields} sorts={<SortKeys group={head.jav ? 'jav' : 'catalog'} sorts={head.sorts} onSort={actions.setSort} />} />
+    </>} fields={fields} sorts={<SortKeys group={head.jav ? 'jav' : 'catalog'} sorts={head.sorts} onReset={() => actions.setSort('new', 'desc')} onSort={actions.setSort} />} />
   );
 }
 
@@ -299,7 +299,7 @@ function OnlineControls({ head, actions, fields }: { head: EntityOnlineHead; act
           </button>
         </>
       ) : null}
-    </>} fields={fields} sorts={<SortKeys group="follow" sorts={head.sorts} onSort={actions.onlineSort} />} />
+    </>} fields={fields} sorts={<SortKeys group="follow" sorts={head.sorts} onReset={() => actions.onlineSort('new', 'desc')} onSort={actions.onlineSort} />} />
   );
 }
 

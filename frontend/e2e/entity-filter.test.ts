@@ -201,9 +201,7 @@ describe('实体页筛选浮层', () => {
       await page.locator('[data-sort-direction-menu] [data-filter-option="desc"]').click();
       assert.equal(await page.locator('[data-entity-sort="rating"]').getAttribute('data-sort-current'), 'true');
       assert.equal(await page.locator('[data-entity-sort="new"]').getAttribute('data-sort-current'), 'false');
-      const visibleArrows = await page.locator('[data-entity-sort="rating"] [data-icon-swap] svg').evaluateAll(nodes =>
-        nodes.filter(node => getComputedStyle(node.closest('[data-icon]') || node).opacity === '1').length);
-      assert.equal(visibleArrows, 1, '选中的排序键应显示一个方向');
+      assert.ok(await page.locator('[data-sort-arrow="rating"][data-direction="desc"] svg').isVisible());
       stubs.release();
       await page.locator('[data-entity-readout]', { hasText: '视频 · 24' }).waitFor({ timeout: 15_000 });
       assert.equal(await page.locator('[data-entity-sort="rating"]').getAttribute('aria-label'), '按评分从低到高排序');

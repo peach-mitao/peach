@@ -100,7 +100,7 @@ export function Releases({ readOnly, receipt, resource, query, navigate, clearTe
   };
   const selectedRanges = readColumnFilters(filters.column_filters);
   const rangeMenu = (column: ReleaseRangeKey, label: string): SortFieldFilter => ({
-    active: !!selectedRanges[column],
+    clear: () => chooseRange(column, undefined), active: !!selectedRanges[column],
     shouldCloseOnInteractOutside: column === 'release' ? outsideTableDateBound : undefined,
     render: close => <TableRangeFields label={label} kind={columnRangeKinds[column]} value={selectedRanges[column]}
       rangeQuery={column === 'release' ? releaseDateQuery(filters) : undefined}
@@ -251,13 +251,13 @@ export function Releases({ readOnly, receipt, resource, query, navigate, clearTe
             choices={tagChoices} onSelect={name => choose('tag', name)}
             active={releaseColumnSelection(filters, 'tag') !== undefined}
             onClear={releaseColumnSelection(filters, 'tag') !== undefined ? () => chooseValues('tag', undefined) : undefined} />
-        </>} sorts={<SortKeys group="releases" sorts={RELEASE_SORTS.map(([key, label, ariaLabel]) => ({ key, label, ariaLabel, pressed: key === filters.sort, dir: filters.dir }))}
+        </>} sorts={<SortKeys onReset={() => setSort('release_date', 'desc')} group="releases" sorts={RELEASE_SORTS.map(([key, label, ariaLabel]) => ({ key, label, ariaLabel, pressed: key === filters.sort, dir: filters.dir }))}
             onSort={(key, dir) => setSort(key as ReleaseSort, dir)} filters={{
               release_date: rangeMenu('release', t('catalog:catalogList.releaseDate')),
               duration: rangeMenu('dur', t('catalog:catalogList.duration')),
               source_score: rangeMenu('score', t('catalog:javSort.siteRating')),
               taste: rangeMenu('taste', t('catalog:javSort.taste')),
-              code: { active: !!filters.code, render: close => <JavCodeFilter value={filters.code || ''}
+              code: { clear: () => chooseCode(''), active: !!filters.code, render: close => <JavCodeFilter value={filters.code || ''}
                 onChange={value => { chooseCode(value); close() }} /> },
             }} />} />
       </>} />

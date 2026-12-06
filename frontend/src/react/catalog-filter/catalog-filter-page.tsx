@@ -24,7 +24,8 @@ import { FolderBrowseToggle } from '../catalog-folders/catalog-folders-page';
 import { CatalogDisplayControls } from '../catalog-grid/catalog-view-toggle';
 import { catalogListScope } from '../catalog-grid/catalog-grid';
 import { useCatalogListPosition } from '../catalog-grid/catalog-list-position';
-import { CatalogColumnFilter, CatalogColumnRangeFilter } from '../catalog-grid/catalog-column-filter';
+import { appSettingsStore } from '../../appearance/settings';
+import { catalogSelection, CatalogColumnFilter, CatalogColumnRangeFilter } from '../catalog-grid/catalog-column-filter';
 import { columnRangeKinds, isColumnRangeKey, readColumnFilters } from '../../column-filters';
 import { outsideTableDateBound } from '../components/table-column-range';
 import type { SortFieldFilter } from '../components/sort-controls';
@@ -205,6 +206,11 @@ function Placeholders({ kind }: { kind: 'performer' | 'studio' }) {
 }
 
 /** 下排：读数、换一批、版式与排序。回收站的下排是 `TrashHead`。 */
+function resetCatalogSort(actions: CatalogFilterProps['actions']) {
+  const { defaultSort, defaultSortDirection } = appSettingsStore().value;
+  actions.setSort(defaultSort, defaultSortDirection === 'asc' ? 'asc' : 'desc');
+}
+
 function Head({ count, refreshing, layout, sorts, previewOnly, actions, filters, tableContext, query }: CatalogFilterProps & { filters: ReactNode }) {
   const [shuffling, setShuffling] = useState(false);
   const scope = tableContext?.filters || {};
@@ -218,12 +224,14 @@ function Head({ count, refreshing, layout, sorts, previewOnly, actions, filters,
     if (isColumnRangeKey(key)) {
       const kind = columnRangeKinds[key];
       fieldFilters[key] = {
+        clear: () => changeFilters(catalogSelection(position.filters, key, undefined)),
         active: !!selected[key], shouldCloseOnInteractOutside: kind === 'date' || kind === 'timestamp' ? outsideTableDateBound : undefined,
         render: close => <CatalogColumnRangeFilter {...props} column={key}
           onChange={next => { changeFilters(next); close() }} />,
       };
     } else if (key === 'rating') {
       fieldFilters[key] = {
+        clear: () => changeFilters(catalogSelection(position.filters, 'rating', undefined)),
         active: selected.rating !== undefined,
         render: () => <CatalogColumnFilter {...props} column="rating" tagLabel={tag => tag} onChange={changeFilters} />,
       };
@@ -246,7 +254,10 @@ function Head({ count, refreshing, layout, sorts, previewOnly, actions, filters,
         <CatalogDisplayControls cardLayout={layout ? <Segments key={layout.name} name={layout.name} label={layout.label}
           value={layout.value} options={layout.options} onChange={actions.setLayout} /> : null} folders={<FolderBrowseToggle />} />
         </>} fields={filters} fieldGroup={{ role: 'group', 'aria-label': t('catalog:catalogFilter.filterAndSort') }} sorts={<SortKeys group={layout?.name === 'jav-layout' ? 'jav' : 'catalog'} sorts={sorts} filters={fieldFilters}
-          onSort={(key, dir) => {
+          onReset={() => {
+            setPosition(current => ({ ...current, sorting: [], pagination: { ...current.pagination, pageIndex: 0 } }));
+            resetCatalogSort(actions);
+          }} onSort={(key, dir) => {
             if (position.sorting.length || position.pagination.pageIndex) setPosition(current => ({
               ...current, sorting: [], pagination: { ...current.pagination, pageIndex: 0 },
             }));
@@ -270,7 +281,7 @@ function TrashHead({ count, layout, sorts, actions }: CatalogFilterProps) {
       <span data-entity-sorts="">
         <CatalogDisplayControls cardLayout={layout ? <Segments key={layout.name} name={layout.name} label={layout.label} value={layout.value}
           options={layout.options} onChange={actions.setLayout} /> : null} />
-        <SortKeys sorts={sorts} onSort={actions.setSort} />
+        <SortKeys sorts={sorts} onReset={() => resetCatalogSort(actions)} onSort={actions.setSort} />
       </span>
     </>
   );
@@ -281,6 +292,7 @@ function Readout({ count }: { count: CatalogFilterProps['count'] }) {
   const text = count ? t('catalog:catalogFilter.readout', { count: count.total, shown: count.shown })
     : count === false ? '' : undefined;
   return <span data-catalog-readout="" data-count-readout="" role="status">
+    {count && <span aria-hidden="true" data-readout-width={t('catalog:catalogFilter.readout', { count: count.total, shown: count.total })} />}
     <AsyncText text={text} busy={count === null} placeholder={<span data-skeleton="count" aria-hidden
       className="relative inline-block h-3.5 w-37.5 rounded-md align-middle skeleton-sheen" />} />
   </span>;

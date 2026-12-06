@@ -36,7 +36,7 @@ it('排序行复用侧栏键盘移动，显示项可全部隐藏并恢复，调�
   }));
   const change = vi.fn();
   const sorts = SORT_CONTROL_KEYS.follow.filter(key => key !== 'source' && key !== 'tags').map(key => ({ key, label: key, ariaLabel: key, pressed: key === 'new', dir: 'desc' as const }));
-  const host = await mount(<SortKeys group="follow" sorts={sorts} onSort={change}
+  const host = await mount(<SortKeys group="follow" sorts={sorts} onSort={change} onReset={() => {}}
     fields={<FilterDropdown id="follow-tags" orderKey="tags" label="标签" choices={[]} onSelect={vi.fn()} />} />);
   await act(async () => host.querySelector('[data-entity-sort="new"]')!.dispatchEvent(
     new KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true, bubbles: true })));

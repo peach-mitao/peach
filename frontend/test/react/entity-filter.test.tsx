@@ -72,8 +72,8 @@ describe('作品视图', () => {
     expect($(host, '[data-entity-combo]')?.hidden).toBe(false);
     expect($$(host, '[data-combo-chip]').map((chip) => chip.firstChild?.textContent)).toEqual(['中出', '厂牌 S1']);
     expect($(host, '[data-entity-readout]')?.textContent).toBe('视频 · 24 · 中出');
-    expect($(host, '[data-entity-sort="release"]')?.querySelector('svg')).not.toBeNull();
-    expect($(host, '[data-entity-sort="rating"]')?.querySelector('svg')).toBeNull();
+    expect(host.querySelector('[data-sort-arrow="release"] svg')).not.toBeNull();
+    expect(host.querySelector('[data-sort-arrow="rating"] svg')).toBeNull();
     expect($(host, '[data-entity-sort="rating"]')?.getAttribute('aria-label')).toBe('按评分从高到低排序');
     expect($(host, '[data-entity-layout][aria-label="JAV 卡片版式"]')).not.toBeNull();
     expect($(host, '[data-photo-back]')).toBeNull();

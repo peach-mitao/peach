@@ -16,6 +16,10 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+### Changed / 变更
+
+- **Interface**: Click the active sort arrow to reverse the order, or double-click it to restore the default order and clear that field’s filter (#992). / **界面**：单击当前排序箭头可反转方向，双击可恢复默认排序并清除该字段的筛选（#992）。
+
 ## [0.65.0] - 2026-12-06
 
 ### Added / 新增

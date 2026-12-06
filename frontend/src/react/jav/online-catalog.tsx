@@ -394,18 +394,18 @@ export function OnlineCatalog({ navigate, query: keyword = '' }: { navigate(path
             {performerFilter('online-performer', true)}
             {studioFilter('online-studio', true)}
             {tagsFilter('online-tags', true)}
-          </>} sorts={<SortKeys group="javOnline" sorts={ONLINE_SORTS.map(([key, label]) => ({
+          </>} sorts={<SortKeys onReset={() => sortBy('release', 'desc')} group="javOnline" sorts={ONLINE_SORTS.map(([key, label]) => ({
             key, label: t(label), ariaLabel: t(label), pressed: sorting.sort === key, dir: sorting.dir,
           }))} onSort={(key, dir) => sortBy(key as OnlineSortKey, dir)}
             filters={{
-              release: { active: !!dateRange, required: true, shouldCloseOnInteractOutside: outsideTableDateBound,
+              release: { clear: () => clearFilter('release'), active: !!dateRange, required: true, shouldCloseOnInteractOutside: outsideTableDateBound,
                 render: close => <TableRangeFields label={dateLabel} kind="date" value={dateRange}
                   rangeValues={works.map(work => work.date)}
                   onChange={value => { changeRange('release', value); close() }} /> },
-              dur: { active: !!ranges.dur,
+              dur: { clear: () => clearFilter('dur'), active: !!ranges.dur,
                 render: close => <TableRangeFields label={t('catalog:catalogList.duration')} kind="duration" value={ranges.dur}
                   onChange={value => { changeRange('dur', value); close() }} /> },
-              code: { active: !!code, render: close => <JavCodeFilter value={code}
+              code: { clear: () => clearFilter('code'), active: !!code, render: close => <JavCodeFilter value={code}
                 onChange={value => { changeCode(value); close() }} /> },
             }} />} />
       </>} />

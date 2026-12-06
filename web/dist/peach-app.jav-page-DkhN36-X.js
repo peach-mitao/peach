@@ -1,7 +1,7 @@
 (function() {
 	try {
 		var e = typeof globalThis < "u" ? globalThis : typeof window < "u" ? window : typeof global < "u" ? global : typeof self < "u" ? self : {}, t = new e.Error().stack;
-		t && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[t] = "7e791706-6984-4e81-b5ad-6ca63bacac00", e._sentryDebugIdIdentifier = "sentry-dbid-7e791706-6984-4e81-b5ad-6ca63bacac00");
+		t && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[t] = "19463b7d-daeb-4527-a691-2b1a845601fc", e._sentryDebugIdIdentifier = "sentry-dbid-19463b7d-daeb-4527-a691-2b1a845601fc");
 	} catch {}
 })();
 import { $76d00c5a4edb230a$export$76ccd210b9029917 as e, $76d00c5a4edb230a$export$816b5d811295e6bc as t, $76d00c5a4edb230a$export$b59bdbef9ce70de2 as n, $76d00c5a4edb230a$export$f6f0c3fe4ec306ea as r, $76d00c5a4edb230a$export$f850895b287ef28e as i, $ea3928288112382f$export$439d29a4e110a164 as a, $fe21c36db05242bb$export$d7b12c4107be0d61 as o, ActivityMotion as s, ArtSlot as c, Button as l, ButtonLink as u, Bx as d, COVER_STATE_TITLE as f, CastPopover as p, CatalogColumnFilterChips as m, CatalogDisplayControls as h, CatalogPerformerTile as g, CatalogStudioTile as _, Checkbox as v, ChevronSortDown as y, Chip as b, CloudDownloadDialog as x, ColumnFilterAvatar as S, ColumnFilterPopover as C, ColumnFilterStudioAvatar as w, Combo as ee, CountBadge as T, CoverQueue as te, DISCOVERY_METADATA_KEY as E, DISCOVERY_SORTS as ne, DISCOVERY_TABLE_ID as D, DISCOVERY_TABLE_KEYS as O, DOWNLOADS_KEY as k, DOWNLOADS_URL as A, DataTableFooter as j, DataTableFrame as M, DeleteIcon as N, E3 as re, EmptyFocusButton as P, EmptyState as ie, FilterActionButton as F, FilterChoiceList as ae, FilterDropdown as oe, FilterGlassRows as se, FilterIconButton as ce, FilterTagStrip as le, FilterToolbarControls as ue, ImageWithFallback as de, Input as fe, JAV_CATALOG_TIERS as pe, JAV_LAYOUTS as me, JAV_PAGE_BODY as he, JAV_RECOMMENDATION_GRID as ge, JAV_SELECTION_EVENT as _e, JAV_TAG_STRIP_SKELETON as ve, JZ as ye, JavSectionSearch as be, JavTableToolbar as xe, LibraryShortcuts as Se, LinkButton as Ce, ListCredits as we, MediaAvatarStack as Te, MenuDialog as I, Note as Ee, ONLINE_SORTS as De, ONLINE_STATUS as L, ONLINE_TABLE_ID as R, ONLINE_TABLE_KEYS as z, OpenDetailsIcon as B, PHASES as V, Pagination as H, PerformerCredit as U, QueryErrorNote as Oe, RELEASE_COLUMN_VISIBILITY_KEY as ke, RELEASE_COLUMN_WIDTHS_KEY as Ae, RELEASE_PAGE_SIZES as je, RELEASE_SORTS as W, RELEASE_SORT_COLUMNS as Me, SEGMENT as Ne, SEGMENTED_TRACK as Pe, ScrapeSourceLabel as Fe, SearchField as Ie, SegmentedRadioGroup as Le, Segments as Re, Select as ze, SelectItem as Be, SelectItemsIcon as G, SelectionDock as Ve, Shuffle as He, SiteLabel as K, SortKeys as Ue, SourceAvatar as We, Table as Ge, TableColumnControls as Ke, TableColumnFilter as qe, TableColumnRange as Je, TableColumnResizer as Ye, TableRangeFields as Xe, TaskProgress as Ze, WANTS_KEY as Qe, WantMagnets as $e, Wt as q, __toESM as et, activityKind as tt, addWant as nt, apiGet as rt, appSettingsStore as it, avatarInner as at, busyProps as ot, cachedMagnetStates as J, cardClass as st, cardRatio as ct, castPersonName as Y, catalogListSkeletonCellHtml as lt, columnOrderingFeature as ut, columnRangeKinds as dt, columnRangeSummary as ft, columnValueSelected as pt, columnVisibilityFeature as mt, composingKey as ht, controlDiscoveryMetadata as gt, controlReleaseMetadata as _t, coverArrived as vt, coverFetching as yt, coverFetchingHtml as bt, coverReason as xt, coverStateAction as St, coverUrl as Ct, createColumnHelper as wt, discoveryArtwork as Tt, discoveryCast as Et, discoveryColumns as Dt, discoveryKey as Ot, discoveryOrder as kt, discoveryScore as At, dmmPerformerName as jt, entityDisplayName as Mt, entityPath as Nt, entityWriting as Pt, errorMessage as Ft, fetchCoverNow as It, fetchDiscoveries as Lt, fetchDiscoveryMetadata as Rt, fetchReleaseColumn as zt, fetchReleases as Bt, fetchWants as Vt, flexRender as Ht, fmtDur as Ut, gridLayout as Wt, hasSelectionModifier as Gt, invalidateWants as Kt, javContentSkeleton as qt, javFacetTiersHtml as Jt, javLayout as Yt, javSubscriptionPath as Xt, javTab as Zt, javTagPlaceholdersHtml as Qt, jobText as $t, joinList as en, keepPreviousData as tn, lastSearchNote as nn, leadingGraphemes as rn, librarySuggest as an, logoUrl as on, metadataInterval as sn, onlineCatalogCardsHtml as cn, onlineColumns as ln, onlineSorting as un, onlineStatus as dn, openWithCardCover as fn, outsideTableDateBound as pn, pageWindow as mn, performerProfileHref as hn, pv as gn, qE as _n, queryClient as vn, radioGroupKeys as yn, radioKey as bn, readColumnFilters as xn, recommendationScore as Sn, relayoutCovers as Cn, releaseColumnSelection as wn, releaseColumnValues as Tn, releaseColumns as En, releaseDateQuery as Dn, releaseFilters as On, releaseKey as kn, rememberPageSize as An, rememberedPageSize as jn, remoteCoverUrl as Mn, removeWants as Nn, require_jsx_runtime as Pn, require_react as Fn, resetWants as In, resourceSourceKey as Ln, restoreWants as Rn, rowSelectionFeature as zn, rowSortingFeature as Bn, searchNote as Vn, selectRange as Hn, selectionSummary as Un, serverLabelList as Wn, setReleaseColumn as Gn, spriteGlyph as Kn, storeJavLayout as qn, suppressShiftTextSelection as Jn, t as X, tableFeatures as Yn, takeJavSelection as Xn, textLang as Zn, tierPlaceholdersHtml as Qn, toggleColumnValue as $n, useAction as er, useCatalogView as tr, useDatalistSuggest as nr, useDense as rr, useEntityNames as ir, useFilterScope as ar, useHorizontalScroller as or, useJavAddress as sr, useQuery as cr, useQueryClient as lr, useRectangleSelection as ur, useRememberedPagination as dr, useTable as fr, useTablePreferences as pr, useViewGlide as mr, useWorkContextMenu as hr, wantName as gr, wantsInterval as _r, wireHorizontalScroller as vr, withinColumnRange as yr, writeColumnFilters as br, writeJavQuery as Z, xs as xr } from "./peach-app.js";
@@ -1516,6 +1516,7 @@ function ci({ readOnly: e, receipt: t, resource: n, query: r, navigate: i, clear
 			page: ""
 		});
 	}, y = xn(o.column_filters), b = (e, t) => ({
+		clear: () => _(e, void 0),
 		active: !!y[e],
 		shouldCloseOnInteractOutside: e === "release" ? pn : void 0,
 		render: (n) => /* @__PURE__ */ (0, $.jsx)(Xe, {
@@ -1809,6 +1810,7 @@ function ci({ readOnly: e, receipt: t, resource: n, query: r, navigate: i, clear
 							})
 						] }),
 						sorts: /* @__PURE__ */ (0, $.jsx)(Ue, {
+							onReset: () => ne("release_date", "desc"),
 							group: "releases",
 							sorts: W.map(([e, t, n]) => ({
 								key: e,
@@ -1824,6 +1826,7 @@ function ci({ readOnly: e, receipt: t, resource: n, query: r, navigate: i, clear
 								source_score: b("score", X("catalog:javSort.siteRating")),
 								taste: b("taste", X("catalog:javSort.taste")),
 								code: {
+									clear: () => v(""),
 									active: !!o.code,
 									render: (e) => /* @__PURE__ */ (0, $.jsx)(ei, {
 										value: o.code || "",
@@ -2788,6 +2791,7 @@ function Ci({ navigate: e, query: t = "" }) {
 						qe("online-tags", !0)
 					] }),
 					sorts: /* @__PURE__ */ (0, $.jsx)(Ue, {
+						onReset: () => ae("release", "desc"),
 						group: "javOnline",
 						sorts: De.map(([e, t]) => ({
 							key: e,
@@ -2799,6 +2803,7 @@ function Ci({ navigate: e, query: t = "" }) {
 						onSort: (e, t) => ae(e, t),
 						filters: {
 							release: {
+								clear: () => Ye("release"),
 								active: !!Ve,
 								required: !0,
 								shouldCloseOnInteractOutside: pn,
@@ -2813,6 +2818,7 @@ function Ci({ navigate: e, query: t = "" }) {
 								})
 							},
 							dur: {
+								clear: () => Ye("dur"),
 								active: !!d.dur,
 								render: (e) => /* @__PURE__ */ (0, $.jsx)(Xe, {
 									label: X("catalog:catalogList.duration"),
@@ -2824,6 +2830,7 @@ function Ci({ navigate: e, query: t = "" }) {
 								})
 							},
 							code: {
+								clear: () => Ye("code"),
 								active: !!c,
 								render: (e) => /* @__PURE__ */ (0, $.jsx)(ei, {
 									value: c,
@@ -3131,6 +3138,7 @@ function Ai({ readOnly: e, receipt: t, resource: n, query: r, navigate: i, clear
 		...e.tags || [],
 		...(e.performer_refs || []).map((e) => e.name)
 	].join(" ").toLocaleLowerCase().includes(r.toLocaleLowerCase()))), et = (e, t) => ({
+		clear: () => fe(e, void 0),
 		active: !!x[e],
 		shouldCloseOnInteractOutside: e === "release" ? pn : void 0,
 		render: (n) => /* @__PURE__ */ (0, $.jsx)(Xe, {
@@ -3367,6 +3375,7 @@ function Ai({ readOnly: e, receipt: t, resource: n, query: r, navigate: i, clear
 							ut.tags
 						] }),
 						sorts: /* @__PURE__ */ (0, $.jsx)(Ue, {
+							onReset: () => he("taste", "desc"),
 							group: "discover",
 							sorts: ne.map(([e, t, n]) => ({
 								key: e,
@@ -3382,6 +3391,7 @@ function Ai({ readOnly: e, receipt: t, resource: n, query: r, navigate: i, clear
 								source_score: et("score", X("catalog:javSort.siteRating")),
 								taste: et("taste", X("catalog:javSort.taste")),
 								code: {
+									clear: () => de(""),
 									active: !!g,
 									render: at
 								}
@@ -3537,4 +3547,4 @@ function Ai({ readOnly: e, receipt: t, resource: n, query: r, navigate: i, clear
 }
 export { Ei as JavPage };
 
-//# debugId=7e791706-6984-4e81-b5ad-6ca63bacac00
+//# debugId=19463b7d-daeb-4527-a691-2b1a845601fc

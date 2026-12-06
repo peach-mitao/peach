@@ -1526,6 +1526,9 @@
     "turnOn": "开启字幕"
   },
   "sortControls": {
+    "reverse": "反转{{field}}排序",
+    "arrowHint": "单击反转{{field}}排序，双击恢复默认排序并清除本字段筛选",
+    "resetField": "恢复默认排序并清除本字段筛选",
     "customize": "自定义筛选与排序",
     "reset": "恢复默认顺序",
     "syncFailed": "已在本机保存，同步未完成。{{error}}",
