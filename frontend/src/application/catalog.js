@@ -257,6 +257,7 @@ export function catalogFilterActions(){
     openEntity:(kind,name)=>openEntity(kind,name),
     /* 按下去当场就推新的按下态，滑动玻璃跟着走，不等这一趟取数。 */
     setView:view=>{
+      if(view==='played'){state.sort='played';state.dir='desc'}
       state.state=view;state.state_any='';notifyShell();paintCatalogFilter({state:view});
       navigationState.route(homePath());buildBars();
     },
@@ -542,6 +543,7 @@ export function repaintCatalogGrid(){
 
 export function catalogGridProps(){
   const path=decodeURIComponent(location.pathname),home=isCatalogPath(path),trash=state.state==='trash';
+  const homeExtras=home&&path!=='/wall'&&state.state!=='played';
   return {
     mode:'catalog',helpers:catalogState.gridHelpers,actions:catalogState.gridActions,layout:catalogGridLayout(),
     wall:path==='/wall',
@@ -554,13 +556,13 @@ export function catalogGridProps(){
        否则按名字找一条竖屏视频会得到 0 结果。JAV 模式恒不含竖屏：番号发行物本身就是横版。
        设置里关掉首页竖屏带时两样一起撤：不插带子，主网格也不再排除竖屏。 */
     ...verticalRouting({
-      homeDefault:home&&path!=='/wall'&&!state.q&&!state.q_any&&!state.orient&&state.browse!=='folders'&&state.exclude_vertical!=='0',
+      homeDefault:homeExtras&&!state.q&&!state.q_any&&!state.orient&&state.browse!=='folders'&&state.exclude_vertical!=='0',
       javOnly:state.jav==='1',
       /* JAV 模式不插竖屏带：主列表的 exclude_vertical 管不到它，它是独立请求、独立插入的。 */
-      stripAllowed:home&&path!=='/wall'&&!javActive()&&state.orient!==PORTRAIT&&!trash&&state.browse!=='folders'&&state.exclude_vertical!=='0',
+      stripAllowed:homeExtras&&!javActive()&&state.orient!==PORTRAIT&&!trash&&state.browse!=='folders'&&state.exclude_vertical!=='0',
       shortsLimit:preferencesState.appSettings.homeShortsLimit,
     }),
-    mix:home&&path!=='/wall'&&!trash&&state.browse!=='folders',
+    mix:homeExtras&&!trash&&state.browse!=='folders',
     countRow:$('#count'),onCount:paintCatalogCount,onCountFailed:()=>paintCatalogFilter({count:false}),
     empty:({trash:inTrash,libraryEmpty})=>inTrash
       ?{icon:'trash',title:tr('shell:trash.emptyTitle'),hint:tr('shell:trash.emptyHint')}
@@ -703,7 +705,7 @@ catalogState.topsQueryParams = (context,page=0)=>{
 };
 catalogState.facetCountsSeq = 0;
 catalogState.VIEW_PILLS = [{k:'',label:tr('shell:shared.all')},{k:'fresh',label:tr('shell:catalogView.unwatched')},
-                  {k:'later',label:tr('shell:catalogView.watchLater')},{k:'flagged',label:tr('shell:catalogView.flagged')}];
+                  {k:'played',label:tr('shell:catalogView.watched')},{k:'later',label:tr('shell:catalogView.watchLater')},{k:'flagged',label:tr('shell:catalogView.flagged')}];
 catalogState.catalogViews = ()=>catalogState.VIEW_PILLS.map(v=>({...v,href:v.k?STATE_ROUTES[v.k]:'/'}));
 catalogState.TAGS_FIRST = 26;
 applicationEffects.listen($('#catalogFilter'), 'click', event=>{

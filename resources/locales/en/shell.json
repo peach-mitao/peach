@@ -194,6 +194,7 @@
   "catalogView": {
     "flagged": "Flagged",
     "junkFiles": "Junk files",
+    "watched": "Watched",
     "unwatched": "Unwatched",
     "watchLater": "Watch later"
   },
@@ -565,6 +566,8 @@
     "readOnly": "This device is read-only"
   },
   "mediaCard": {
+    "playCount_one": "{{count, number}} play",
+    "playCount_other": "{{count, number}} plays",
     "checkingCause": "Checking the cause",
     "disposalDuplicate": "Duplicate",
     "disposalJunk": "Junk",

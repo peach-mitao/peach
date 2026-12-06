@@ -124,6 +124,7 @@ export interface MediaCardProps {
   /** 这张卡代表整组分卷或版本（「合并分卷与版本」开着）。关着时一卷一张卡，卡面只写这一个文件的
    *  名字、时长与大小，不标整组卷数；打开时照旧按条目上的分组进分卷或版本队列。默认开。 */
   grouped?: boolean;
+  showPlayCount?: boolean;
 }
 
 /** 署名：头像和名字落到同一个身份上（`cardIdentity`）。共演只写第一位再给总人数。 */
@@ -198,7 +199,7 @@ function seekPreview(card: HTMLElement | null, delta: number) {
   video.currentTime = Math.max(0, Math.min(video.duration, video.currentTime + delta));
 }
 
-function VideoCard({ item, variant, layout, selected, selectMode, seekSeconds, helpers, actions, onOpen, grouped = true }: MediaCardProps) {
+function VideoCard({ item, variant, layout, selected, selectMode, seekSeconds, helpers, actions, onOpen, grouped = true, showPlayCount }: MediaCardProps) {
   const context = useMediaContextMenu();
   useEntityNames();
   const card = useRef<HTMLElement | null>(null);
@@ -363,6 +364,9 @@ function VideoCard({ item, variant, layout, selected, selectMode, seekSeconds, h
             <span data-media-facts="">
               {item.is_jav && item.release_date ? <CardDate value={item.release_date} label={item.release_date} /> : null}
               <span data-media-size=""><Icon name="hard-drive" />{Number(shownSize) > 0 ? fmtSize(Number(shownSize)) : t('shell:fileSize.unknown')}</span>
+              {showPlayCount && item.play_count != null
+                ? <span data-media-play-count="">{t('shell:mediaCard.playCount', { count: item.play_count })}</span>
+                : null}
             </span>
           </div>
           {variant === 'next' ? <RecommendationReason reasons={reasons}

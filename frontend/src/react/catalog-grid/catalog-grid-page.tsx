@@ -223,6 +223,7 @@ function GridBody(props: CatalogGridProps & { filterBar?: ReactNode }) {
     ? <HomeMix key={`mix:${tile.seed.id}`} seed={tile.seed} layout={layout} helpers={helpers} actions={actions} />
     : (
       <MediaCard key={tile.item.id} item={tile.item} grouped={props.groupCollapse !== false}
+        showPlayCount={!entity && props.filters?.state === 'played'}
         variant={trash && tile.item.medium && tile.item.medium !== 'video' ? 'resource' : 'grid'} layout={layout}
         selected={props.selected.has(tile.item.id)} selectMode={props.selectMode} seekSeconds={props.seekSeconds}
         helpers={helpers} actions={actions} onOpen={trash ? openResource : open} />

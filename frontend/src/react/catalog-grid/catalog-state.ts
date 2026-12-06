@@ -62,7 +62,7 @@ export function initialCatalogFilters(address: CatalogAddress, preferences: Cata
     tag_match: read('tag_match') === 'any' ? 'any' : 'all', len: lengthParam(read('len')),
     dur_min: read('dur_min') || '', dur_max: read('dur_max') || '', orient: orientParam(read('orient')),
     region: read('region') || '', year: read('year') || '', state,
-    ...resolveSort(read('sort'), read('dir'), preferences), seed: read('seed') || seed(),
+    ...resolveSort(read('sort') || (state === 'played' ? 'played' : null), read('dir'), preferences), seed: read('seed') || seed(),
     q: read('q') || '', jav: read('jav') || '', thumb: read('thumb') || previewDefault(preferences),
     browse: read('browse') === 'folders' || read('folder') ? 'folders' : '',
     folder: read('folder') || '', folder_recursive: read('folder_recursive') === '0' ? '0' : '',

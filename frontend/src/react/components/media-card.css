@@ -817,7 +817,7 @@ body .peach-react [data-media-card][data-pending-delete][data-jav-card] button[d
   .peach-react [data-media-card][data-jav-card] [data-media-facts] { flex-basis: 100%; }
 }
 @container media-meta (width < 110px) {
-  .peach-react [data-media-size] { display: none; }
+  .peach-react [data-media-size]:not(:has(+ [data-media-play-count])) { display: none; }
 }
 
 /* 标签：宁可少放几颗，也要把名字写全。这一行可换行、只有一颗那么高，放不下的整颗落到第二行
@@ -907,10 +907,10 @@ body[data-density="dense"] .peach-react [data-media-card] [data-media-tag]:nth-c
    各一行估高。放不下时作者名先省略，再让出体积和日期。 */
 body[data-density="dense"] .peach-react [data-media-card]:not([data-variant="next"]) [data-media-facts] { flex-basis: auto; }
 @container media-meta (width < 360px) {
-  body[data-density="dense"] .peach-react [data-media-card]:not([data-variant="next"]) [data-media-size] { display: none; }
+  body[data-density="dense"] .peach-react [data-media-card]:not([data-variant="next"]) [data-media-size]:not(:has(+ [data-media-play-count])) { display: none; }
 }
 @container media-meta (width < 160px) {
-  body[data-density="dense"] .peach-react [data-media-card]:not([data-variant="next"]) [data-media-facts] { display: none; }
+  body[data-density="dense"] .peach-react [data-media-card]:not([data-variant="next"]) [data-media-facts]:not(:has([data-media-play-count])) { display: none; }
 }
 
 /* ── 回收站里的卡 ── */

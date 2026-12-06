@@ -10,6 +10,10 @@ const seed = () => 'fresh-seed';
 const initial = (pathname = '/', search = '') => initialCatalogFilters({ pathname, search }, preferences, seed);
 
 describe('目录地址与默认范围', () => {
+  it('历史观看按最后播放时间倒序打开，显式排序随地址恢复', () => {
+    expect(initial('/watch-history')).toMatchObject({ state: 'played', sort: 'played', dir: 'desc' });
+    expect(initial('/watch-history', '?sort=plays&dir=asc')).toMatchObject({ state: 'played', sort: 'plays', dir: 'asc' });
+  });
   it('发行年份多选随分享地址恢复，重置清除年份', () => {
     const filters = initial('/', '?loc=115&year=2024,none&q=作品');
     const address = new URL(homePath(filters), 'https://peach.test');

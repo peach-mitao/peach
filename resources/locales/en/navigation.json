@@ -83,6 +83,7 @@
     "all": "All"
   },
   "sidebar": {
+    "watchHistory": "Watch history",
     "flagged": "Flagged",
     "following": "Following",
     "home": "Home",

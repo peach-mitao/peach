@@ -66,6 +66,7 @@ const ROUTES: readonly Route[] = [
       page.getByRole('group', { name: '演示案例' }).getByRole('button', { name, exact: true })),
     page.getByRole('button', { name: '展开对话记录', exact: true }).or(page.getByRole('complementary', { name: '对话记录', exact: true }))] },
   { path: '/', body: (page) => [page.locator('#grid [data-media-card]').first()] },
+  { path: '/watch-history', body: page => [page.locator('#grid [data-media-card]:visible, #grid [data-media-empty]:visible').first()] },
   { path: '/wall', body: (page) => [page.locator('[data-wall-tile]').first(), page.getByRole('button', { name: '退出播放墙' })] },
   { path: '/performers', body: (page) => [heading(page, '#index', '艺人'), indexEntries(page)] },
   { path: '/creators', body: (page) => [heading(page, '#index', '卖家'), indexEntries(page)] },

@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/dev/ROUTES.md sha256:14847a98947d -->
+<!-- translated-from: docs/zh-CN/dev/ROUTES.md sha256:3d7239da6e9a -->
 
 # Page addresses
 
@@ -56,6 +56,7 @@ Address rules:
 | `/playlists` | Playlists |
 | `/unseen` | Unwatched |
 | `/watch-later` | Watch later |
+| `/watch-history` | Watch history |
 | `/flagged` | Flagged |
 | `/junk-files` | Junk files |
 | `/trash` | Trash |

@@ -54,6 +54,7 @@
 | `/playlists` | 播放列表 |
 | `/unseen` | 没看过 |
 | `/watch-later` | 稍后看 |
+| `/watch-history` | 历史观看 |
 | `/flagged` | 已标记 |
 | `/junk-files` | 垃圾文件 |
 | `/trash` | 回收站 |

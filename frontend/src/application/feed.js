@@ -110,7 +110,7 @@ export function wireFeedNewRow(row){
 }
 
 /* 首页这一行在不在场：设置里关掉「在首页显示新作」就哪条目录路径上都没有它，骨架也不铺。人物页那一行另走资料页。 */
-export function isFeedNewPath(path){return appSettingsStore().value.feedNewRows!==false&&isCatalogPath(path)&&path!=='/junk-files'}
+export function isFeedNewPath(path){return appSettingsStore().value.feedNewRows!==false&&isCatalogPath(path)&&path!=='/junk-files'&&path!=='/watch-history'}
 
 function homeFeedCurrent(){return isFeedNewPath(location.pathname)&&state.browse!=='folders'}
 

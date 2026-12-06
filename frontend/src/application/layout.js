@@ -411,6 +411,7 @@ export function navTo(k){
   }
   if(layoutState.DIRECT_MANAGE_NAV[k]){openManage(layoutState.DIRECT_MANAGE_NAV[k]);return}
   if(k==='manage'){openManage();return}
+  if(k==='played'){navigationState.navigatePath(STATE_ROUTES.played);return}
   if(k==='jav'){navigationState.navigatePath('/jav');return}
   if(k===''){goHome();return}
   // 有自己路径的入口（追更、播放列表、沉浸模式、索引页）按路由元数据的 `nav` 找路径进。

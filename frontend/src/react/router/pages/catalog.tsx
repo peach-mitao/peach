@@ -101,7 +101,7 @@ function filtersAt(pathname: string, search: string, entering: boolean, shell: C
     len: lengthParam(params.get('len')), dur_min: params.get('dur_min') || '', dur_max: params.get('dur_max') || '',
     orient: orientParam(params.get('orient')),
     state: nextState,
-    ...sortFromAddress(params.get('sort'), params.get('dir'), defaultSort, defaultSortDirection),
+    ...sortFromAddress(params.get('sort') || (nextState === 'played' ? 'played' : null), params.get('dir'), defaultSort, defaultSortDirection),
     seed: params.get('seed') || (entering ? newSeed() : previous.seed || newSeed()),
     q: params.get('q') || '', jav: params.get('jav') || '',
     performer: params.get('performer') || '', series: params.get('series') || '',

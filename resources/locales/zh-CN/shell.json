@@ -159,6 +159,7 @@
   "catalogView": {
     "flagged": "已标记",
     "junkFiles": "垃圾文件",
+    "watched": "看过",
     "unwatched": "没看过",
     "watchLater": "稍后看"
   },
@@ -519,6 +520,7 @@
     "readOnly": "本机当前只能浏览"
   },
   "mediaCard": {
+    "playCount": "观看 {{count, number}} 次",
     "checkingCause": "正在查原因",
     "disposalDuplicate": "重复",
     "disposalJunk": "垃圾",

@@ -16,6 +16,10 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+### Added / 新增
+
+- **Library**: Open Watch history in the sidebar to see recently played items first, or select Watched on the home page (#877). / **馆藏**：可从侧栏打开历史观看，按最近播放时间查看作品，也可在主页筛选看过的作品（#877）。
+
 ## [0.65.0] - 2026-12-06
 
 ### Added / 新增

@@ -63,9 +63,9 @@ const mapLimit=async<T,R>(items:Iterable<T>,limit:number,run:(item:T,index:numbe
   await Promise.all(Array.from({length:workers},worker));
   return results;
 };
-const STATE_ROUTES:Record<string,string>={fresh:'/unseen',later:'/watch-later',flagged:'/flagged',ads:'/junk-files'};
+const STATE_ROUTES:Record<string,string>={fresh:'/unseen',played:'/watch-history',later:'/watch-later',flagged:'/flagged',ads:'/junk-files'};
 const ROUTE_STATES:Record<string,string>=Object.fromEntries(Object.entries(STATE_ROUTES).map(([state,path])=>[path,state]));
-const STATE_LABELS:Record<string,string>={fresh:t('shell:catalogView.unwatched'),later:t('shell:catalogView.watchLater'),flagged:t('shell:catalogView.flagged'),ads:t('shell:catalogView.junkFiles')};
+const STATE_LABELS:Record<string,string>={fresh:t('shell:catalogView.unwatched'),played:t('navigation:sidebar.watchHistory'),later:t('shell:catalogView.watchLater'),flagged:t('shell:catalogView.flagged'),ads:t('shell:catalogView.junkFiles')};
 const isCatalogPath=(path:string)=>path==='/'||path==='/wall'||Object.prototype.hasOwnProperty.call(ROUTE_STATES,path);
 const ENTITY_ROUTES:Record<string,string>={performer:'performers',studio:'studios',creator:'creators',series:'series',agency:'agencies',tag:'tags'};
 const ROUTE_ENTITIES:Record<string,string>={performers:'performer',studios:'studio',creators:'creator',series:'series',agencies:'agency',tags:'tag'};

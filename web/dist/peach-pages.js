@@ -2,7 +2,7 @@
 (function() {
 	try {
 		var e = typeof globalThis < "u" ? globalThis : typeof window < "u" ? window : typeof global < "u" ? global : typeof self < "u" ? self : {}, t = new e.Error().stack;
-		t && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[t] = "d221038a-2c72-4611-a4fe-727038e159d0", e._sentryDebugIdIdentifier = "sentry-dbid-d221038a-2c72-4611-a4fe-727038e159d0");
+		t && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[t] = "7ad18360-6395-4932-be58-a0a28a71e7a7", e._sentryDebugIdIdentifier = "sentry-dbid-7ad18360-6395-4932-be58-a0a28a71e7a7");
 	} catch {}
 })();
 var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescriptor, r = Object.getOwnPropertyNames, i = Object.getPrototypeOf, a = Object.prototype.hasOwnProperty, o = (e, t, n) => () => {
@@ -5760,6 +5760,7 @@ var We = "peach.settings.v1", Ge = {
 	},
 	shared: { all: "All" },
 	sidebar: {
+		watchHistory: "Watch history",
 		flagged: "Flagged",
 		following: "Following",
 		home: "Home",
@@ -9433,6 +9434,7 @@ var We = "peach.settings.v1", Ge = {
 	catalogView: {
 		flagged: "Flagged",
 		junkFiles: "Junk files",
+		watched: "Watched",
 		unwatched: "Unwatched",
 		watchLater: "Watch later"
 	},
@@ -9790,6 +9792,8 @@ var We = "peach.settings.v1", Ge = {
 	},
 	managedPage: { readOnly: "This device is read-only" },
 	mediaCard: {
+		playCount_one: "{{count, number}} play",
+		playCount_other: "{{count, number}} plays",
 		checkingCause: "Checking the cause",
 		disposalDuplicate: "Duplicate",
 		disposalJunk: "Junk",
@@ -14275,6 +14279,7 @@ var We = "peach.settings.v1", Ge = {
 	},
 	shared: { all: "全部" },
 	sidebar: {
+		watchHistory: "历史观看",
 		flagged: "已标记",
 		following: "关注",
 		home: "首页",
@@ -17877,6 +17882,7 @@ var We = "peach.settings.v1", Ge = {
 	catalogView: {
 		flagged: "已标记",
 		junkFiles: "垃圾文件",
+		watched: "看过",
 		unwatched: "没看过",
 		watchLater: "稍后看"
 	},
@@ -18223,6 +18229,7 @@ var We = "peach.settings.v1", Ge = {
 	},
 	managedPage: { readOnly: "本机当前只能浏览" },
 	mediaCard: {
+		playCount: "观看 {{count, number}} 次",
 		checkingCause: "正在查原因",
 		disposalDuplicate: "重复",
 		disposalJunk: "垃圾",
@@ -41901,10 +41908,11 @@ var Wv = (e, t = "") => {
 };
 Object.fromEntries(Object.entries({
 	fresh: "/unseen",
+	played: "/watch-history",
 	later: "/watch-later",
 	flagged: "/flagged",
 	ads: "/junk-files"
-}).map(([e, t]) => [t, e])), B("shell:catalogView.unwatched"), B("shell:catalogView.watchLater"), B("shell:catalogView.flagged"), B("shell:catalogView.junkFiles");
+}).map(([e, t]) => [t, e])), B("shell:catalogView.unwatched"), B("navigation:sidebar.watchHistory"), B("shell:catalogView.watchLater"), B("shell:catalogView.flagged"), B("shell:catalogView.junkFiles");
 var Gv = (e) => {
 	if (e == null || e === "") return B("shell:fileSize.unknown");
 	let t = Number(e);
@@ -48706,6 +48714,11 @@ var Sx = [
 		"jav"
 	],
 	[
+		"played",
+		B("navigation:sidebar.watchHistory"),
+		"history"
+	],
+	[
 		"flagged",
 		B("navigation:sidebar.flagged"),
 		"bookmark"
@@ -48802,6 +48815,7 @@ var Dx = [
 	"performers",
 	"tags",
 	"studios",
+	"played",
 	"flagged",
 	"manage"
 ], Ox = [
@@ -63329,4 +63343,4 @@ Rt(), bR();
 var SR = document.getElementById("peach-page"), CR = SR ? xR[SR.dataset.page ?? ""] : void 0;
 SR && CR && (0, qt.createRoot)(SR).render(/* @__PURE__ */ (0, G.jsx)(X8, { children: /* @__PURE__ */ (0, G.jsx)(CR, { data: { ...SR.dataset } }) }));
 
-//# debugId=d221038a-2c72-4611-a4fe-727038e159d0
+//# debugId=7ad18360-6395-4932-be58-a0a28a71e7a7

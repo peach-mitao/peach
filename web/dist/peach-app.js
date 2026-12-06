@@ -2,7 +2,7 @@
 (function() {
 	try {
 		var e = typeof globalThis < "u" ? globalThis : typeof window < "u" ? window : typeof global < "u" ? global : typeof self < "u" ? self : {}, t = new e.Error().stack;
-		t && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[t] = "bf8afe22-cbdd-4f7e-8205-fee86b02f402", e._sentryDebugIdIdentifier = "sentry-dbid-bf8afe22-cbdd-4f7e-8205-fee86b02f402");
+		t && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[t] = "0482cd5a-bc71-43f6-abd2-b7fd560a1158", e._sentryDebugIdIdentifier = "sentry-dbid-0482cd5a-bc71-43f6-abd2-b7fd560a1158");
 	} catch {}
 })();
 var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescriptor, r = Object.getOwnPropertyNames, i = Object.getPrototypeOf, a = Object.prototype.hasOwnProperty, o = (e, t) => () => (t || (e((t = { exports: {} }).exports, t, t.exports), e = null), t.exports), s = (e, n) => {
@@ -7871,6 +7871,7 @@ var On = "peach.settings.v1", kn = {
 	},
 	shared: { all: "All" },
 	sidebar: {
+		watchHistory: "Watch history",
 		flagged: "Flagged",
 		following: "Following",
 		home: "Home",
@@ -11544,6 +11545,7 @@ var On = "peach.settings.v1", kn = {
 	catalogView: {
 		flagged: "Flagged",
 		junkFiles: "Junk files",
+		watched: "Watched",
 		unwatched: "Unwatched",
 		watchLater: "Watch later"
 	},
@@ -11901,6 +11903,8 @@ var On = "peach.settings.v1", kn = {
 	},
 	managedPage: { readOnly: "This device is read-only" },
 	mediaCard: {
+		playCount_one: "{{count, number}} play",
+		playCount_other: "{{count, number}} plays",
 		checkingCause: "Checking the cause",
 		disposalDuplicate: "Duplicate",
 		disposalJunk: "Junk",
@@ -16386,6 +16390,7 @@ var On = "peach.settings.v1", kn = {
 	},
 	shared: { all: "全部" },
 	sidebar: {
+		watchHistory: "历史观看",
 		flagged: "已标记",
 		following: "关注",
 		home: "首页",
@@ -19988,6 +19993,7 @@ var On = "peach.settings.v1", kn = {
 	catalogView: {
 		flagged: "已标记",
 		junkFiles: "垃圾文件",
+		watched: "看过",
 		unwatched: "没看过",
 		watchLater: "稍后看"
 	},
@@ -20334,6 +20340,7 @@ var On = "peach.settings.v1", kn = {
 	},
 	managedPage: { readOnly: "本机当前只能浏览" },
 	mediaCard: {
+		playCount: "观看 {{count, number}} 次",
 		checkingCause: "正在查原因",
 		disposalDuplicate: "重复",
 		disposalJunk: "垃圾",
@@ -60670,11 +60677,13 @@ var q3 = [
 	return await Promise.all(Array.from({ length: s }, o)), i;
 }, t6 = {
 	fresh: "/unseen",
+	played: "/watch-history",
 	later: "/watch-later",
 	flagged: "/flagged",
 	ads: "/junk-files"
 }, n6 = Object.fromEntries(Object.entries(t6).map(([e, t]) => [t, e])), ybe = {
 	fresh: W("shell:catalogView.unwatched"),
+	played: W("navigation:sidebar.watchHistory"),
 	later: W("shell:catalogView.watchLater"),
 	flagged: W("shell:catalogView.flagged"),
 	ads: W("shell:catalogView.junkFiles")
@@ -63613,6 +63622,7 @@ var A8 = [
 	"performers",
 	"tags",
 	"studios",
+	"played",
 	"flagged",
 	"manage"
 ], y9e = [
@@ -63639,6 +63649,7 @@ function C9e(e) {
 		"/",
 		"/unseen",
 		"/watch-later",
+		"/watch-history",
 		"/flagged",
 		"/trash",
 		"/junk-files"
@@ -64907,6 +64918,10 @@ var Xx = [
 		nav: "later",
 		title: W("shell:catalogView.watchLater")
 	},
+	"/watch-history": {
+		nav: "played",
+		title: W("navigation:sidebar.watchHistory")
+	},
 	"/flagged": {
 		nav: "flagged",
 		title: W("shell:catalogView.flagged")
@@ -65756,6 +65771,11 @@ var hwe = [
 		"jav",
 		W("navigation:sidebar.jav"),
 		"jav"
+	],
+	[
+		"played",
+		W("navigation:sidebar.watchHistory"),
+		"history"
 	],
 	[
 		"flagged",
@@ -87349,7 +87369,7 @@ function hWe(e, t, n) {
 		region: o("region") || "",
 		year: o("year") || "",
 		state: s,
-		...mWe(o("sort"), o("dir"), t),
+		...mWe(o("sort") || (s === "played" ? "played" : null), o("dir"), t),
 		seed: o("seed") || n(),
 		q: o("q") || "",
 		jav: o("jav") || "",
@@ -93668,7 +93688,7 @@ function OKe(e, t, n, r) {
 		dur_max: o.get("dur_max") || "",
 		orient: Z3(o.get("orient")),
 		state: l,
-		...v7(o.get("sort"), o.get("dir"), s, c),
+		...v7(o.get("sort") || (l === "played" ? "played" : null), o.get("dir"), s, c),
 		seed: o.get("seed") || (n ? v6() : i.seed || v6()),
 		q: o.get("q") || "",
 		jav: o.get("jav") || "",
@@ -98131,51 +98151,51 @@ function yYe(e, t) {
 	let n = e?.querySelector("video.hv");
 	n && Number.isFinite(n.duration) && (n._hop &&= (clearInterval(n._hop), null), n.currentTime = Math.max(0, Math.min(n.duration, n.currentTime + t)));
 }
-function bYe({ item: e, variant: t, layout: n, selected: r, selectMode: i, seekSeconds: a, helpers: o, actions: s, onOpen: c, grouped: l = !0 }) {
-	let u = xM();
+function bYe({ item: e, variant: t, layout: n, selected: r, selectMode: i, seekSeconds: a, helpers: o, actions: s, onOpen: c, grouped: l = !0, showPlayCount: u }) {
+	let d = xM();
 	m9();
-	let d = (0, f.useRef)(null), [p, m] = (0, f.useState)(null), h = {
+	let p = (0, f.useRef)(null), [m, h] = (0, f.useState)(null), g = {
 		item: e,
 		actions: s,
 		selected: r,
 		onOpen: c,
-		onLaterChange: (t) => m({
+		onLaterChange: (t) => h({
 			id: e.id,
 			on: t
 		})
-	}, g = p?.id === e.id ? p.on : !!e.watch_later, _ = Uj(), v = e.library_id && _.get(e.library_id)?.color ? e.library_id : void 0, y = [Number(e.liked) > 0 ? W("shell:mediaCard.flagLiked") : "", Number(e.o_count) > 0 ? W("shell:mediaCard.hasOCount") : ""].filter(Boolean), b = (0, f.useRef)(e);
-	b.current = e;
-	let x = (0, f.useCallback)((e) => {
-		let t = b.current;
-		d.current && d.current !== e && h9e(d.current), d.current = e, e && (!t.medium || t.medium === "video") && g9e(e, t);
+	}, _ = m?.id === e.id ? m.on : !!e.watch_later, v = Uj(), y = e.library_id && v.get(e.library_id)?.color ? e.library_id : void 0, b = [Number(e.liked) > 0 ? W("shell:mediaCard.flagLiked") : "", Number(e.o_count) > 0 ? W("shell:mediaCard.hasOCount") : ""].filter(Boolean), x = (0, f.useRef)(e);
+	x.current = e;
+	let S = (0, f.useCallback)((e) => {
+		let t = x.current;
+		p.current && p.current !== e && h9e(p.current), p.current = e, e && (!t.medium || t.medium === "video") && g9e(e, t);
 	}, [
 		e.id,
 		e.location,
 		e.cost,
 		e.has_thumb,
 		e.medium
-	]), S = l && Number(e.part_group?.count) > 1 && e.part_group || null, C = l && Number(e.edition_group?.count) > 1 && e.edition_group || null, w = !!(S || C), T = n.active && !!e.is_jav, E = hYe(e, t, n), D = T ? n.size : "small", O = E === CM && !!e.is_jav, k = O ? l8(e, !1) : s8(e, D, !1, n.javImage), A = O || D === "small" ? k.html : s8(e, "small", !1, n.javImage).html, [j, M] = (0, f.useState)(null), [N, P] = (0, f.useState)(0), F = j?.html === k.html ? j : null, I = N ? {
-		...k,
-		html: k.html.replace(/ src="([^"]*)"/, (e, t) => ` src="${t}${t.includes("?") ? "&amp;" : "?"}r=${N}"`)
-	} : k, L = (0, f.useCallback)((e) => {
-		let t = k.html;
-		M({
+	]), C = l && Number(e.part_group?.count) > 1 && e.part_group || null, w = l && Number(e.edition_group?.count) > 1 && e.edition_group || null, T = !!(C || w), E = n.active && !!e.is_jav, D = hYe(e, t, n), O = E ? n.size : "small", k = D === CM && !!e.is_jav, A = k ? l8(e, !1) : s8(e, O, !1, n.javImage), j = k || O === "small" ? A.html : s8(e, "small", !1, n.javImage).html, [M, N] = (0, f.useState)(null), [P, F] = (0, f.useState)(0), I = M?.html === A.html ? M : null, L = P ? {
+		...A,
+		html: A.html.replace(/ src="([^"]*)"/, (e, t) => ` src="${t}${t.includes("?") ? "&amp;" : "?"}r=${P}"`)
+	} : A, R = (0, f.useCallback)((e) => {
+		let t = A.html;
+		N({
 			html: t,
 			gap: null
-		}), JJe(e.replace(/&r=\d+$/, "")).then((e) => M((n) => n?.html === t ? {
+		}), JJe(e.replace(/&r=\d+$/, "")).then((e) => N((n) => n?.html === t ? {
 			html: t,
 			gap: e
 		} : n));
-	}, [k.html]), R = (0, f.useCallback)(() => {
-		M(null), P((e) => e + 1);
-	}, []), z = I.html ? F ? F.gap || {
+	}, [A.html]), z = (0, f.useCallback)(() => {
+		N(null), F((e) => e + 1);
+	}, []), ee = L.html ? I ? I.gap || {
 		key: "checking",
 		reason: W("shell:mediaCard.checkingCause"),
 		fix: ""
-	} : null : GJe(e, O), ee = (S ? b4(S, "title") : "") || e.name || "", B = uYe(e), te = B.join(" · "), ne = o.displayName(e, ee).trim() || sYe, re = o.titleHtml(e, ee).trim() || X(sYe), ie = S?.total_size ?? e.size, ae = S?.total_duration ?? e.duration, oe = !S && Number(e.play_seconds) > 0 && Number(e.duration) > 0 ? Math.min(Number(e.play_seconds) / Number(e.duration), 1) : 0, { avatar: se, who: ce, cast: le } = wM(e, s.openEntity), ue = (e.follow_tags || e.tags || []).slice(0, 3), de = e.disposal === "trash", fe = (t) => {
+	} : null : GJe(e, k), B = (C ? b4(C, "title") : "") || e.name || "", te = uYe(e), ne = te.join(" · "), re = o.displayName(e, B).trim() || sYe, ie = o.titleHtml(e, B).trim() || X(sYe), ae = C?.total_size ?? e.size, oe = C?.total_duration ?? e.duration, se = !C && Number(e.play_seconds) > 0 && Number(e.duration) > 0 ? Math.min(Number(e.play_seconds) / Number(e.duration), 1) : 0, { avatar: ce, who: le, cast: ue } = wM(e, s.openEntity), de = (e.follow_tags || e.tags || []).slice(0, 3), fe = e.disposal === "trash", pe = (t) => {
 		let n = t.target;
 		if (n.closest("[data-media-reason-dialog], [data-cast-popover], [data-cast-trigger]")) return;
-		let r = d.current;
+		let r = p.current;
 		if (!r) return;
 		if (i || LD(t)) {
 			t.preventDefault(), s.toggleSelection(e.id, t.shiftKey);
@@ -98197,20 +98217,20 @@ function bYe({ item: e, variant: t, layout: n, selected: r, selectMode: i, seekS
 		}
 		let l = n.closest("[data-tag]");
 		l && r.contains(l) ? s.toggleTag(l.dataset.tag || "") : c(e, r);
-	}, pe = /* @__PURE__ */ (0, H.jsxs)("div", {
+	}, me = /* @__PURE__ */ (0, H.jsxs)("div", {
 		"data-media-pic": "",
-		"data-pic-portrait": E === CM ? "" : void 0,
-		style: { "--card-ratio": String(E) },
+		"data-pic-portrait": D === CM ? "" : void 0,
+		style: { "--card-ratio": String(D) },
 		children: [
-			z ? /* @__PURE__ */ (0, H.jsx)(ZJe, {
-				gap: z,
+			ee ? /* @__PURE__ */ (0, H.jsx)(ZJe, {
+				gap: ee,
 				item: e,
-				onRetry: R
+				onRetry: z
 			}) : /* @__PURE__ */ (0, H.jsx)(IA, {
-				artwork: I,
-				identity: `${A}#${N}`,
-				relayout: (e) => x8(e, D),
-				onFailed: L
+				artwork: L,
+				identity: `${j}#${P}`,
+				relayout: (e) => x8(e, O),
+				onFailed: R
 			}),
 			/* @__PURE__ */ (0, H.jsx)("div", {
 				"data-media-badge": "",
@@ -98224,51 +98244,51 @@ function bYe({ item: e, variant: t, layout: n, selected: r, selectMode: i, seekS
 				"data-media-trash-mark": "",
 				children: [/* @__PURE__ */ (0, H.jsx)(_M, { name: "trash" }), /* @__PURE__ */ (0, H.jsx)("b", { children: W("shell:shared.trash") })]
 			}),
-			S && !C ? /* @__PURE__ */ (0, H.jsx)("span", {
+			C && !w ? /* @__PURE__ */ (0, H.jsx)("span", {
 				"data-media-group": "",
-				children: W("shell:mediaCard.partCount", { count: Number(S.count) })
+				children: W("shell:mediaCard.partCount", { count: Number(C.count) })
 			}) : null,
-			C ? /* @__PURE__ */ (0, H.jsx)("span", {
+			w ? /* @__PURE__ */ (0, H.jsx)("span", {
 				"data-media-group": "",
-				title: gYe(C),
-				children: W("shell:mediaCard.editionCount", { count: Number(C.count) })
+				title: gYe(w),
+				children: W("shell:mediaCard.editionCount", { count: Number(w.count) })
 			}) : null,
-			Number(ae) > 0 ? /* @__PURE__ */ (0, H.jsx)("span", {
+			Number(oe) > 0 ? /* @__PURE__ */ (0, H.jsx)("span", {
 				"data-media-duration": "",
-				children: u6(ae)
+				children: u6(oe)
 			}) : null,
-			oe > 0 ? /* @__PURE__ */ (0, H.jsx)("div", {
+			se > 0 ? /* @__PURE__ */ (0, H.jsx)("div", {
 				"data-media-progress": "",
 				role: "progressbar",
 				"aria-label": W("shell:mediaCard.watchProgress"),
 				"aria-valuemin": 0,
 				"aria-valuemax": 100,
-				"aria-valuenow": Math.round(oe * 100),
-				children: /* @__PURE__ */ (0, H.jsx)("i", { style: { "--media-fill": `${(oe * 100).toFixed(1)}%` } })
+				"aria-valuenow": Math.round(se * 100),
+				children: /* @__PURE__ */ (0, H.jsx)("i", { style: { "--media-fill": `${(se * 100).toFixed(1)}%` } })
 			}) : e.leave_ratio == null ? null : /* @__PURE__ */ (0, H.jsx)("div", {
 				"data-media-scrub": "",
 				children: /* @__PURE__ */ (0, H.jsx)("i", { style: { "--media-fill": `${Math.round(e.leave_ratio * 100)}%` } })
 			}),
 			/* @__PURE__ */ (0, H.jsx)(_Ye, {}),
-			g || y.length ? /* @__PURE__ */ (0, H.jsxs)("div", {
+			_ || b.length ? /* @__PURE__ */ (0, H.jsxs)("div", {
 				"data-media-status": "",
-				children: [g ? /* @__PURE__ */ (0, H.jsx)("span", {
+				children: [_ ? /* @__PURE__ */ (0, H.jsx)("span", {
 					"data-status": "later",
 					title: W("shell:catalogView.watchLater"),
 					"aria-label": W("shell:catalogView.watchLater"),
 					children: /* @__PURE__ */ (0, H.jsx)(_M, { name: "bookmark" })
-				}) : null, y.length ? /* @__PURE__ */ (0, H.jsx)("span", {
+				}) : null, b.length ? /* @__PURE__ */ (0, H.jsx)("span", {
 					"data-status": "flagged",
-					title: W("shell:mediaCard.flaggedBy", { reasons: rr(y) }),
-					"aria-label": W("shell:mediaCard.flaggedBy", { reasons: rr(y) }),
+					title: W("shell:mediaCard.flaggedBy", { reasons: rr(b) }),
+					"aria-label": W("shell:mediaCard.flaggedBy", { reasons: rr(b) }),
 					children: /* @__PURE__ */ (0, H.jsx)(_M, { name: "heart" })
 				}) : null]
 			}) : null,
 			i ? null : /* @__PURE__ */ (0, H.jsx)(vYe, {
 				item: e,
 				actions: s,
-				on: g,
-				onChange: (t) => m({
+				on: _,
+				onChange: (t) => h({
 					id: e.id,
 					on: t
 				})
@@ -98279,7 +98299,7 @@ function bYe({ item: e, variant: t, layout: n, selected: r, selectMode: i, seekS
 					/* @__PURE__ */ (0, H.jsx)("button", {
 						type: "button",
 						onClick: (e) => {
-							e.stopPropagation(), yYe(d.current, -a);
+							e.stopPropagation(), yYe(p.current, -a);
 						},
 						title: W("shell:mediaCard.seekBack", { count: a }),
 						"aria-label": W("shell:mediaCard.seekBack", { count: a }),
@@ -98288,7 +98308,7 @@ function bYe({ item: e, variant: t, layout: n, selected: r, selectMode: i, seekS
 					/* @__PURE__ */ (0, H.jsx)("button", {
 						type: "button",
 						onClick: (e) => {
-							e.stopPropagation(), yYe(d.current, a);
+							e.stopPropagation(), yYe(p.current, a);
 						},
 						title: W("shell:mediaCard.seekForward", { count: a }),
 						"aria-label": W("shell:mediaCard.seekForward", { count: a }),
@@ -98306,40 +98326,40 @@ function bYe({ item: e, variant: t, layout: n, selected: r, selectMode: i, seekS
 		]
 	});
 	return /* @__PURE__ */ (0, H.jsxs)("article", {
-		ref: x,
+		ref: S,
 		"data-media-card": "",
 		"data-id": e.id,
 		"data-variant": t,
 		"data-guide-video": e.location !== "online" && !String(e.name || "").toLowerCase().endsWith(".iso") ? "" : void 0,
-		"data-watch-later": g ? "" : void 0,
-		"data-library": v,
+		"data-watch-later": _ ? "" : void 0,
+		"data-library": y,
 		"data-jav-item": e.is_jav ? "" : void 0,
-		"data-part-seed": S ? S.seed_id : void 0,
-		"data-stacked": w ? "" : void 0,
-		"data-pending-delete": de ? "" : void 0,
-		"data-jav-card": de ? "" : void 0,
+		"data-part-seed": C ? C.seed_id : void 0,
+		"data-stacked": T ? "" : void 0,
+		"data-pending-delete": fe ? "" : void 0,
+		"data-jav-card": fe ? "" : void 0,
 		"data-selected": r ? "" : void 0,
-		...i ? void 0 : u.touchProps,
-		onClick: fe,
+		...i ? void 0 : d.touchProps,
+		onClick: pe,
 		onMouseDown: ND,
-		onContextMenu: (e) => u.onContextMenu(e, h),
-		onKeyDown: (e) => u.onKeyDown(e, h),
+		onContextMenu: (e) => d.onContextMenu(e, g),
+		onKeyDown: (e) => d.onKeyDown(e, g),
 		children: [
-			u.menu,
+			d.menu,
 			/* @__PURE__ */ (0, H.jsx)("button", {
 				type: "button",
 				"data-media-open": "",
 				"data-open": "",
 				"aria-pressed": i ? r : void 0,
-				"aria-label": W(i ? "shell:mediaCard.selectNamed" : C ? "shell:mediaCard.openEditionsNamed" : S ? "shell:mediaCard.openPartsNamed" : "shell:mediaCard.openDetailsNamed", { name: ne })
+				"aria-label": W(i ? "shell:mediaCard.selectNamed" : w ? "shell:mediaCard.openEditionsNamed" : C ? "shell:mediaCard.openPartsNamed" : "shell:mediaCard.openDetailsNamed", { name: re })
 			}),
-			w ? /* @__PURE__ */ (0, H.jsx)("div", {
+			T ? /* @__PURE__ */ (0, H.jsx)("div", {
 				"data-media-stack": "",
-				children: pe
-			}) : pe,
+				children: me
+			}) : me,
 			/* @__PURE__ */ (0, H.jsxs)("div", {
 				"data-media-meta": "",
-				children: [se, /* @__PURE__ */ (0, H.jsxs)("div", {
+				children: [ce, /* @__PURE__ */ (0, H.jsxs)("div", {
 					"data-media-text": "",
 					children: [
 						/* @__PURE__ */ (0, H.jsx)("button", {
@@ -98347,50 +98367,57 @@ function bYe({ item: e, variant: t, layout: n, selected: r, selectMode: i, seekS
 							"data-media-title": "",
 							"data-open": "",
 							tabIndex: i ? -1 : void 0,
-							dangerouslySetInnerHTML: de ? void 0 : { __html: re },
-							children: de ? /* @__PURE__ */ (0, H.jsx)("span", {
+							dangerouslySetInnerHTML: fe ? void 0 : { __html: ie },
+							children: fe ? /* @__PURE__ */ (0, H.jsx)("span", {
 								"data-media-title-text": "",
-								dangerouslySetInnerHTML: { __html: re }
+								dangerouslySetInnerHTML: { __html: ie }
 							}) : null
 						}),
 						/* @__PURE__ */ (0, H.jsxs)("div", {
 							"data-media-byline": "",
 							children: [
-								ce,
 								le,
-								te && t !== "next" ? /* @__PURE__ */ (0, H.jsx)("span", {
+								ue,
+								ne && t !== "next" ? /* @__PURE__ */ (0, H.jsx)("span", {
 									"data-media-why": "",
-									title: te,
-									children: te
+									title: ne,
+									children: ne
 								}) : null,
 								/* @__PURE__ */ (0, H.jsxs)("span", {
 									"data-media-facts": "",
-									children: [e.is_jav && e.release_date ? /* @__PURE__ */ (0, H.jsx)($Je, {
-										value: e.release_date,
-										label: e.release_date
-									}) : null, /* @__PURE__ */ (0, H.jsxs)("span", {
-										"data-media-size": "",
-										children: [/* @__PURE__ */ (0, H.jsx)(_M, { name: "hard-drive" }), Number(ie) > 0 ? f6(Number(ie)) : W("shell:fileSize.unknown")]
-									})]
+									children: [
+										e.is_jav && e.release_date ? /* @__PURE__ */ (0, H.jsx)($Je, {
+											value: e.release_date,
+											label: e.release_date
+										}) : null,
+										/* @__PURE__ */ (0, H.jsxs)("span", {
+											"data-media-size": "",
+											children: [/* @__PURE__ */ (0, H.jsx)(_M, { name: "hard-drive" }), Number(ae) > 0 ? f6(Number(ae)) : W("shell:fileSize.unknown")]
+										}),
+										u && e.play_count != null ? /* @__PURE__ */ (0, H.jsx)("span", {
+											"data-media-play-count": "",
+											children: W("shell:mediaCard.playCount", { count: e.play_count })
+										}) : null
+									]
 								})
 							]
 						}),
 						t === "next" ? /* @__PURE__ */ (0, H.jsx)(nYe, {
-							reasons: B,
+							reasons: te,
 							tags: (e.why_tags || []).map(o.tagLabel)
-						}) : de ? /* @__PURE__ */ (0, H.jsx)(pYe, {
+						}) : fe ? /* @__PURE__ */ (0, H.jsx)(pYe, {
 							item: e,
-							tags: ue,
+							tags: de,
 							label: o.tagLabel
-						}) : ue.length ? /* @__PURE__ */ (0, H.jsx)(yM, {
-							tags: ue,
+						}) : de.length ? /* @__PURE__ */ (0, H.jsx)(yM, {
+							tags: de,
 							label: o.tagLabel,
 							readOnly: !!e.follow_item_id
 						}) : null
 					]
 				})]
 			}),
-			de && !i ? /* @__PURE__ */ (0, H.jsx)(mYe, {
+			fe && !i ? /* @__PURE__ */ (0, H.jsx)(mYe, {
 				item: e,
 				actions: s
 			}) : null
@@ -101734,23 +101761,24 @@ function KXe(e) {
 	let N = (0, f.useCallback)((e, t) => n.open(e, t), [n]), P = (0, f.useCallback)((e, t) => n.openResource(e, t), [n]), F = (0, f.useCallback)((e) => n.openShort(e), [n]), I = (0, f.useCallback)(async () => {
 		let e = await d.fetchNextPage();
 		if (e.isFetchNextPageError) throw e.error;
-	}, [d.fetchNextPage]), L = (i) => i.kind === "mix" ? /* @__PURE__ */ (0, H.jsx)(YXe, {
-		seed: i.seed,
+	}, [d.fetchNextPage]), L = (o) => o.kind === "mix" ? /* @__PURE__ */ (0, H.jsx)(YXe, {
+		seed: o.seed,
 		layout: r,
 		helpers: t,
 		actions: n
-	}, `mix:${i.seed.id}`) : /* @__PURE__ */ (0, H.jsx)(TM, {
-		item: i.item,
+	}, `mix:${o.seed.id}`) : /* @__PURE__ */ (0, H.jsx)(TM, {
+		item: o.item,
 		grouped: e.groupCollapse !== !1,
-		variant: a && i.item.medium && i.item.medium !== "video" ? "resource" : "grid",
+		showPlayCount: !i && e.filters?.state === "played",
+		variant: a && o.item.medium && o.item.medium !== "video" ? "resource" : "grid",
 		layout: r,
-		selected: e.selected.has(i.item.id),
+		selected: e.selected.has(o.item.id),
 		selectMode: e.selectMode,
 		seekSeconds: e.seekSeconds,
 		helpers: t,
 		actions: n,
 		onOpen: a ? P : N
-	}, i.item.id), R = zD(!d.isPlaceholderData && n.selectCardRectangle ? (e, t) => n.selectCardRectangle?.(e.map(Number), t) : void 0, {
+	}, o.item.id), R = zD(!d.isPlaceholderData && n.selectCardRectangle ? (e, t) => n.selectCardRectangle?.(e.map(Number), t) : void 0, {
 		selecting: e.selectMode,
 		cacheGeometry: !0,
 		items: ":scope > [data-media-grid] > [data-media-card][data-id]",
@@ -152170,6 +152198,7 @@ var qX = (e) => ({
 	"/wall",
 	"/unseen",
 	"/watch-later",
+	"/watch-history",
 	"/flagged",
 	"/trash",
 	"/junk-files"
@@ -152837,7 +152866,7 @@ function iKt(e) {
 	}), sKt(e));
 }
 function LZ(e) {
-	return q7().value.feedNewRows !== !1 && r6(e) && e !== "/junk-files";
+	return q7().value.feedNewRows !== !1 && r6(e) && e !== "/junk-files" && e !== "/watch-history";
 }
 function RZ() {
 	return LZ(location.pathname) && M8.browse !== "folders";
@@ -154403,6 +154432,10 @@ function Vqt(e) {
 		kQ();
 		return;
 	}
+	if (e === "played") {
+		m$.navigatePath(t6.played);
+		return;
+	}
 	if (e === "jav") {
 		m$.navigatePath("/jav");
 		return;
@@ -154783,7 +154816,7 @@ function aJt() {
 		},
 		openEntity: (e, t) => oQ(e, t),
 		setView: (e) => {
-			M8.state = e, M8.state_any = "", $8(), GQ({ state: e }), m$.route(RQ()), qQ();
+			e === "played" && (M8.sort = "played", M8.dir = "desc"), M8.state = e, M8.state_any = "", $8(), GQ({ state: e }), m$.route(RQ()), qQ();
 		},
 		toggleTag: (e) => JQ(e),
 		search: (e) => {
@@ -155134,7 +155167,7 @@ function i$() {
 	}));
 }
 function bJt() {
-	let e = decodeURIComponent(location.pathname), t = r6(e), n = M8.state === "trash";
+	let e = decodeURIComponent(location.pathname), t = r6(e), n = M8.state === "trash", r = t && e !== "/wall" && M8.state !== "played";
 	return {
 		mode: "catalog",
 		helpers: Q.gridHelpers,
@@ -155153,12 +155186,12 @@ function bJt() {
 		batchSize: $.appSettings.batchSize,
 		groupCollapse: $.appSettings.groupCollapse,
 		...bWe({
-			homeDefault: t && e !== "/wall" && !M8.q && !M8.q_any && !M8.orient && M8.browse !== "folders" && M8.exclude_vertical !== "0",
+			homeDefault: r && !M8.q && !M8.q_any && !M8.orient && M8.browse !== "folders" && M8.exclude_vertical !== "0",
 			javOnly: M8.jav === "1",
-			stripAllowed: t && e !== "/wall" && !AQ() && M8.orient !== "portrait" && !n && M8.browse !== "folders" && M8.exclude_vertical !== "0",
+			stripAllowed: r && !AQ() && M8.orient !== "portrait" && !n && M8.browse !== "folders" && M8.exclude_vertical !== "0",
 			shortsLimit: $.appSettings.homeShortsLimit
 		}),
-		mix: t && e !== "/wall" && !n && M8.browse !== "folders",
+		mix: r && !n && M8.browse !== "folders",
 		countRow: Y("#count"),
 		onCount: fJt,
 		onCountFailed: () => GQ({ count: !1 }),
@@ -155328,6 +155361,10 @@ function kJt() {
 		{
 			k: "fresh",
 			label: W("shell:catalogView.unwatched")
+		},
+		{
+			k: "played",
+			label: W("shell:catalogView.watched")
 		},
 		{
 			k: "later",
@@ -160080,4 +160117,4 @@ if (!$Zt) throw Error(W("shell:errorReport.hostMissing"));
 mZt($Zt);
 export { so as $03e8ab2d84d7657a$export$4338b53315abf666, Qh as $0c4a58759813079a$export$4e328f61c538687f, Qf as $121970af65029459$export$f8aeda7b10753fa1, jf as $12a3c853105e5a70$export$ad991b66133851cf, xp as $191c9b6d48a0a4e2$export$294aa081a6c6f55d, Ap as $1dfb119a85e764e5$export$cc77c4ff7e8673c5, f_ as $1f3c3b1a70cec653$export$ff05c3ac10437e03, Xr as $23f2114a1b82827e$export$4282f70798064fe0, Qr as $23f2114a1b82827e$export$cd4e5573fbe2b576, $r as $23f2114a1b82827e$export$e58f029f0fbfdb29, Cd as $2aaf608024c21ca1$export$680ea196effce5f, Sd as $2aaf608024c21ca1$export$99faa760c7908e4f, wi as $2add3ce32c6007eb$export$fedb369cb70207f1, Sp as $2c9edc598a03d523$export$420e68273165f4ec, Cs as $2eb8e6d23f3d0cb0$export$43bb16f9c6d9e3f7, $g as $2ec61d1d4f780267$export$a8a3e93435678ff9, tp as $3274bf1495747a7b$export$5add1d006293d136, Yf as $3578607fe3d4b096$export$cfa2225e87938781, La as $390e54f620492c70$export$f680877a34711e37, __ as $3a442827418ebe87$export$eb2fcfdbd7ba97d4, g_ as $3a442827418ebe87$export$f9c6924e160136d1, wp as $3e6197669829fe11$export$40bfa8c7b0832715, v_ as $41fb335299a4a39e$export$37fb8590cf2c088c, y_ as $41fb335299a4a39e$export$f5b8910cec6cf069, Jg as $43a3b93638fe5db9$export$75b6ee27786ba447, Yg as $43a3b93638fe5db9$export$b04be29aa201d4f5, i1 as $49319ee1285aa241$export$2ce376c2cc3355c8, vde as $49319ee1285aa241$export$4b1545b4f2016d26, n1 as $49319ee1285aa241$export$d9b273488cd8ce6f, Xc as $51a3e22a5186a962$export$c826860796309d1b, Bc as $535772f9d2c1f38d$export$2d6ec8fc375ceafa, Vc as $535772f9d2c1f38d$export$c5251b9e124bf29, M_ as $53e61d82d8b8611d$export$8b251419efc915eb, Q_ as $542a13ca2fa5b484$export$5b6b19405a83ff9d, pd as $58246871e4652552$export$c9698ec7f05a07e1, ls as $600b3cf69ae46262$export$90fc3a17d93f704c, Rf as $60f33508b4cd9d3b$export$85fd5fdf27bacc79, Lg as $7230ffa83bc0c2cf$export$2881499e37b75b9a, Bg as $7230ffa83bc0c2cf$export$29f1550f4b0d4415, Rg as $7230ffa83bc0c2cf$export$4d86445c2cf5e3, Vg as $7230ffa83bc0c2cf$export$9d4c57ee4c6ffdd8, Ug as $7230ffa83bc0c2cf$export$df3a06d6289f983e, Hg as $7230ffa83bc0c2cf$export$ef03459518577ad4, zg as $7230ffa83bc0c2cf$export$fabf2dc03a41866e, Bh as $72abaeab4d80592f$export$78efe591171d7d45, hh as $757ec6630f26125c$export$e908e06f4b8e3402, O1 as $76d00c5a4edb230a$export$76ccd210b9029917, D1 as $76d00c5a4edb230a$export$816b5d811295e6bc, A1 as $76d00c5a4edb230a$export$b59bdbef9ce70de2, M1 as $76d00c5a4edb230a$export$f6f0c3fe4ec306ea, E1 as $76d00c5a4edb230a$export$f850895b287ef28e, Zg as $7705c033048f6da7$export$353f5b6fc5456de1, w_ as $806e559d0c2c64a0$export$105594979f116971, T_ as $806e559d0c2c64a0$export$2c1b491743890dec, C_ as $806e559d0c2c64a0$export$472062a354075cee, oo as $8296dad1a4c5e0dc$export$8f71654801c2f7cd, kf as $84102b64e5ca022f$export$dd0bbc9b26defe37, np as $860f7da480e22816$export$b8473d3665f3a75a, Us as $8e9d2fae0ecb9001$export$457c3d6518dd4c6f, Kl as $93635573935797de$export$80ee6245ec4f29ec, Ds as $a747a10fe70a57da$export$c17fa47878dc55b6, tu as $ad063034c8620db8$export$461939dd4422153, cu as $ad063034c8620db8$export$aa8b41735afcabd2, nu as $ad063034c8620db8$export$d0bdf45af03a6ea3, Zl as $ad063034c8620db8$export$dbc69fd56b53d5e, Ns as $b27c684a33948c64$export$2f817fcdc4b89ae0, I1 as $b4f18e3395fe64d7$export$3d96ec278d3efce4, F1 as $b4f18e3395fe64d7$export$3e41faf802a29e71, xpe as $b4f18e3395fe64d7$export$b2539bed5023c21c, Cpe as $b4f18e3395fe64d7$export$e51a686c67fdaa2d, G as $bbaa08b3cd72f041$export$9d1611c77c2fe928, fi as $c4867b2f328c2698$export$e5c5a5f917a5871c, p_ as $cdaed739b1139372$export$c24727297075ec6a, Is as $cf2482eff2eeeec2$export$87b761675e8eaa10, Ls as $cf2482eff2eeeec2$export$f12b703ca79dfbb1, Lu as $d07e34cce18680fd$export$84c95a83c799e074, Nu as $d07e34cce18680fd$export$93522d1a439f3617, Pu as $d07e34cce18680fd$export$b21e0b124e224484, Iu as $d07e34cce18680fd$export$b4a036af3fc0b032, Fu as $d07e34cce18680fd$export$d33f79e3ffc3dc83, mo as $d1116acdf220c2da$export$35a3bebf7ef2d934, ic as $d27d541f9569d26d$export$45712eceda6fad21, Bue as $e28ab3efe3e87743$export$1ff3c3f08ae963c0, us as $e8ac3c3f5d4bae7f$export$d6875122194c7b44, ng as $e969f22b6713ca4a$export$ae780daf29e6d456, Gp as $ea3928288112382f$export$439d29a4e110a164, Mp as $eb76cf4feb040f77$export$cd11ab140839f11d, Cne as $ef182bb9912241d8$export$3274cf84b703fff, e_ as $efe09c6d1c304b50$export$9afb8bc826b033ea, s1 as $f2ff30fde7b014be$export$3ddf2d174ce01153, pp as $fd2148440a13ec26$export$fc1a364ae1f3ff10, _1 as $fe21c36db05242bb$export$a98f0dcb43a68a25, v1 as $fe21c36db05242bb$export$d7b12c4107be0d61, e3 as $l, E7 as ACCENTS, fY as ACCOUNT_DASHBOARDS, cBt as AILibrarySettings, GI as AIProviderLogo, iY as AI_ASSET_TASKS, aY as AI_CONNECTIONS_KEY, TY as AI_CONNECTIONS_URL, yct as AMANE_BRIDGE_CHECK_URL, wct as AMANE_BRIDGE_KEY, bct as AMANE_BRIDGE_REBUILD_URL, Hnt as ASSISTANT_CHAT_BUBBLE, Ont as AVATAR_COLORS, Dnt as AVATAR_EXPRESSIONS, Ent as AVATAR_SHAPES, qT as ActionMenu, JT as ActionMenuItem, _S as ActionSpinner, Nq as ActivePoints, vS as ActivityMotion, yS as ActivityStatus, fq as AnimatedItems, YBe as AnimatedNumber, C4 as ApiError, IA as ArtSlot, znt as AssistantAvatar, Gnt as AssistantFooter, Bnt as AssistantMascot, Vnt as AssistantSuggestInput, Unt as AssistantWorkspace, gZt as AttachmentThumb, Vft as BATCH_DELETE_TEXT, Q4 as BC, kXt as BackgroundIssues, P3e as Bc, QT as BoardTabs, VT as Breadcrumb, HT as BreadcrumbItem, U as Button, vt as ButtonLink, u3 as Bx, AA as CATALOG_ANY_FIELDS, gzt as CHART_CARD, nY as CHART_COLORS, Cct as CHECK_ALL_KEY, eF as CLEANUP_ENTRY, $P as CLEANUP_ENTRY_GRID, bCe as CLEANUP_HASH_REDIRECTS, Xx as CLEANUP_TOOLS, J3 as CLOUD_LOCATIONS, Yut as CLOUD_PROXY_HELP, Gxe as COLUMN_SORT, Sk as CONFIGURATION_KEY, Ex as CONFIGURATION_SECTIONS, ZVe as CONFIGURATION_URL, Tct as COOKIE_TEXT_LIMIT, EHt as COVERAGE_LABELS, Sct as COVER_JOB_KEY, u9e as COVER_STATE_TITLE, Y5e as CREDENTIAL_STATE, uct as CUSTOM_SOURCES_KEY, lct as CUSTOM_SOURCES_URL, SY as CUSTOM_TASKS_URL, nBt as CUSTOM_TASK_EDITOR_URL, yM as CardTags, KK as CartesianLabelListContextProvider, iC as CastPopover, zJe as CatalogColumnFilterChips, Pj as CatalogDisplayControls, TJe as CatalogPerformerTile, EJe as CatalogStudioTile, Fj as CatalogViewToggle, cRt as CategoricalChart, Czt as CategoryTick, mK as Cell, GRt as ChartBackground, wRt as ChartContainer, Sjt as ChartDataContextProvider, _zt as ChartEmpty, wzt as ChartHead, LRt as ChartLegend, NRt as ChartLegendContent, jzt as ChartTip, XJ as ChartTooltip, jRt as ChartTooltipContent, F9 as Checkbox, P9 as CheckboxGlyph, z9 as ChevronSortDown, eS as Chip, UA as CloudDownloadDialog, pVe as CodeBlock, XO as CollapseChevron, YO as CollapseRegion, N9 as ColumnFilterAvatar, mM as ColumnFilterChips, eC as ColumnFilterPopover, BEe as ColumnFilterStudioAvatar, lM as Combo, mVe as CommandBlock, xVe as CommandSteps, kDe as ConfigurationChoice, ADe as ConfigurationInput, MDe as ConfigurationNumber, WS as CountBadge, jit as CoverQueue, q4 as Ct, fV as Curve, Yvt as DATA_ITEM_GRAPHICAL_ITEM_ID_ATTRIBUTE_NAME, Jvt as DATA_ITEM_INDEX_ATTRIBUTE_NAME, uP as DEFAULT_ASSISTANT_AVATAR, kZe as DEFAULT_CATEGORY, fxe as DEFAULT_SORT, Yat as DIAGNOSTICS_KEY, HQe as DIRECTORY_TEMPLATE_ERROR, hGe as DISCOVERY_METADATA_KEY, sA as DISCOVERY_SORTS, jUe as DISCOVERY_TABLE_ID, pA as DISCOVERY_TABLE_KEYS, yE as DOWNLOADS_KEY, vE as DOWNLOADS_URL, GM as DUPLICATES_KEY, XXe as DUPLICATES_URL, y6 as DURATION_TAGS, MK as DataLabelColorsContextProvider, PK as DataLabelThemeContextProvider, rBe as DataTable, JD as DataTableFooter, BD as DataTableFrame, qD as DataTableSort, VV as DefaultZIndexes, OO as DeleteIcon, ok as Disclosure, ZK as Dot, Aq as Dots, jWe as DownloadsPanel, d3e as E3, cE as EDITION_TONE, jZe as ENTITY_REVIEW_KINDS, qut as ENTRY_LINKS_HELP, KF as ENTRY_LINKS_HINT, a3 as Ea, LBe as EffortFlow, aBe as EmptyFocusButton, NO as EmptyState, Jht as EntryFillDefinitions, rk as ErrorText, b6e as Eu, $J as EvilBarChart, ak as ExternalLink, Hxe as FEEDS_KEY, Cxe as FEED_SOURCE_CARD, Exe as FEED_SOURCE_COLUMNS, Txe as FEED_SOURCE_COLUMN_LABELS, wxe as FEED_SOURCE_FOOTER, pb as FEED_SOURCE_TABLE, ZP as FIELDSET_FOOT, JUt as FLOW_LABEL_X, qUt as FLOW_VIEWBOX, Bxe as FOLLOW_CHECK_KEY, GNe as FOLLOW_CHECK_TASK, Nb as FOLLOW_CREDENTIALS_KEY, zxe as FOLLOW_CREDENTIALS_KEY$1, NGt as FOLLOW_INITIAL_RANGE_OPTIONS, bb as FOLLOW_MANAGE_KEY, kP as FOLLOW_MANAGE_NAV, Vxe as FOLLOW_RESOLVE_KEY, wVe as Fact, CVe as FactList, S2 as Feature, OS as FieldErrorText, ik as FieldLabel, Fst as Fieldset, Pst as FieldsetTitle, MN as FileDropArea, Uet as FileDropField, yR as FillObjectDefinition, CR as FillObjectPaint, ZS as FilterActionButton, kE as FilterChoiceList, AE as FilterDropdown, qS as FilterGlassRows, GS as FilterIconButton, KS as FilterSearch, XS as FilterTagStrip, YS as FilterToolbarControls, E3e as Fl, LDe as FollowSearch, tk as Footer, d6e as Gd, t6e as Gg, _6e as HN, nk as Help, nS as HintText, hZe as IDLE_REPAIR, vZt as IMAGE_BYTES, Hn as INTERFACE_LANGUAGES, _M as Icon, BT as Icon$1, x3 as IconButton, A9 as ImageWithFallback, AS as IndexSearch, cS as Input, sS as InputBase, Lst as IssueRow, yat as ItemEditDialog, Hst as ItemLibrary, gct as JAVDB_BROWSER_LOGIN_URL, SA as JAV_CATALOG_TIERS, Q7 as JAV_LAYOUTS, BUe as JAV_PAGE_BODY, yA as JAV_RECOMMENDATION_GRID, OGt as JAV_SELECTION_EVENT, UUe as JAV_TAG_STRIP_SKELETON, A$e as JUNK_KEY, a6e as JZ, LGe as JavSectionSearch, RGe as JavTableToolbar, aZe as KEEP_LABELS, eZe as KEPT_DUPLICATES_KEY, q4e as L1, Uxe as LAYOUTS, M9 as LEGACY_AVATAR_IMG, Kut as LIBRARY_FOLDER_HELP, IO as LIBRARY_PROCESSING_KEY, dQe as LINKS_KEY, fQe as LINK_CHECK_KEY, mQe as LINK_KINDS, Jft as LINK_OVERVIEW_LAYOUT, pQe as LINK_PRUNE_KEY, Yft as LINK_SUMMARY_WIDTH, g6 as LOC, k6e as LR, rS as Label, JK as LabelList, YK as LabelListFromLabelProp, sL as Layer, _Bt as LibraryAIPanel, iF as LibraryLabel, Yst as LibraryProcessingCard, Mj as LibraryShortcuts, L9 as LinkButton, AXe as ListCredits, LXe as ListIdentity, VM as ListLibrary, RXe as ListPeople, TRt as LoadingIndicator, g3e as M6, KMe as MEDIA_PROCESSING_KEY, GMe as MEDIA_PROCESSING_URL, pZe as MEDIA_REPAIR_KEY, fZe as MEDIA_REPAIR_URL, D4 as MEDIA_SOURCES_KEY, Y3 as MEDIA_SOURCE_ICONS, obe as MEDIA_SOURCE_OPTIONS, U9 as MENU_ITEM, H9 as MENU_ITEMS_CONTAINER, KEe as MENU_ITEM_ACTIVE, W9 as MENU_ITEM_INTERACTIVE, V9 as MENU_POPOVER_SURFACE, UEe as MENU_POPOVER_WIDTH, uk as MarkImage, SM as MediaAvatarStack, B9 as MenuChevron, jS as MenuDialog, MYe as MixCard, T3 as ModalFrame, O3 as ModalHeader, A6e as NR, Ist as NameLink, tE as NavigationOrderRows, k3 as Note, yF as NumberSetting, v3 as OA, gA as ONLINE_SORTS, _A as ONLINE_STATUS, mA as ONLINE_TABLE_ID, hA as ONLINE_TABLE_KEYS, nN as ORGANIZE_KEY, Rft as ORGANIZE_PARAMETER_HINT, Lft as ORGANIZE_SCOPE_HINT, Ift as ORGANIZE_TEXT, YQe as ORPHAN_RECORDS_KEY, Bft as ORPHAN_RECORDS_TEXT, e6e as OV, jE as ObjectOrderDialog, f6e as Od, DO as OpenDetailsIcon, f3 as Ov, U4 as P7, C$e as PERFORMER_DELETE_KEY, YWe as PHASES, QVe as PICK_FOLDER_URL, oF as PLAYLISTS_KEY, Uut as POLICY_COLUMNS, Gut as POLICY_COVER_NOTE, Wut as POLICY_MATRIX, Hut as POLICY_SUMMARY, V3e as Pa, sze as Pagination, zst as PathLine, FA as PerformerCredit, g3 as Pf, yOt as PolarLabelContextProvider, kOt as PolarLabelFromLabelProp, ROt as PolarLabelListContextProvider, UBe as ProcessingMode, qO as Progress, JM as QUALITY_GOALS_KEY, PA as QueryErrorNote, Zot as QueueFilterChips, $ot as QueueIdentity, est as QueuePicture, Qot as QueueTable, B4 as R5, h3 as RB, XQe as RECORD_LABELS, DUe as RELEASE_COLUMN_VISIBILITY_KEY, EUe as RELEASE_COLUMN_WIDTHS_KEY, Qk as RELEASE_NOTICE_EVENT, $A as RELEASE_PAGE_SIZES, cA as RELEASE_SORTS, AUe as RELEASE_SORT_COLUMNS, Wat as REPAIRS_KEY, wst as REPAIR_CARD_TEXT, Ax as REPAIR_CENTER_PATH, mZe as REPAIR_LIBRARIES_KEY, s$e as RESOURCE_APPLY_KEY, o$e as RESOURCE_SCAN_KEY, zft as RESOURCE_SYNC_TEXT, jst as RESULT_PANEL, Mst as RESULT_SECTION, OZe as REVIEW_CATEGORIES, O$e as REVIEW_COUNTS_KEY, NZe as REVIEW_DECISION_LABELS, XM as REVIEW_KEY, ZM as REVIEW_LABELS, QM as REVIEW_QUEUES, MZe as REVIEW_QUEUE_LABELS, nPe as RUNNING_POLL_MS, hKt as RadioDot, UZ as RadioGroup, _Lt as RechartsStoreProvider, pq as RegisterGraphicalItemId, bLt as ReportChartProps, xLt as ReportEventSettings, yLt as ReportMainChartProps, fM as RetryNote, D6e as Rf, vVe as Rows, J4 as Rt, QMe as SCHEDULES, hct as SCRAPING_CHECK_ALL_URL, mct as SCRAPING_CHECK_URL, _ct as SCRAPING_COVER_URL, xct as SCRAPING_KEY, pct as SCRAPING_SETTINGS_URL, TS as SEGMENT, wS as SEGMENTED_TRACK, PT as SETTINGS_KEY, jT as SETTINGS_URL, M6e as SF, sb as SORT_DEFAULT_DIR, ob as SORT_OPTIONS, cbe as SOURCE_LABELS, THt as STATS_KEY, vst as STAT_STRIP, bst as STAT_STRIP_FIVE, yst as STAT_STRIP_SIX, fk as ScrapeSourceLabel, Wnt as SearchComposer, mS as SearchField, ert as SearchResultSkeleton, Knt as SearchWelcome, $nt as SearchWorks, $O as Section, Nst as SectionHeading, yVe as SectionSkeleton, Bpt as SectionToc, k6t as Sector, Fzt as SegmentBar, dO as SegmentedControl, fO as SegmentedControlItem, CS as SegmentedRadioGroup, DDe as SegmentedTabList, uM as Segments, WD as Select, VD as Select$1, aOe as SelectAllButton, vF as SelectField, UD as SelectItem, HD as SelectItem$1, EO as SelectItemsIcon, Tze as SelectionActions, $5 as SelectionDock, Eze as SelectionPopover, Hkt as SetPolarGraphicalItem, hkt as SetPolarLegendPayload, aq as SetTooltipEntrySettings, hVe as SettingsCard, _Ve as SettingsRow, tq as Shape, Dj as ShellActionsContext, dM as Shuffle, jVe as SiteIcon, MVe as SiteLabel, dk as SiteMark, lze as SortDirectionIcon, qj as SortKeys, rE as SortableBoardTabs, j9 as SourceAvatar, pk as SourceLabel, ck as SourceMark, ek as Stack, GXt as StartupCapture, Sst as StatButton, US as StatusLabel, D0 as SubscriptionManager, NP as Switch, ZNe as TASKS_KEY, TUt as TASTE_REFRESH_KEY, LUt as TASTE_REFRESH_TASK, EUt as TASTE_WINDOWS, WMe as THUMBNAIL_JOBS_KEY, Dzt as TIP_SURFACE, kzt as TIP_SWATCH, M$e as TRASH_KEY, fPe as TRIGGER_LABELS, jD as Table, sO as TableColumnControls, $S as TableColumnFilter, SO as TableColumnRange, cO as TableColumnResizer, mO as TableDateBound, CO as TableRangeFields, lO as TableSelectionHeader, uO as TableToolbar, SVe as TaskCenterLink, qXt as TaskIcon, JO as TaskProgress, aVe as TaskStage, OK as Text, iS as TextField, AN as Textarea, Ozt as TipRow, hM as Tooltip, gM as TooltipTrigger, T6e as UB, W3e as Un, jN as UploadProgress, j6e as Uz, GA as WANTS_KEY, hVt as WantMagnets, Y4 as Wt, F3e as Xc, _3 as Xf, $4 as Xl, X4 as Xt, Z4 as Yt, sK as ZIndexLayer, G4 as _8, o as __commonJSMin, s as __exportAll, l as __toESM, p3 as _p, Q4e as a2, C6e as aB, GO as activityKind, DR as adaptEventsOfChild, C5e as addAlias, YOt as addAngleAxis, s2 as addDomEvent, zve as addPointerInfo, qOt as addRadiusAxis, S5e as addSource, lve as addToScope, uhe as addUniqueItem, W0e as addValueToWillChange, KA as addWant, Izt as aiConnectionModelOptions, Uzt as aiMethodLabel, lY as aiModelLabel, pY as aiProviderId, oY as aiSearchModelsKey, yv as analyseComplexValue, q as apiGet, J as apiSend, q7 as appSettingsStore, y$e as applyConfirmText, AK as applyLabelTheme, x$e as applyLeftovers, v$e as applyPlanText, Eat as applySavedItem, S$e as applyText, Z7 as applyTheme, fK as arrayTooltipSearcher, o2 as asNumber, mP as assistantCopy, jnt as assistantLanguage, QQe as attachOrphan, a5e as authorAvatar, s5e as authorGroups, Cb as authorInitial, Sb as authorName, i5e as authorPortrait, n8 as avatarInner, X4e as b1, qHt as bandRows, UQe as baseName, dZe as batchOperate, zAe as beginPlayerGuidePreview, Qy as bindToScope, V4e as bodyFieldErrors, bv as buildTransformer, cZe as bulkCloudPreferences, br as busyProps, u3e as c3, t3e as c4, S6e as cB, uVt as cachedMagnetStates, K0 as calcGeneratorDuration, HZe as canApprove, tv as cancelFrame, r$e as candidateText, iO as cardClass, o9 as cardRatio, nC as castPersonName, DHt as catalogHref, aA as catalogListSkeletonCellHtml, Szt as categoryAxisWidth, i3 as cc, YHe as checkClientUpdates, K5e as checkEvidenceGap, G5e as checkFailures, F5e as checkFeeds, CQe as checkLine, U5e as checkReceipt, W5e as checkSummary, jct as checkText, Jat as checkText$1, q5e as checkedText, whe as circOut, x0 as clamp, II as cleanupToolSkeletonHtml, MD as clickedBlank, xQ as closeDrawerAfterNav, Fqe as cloudLocations, fdt as cloudProxySkeleton, ZI as clsx, GJ as cn, U3e as cn$1, b4 as codedText, tD as columnOrderingFeature, G9 as columnRangeKinds, Wze as columnRangeSummary, X9 as columnValueSelected, aD as columnVisibilityFeature, vjt as combineAllBarPositions, R9t as combineAppliedValues, uG as combineAxisDomain, hG as combineAxisDomainWithNiceTicks, HSt as combineAxisTicks, bjt as combineBarPosition, fjt as combineBarSizeList, vG as combineCategoricalDomain, r8t as combineCheckedDomain, kW as combineConfiguredScale, GW as combineDisplayedData, tH as combineDisplayedStackedData, sG as combineDomainOfAllAppliedNumericalValuesIncludingErrorValues, nG as combineDomainOfStackGroups, WSt as combineGraphicalItemTicks, WW as combineGraphicalItemsData, HW as combineGraphicalItemsSettings, pG as combineNiceTicks, lG as combineNumericalDomain, $W as combineStackGroups, mSt as combineStackOffsetTypeOfAxis, yjt as combineStackedData, BZe as commonReviewSources, hS as composingKey, w_e as compositorLayers, gCe as configurationDescriptionKey, Mx as configurationSection, AUt as configureTasteBrowser, cr as confirmModal, vGe as controlDiscoveryMetadata, AGe as controlReleaseMetadata, cPe as controlTask, Ave as convertBoundingBoxToBox, jve as convertBoxToBoundingBox, cC as copyTextToClipboard, fGe as coverArrived, lGe as coverFetching, d9e as coverFetchingHtml, l9e as coverReason, S8 as coverStateAction, Zb as coverUrl, kHt as coverageRoute, $y as createBox, $E as createColumnHelper, fve as createDelta, TRe as createPaginatedRowModel, nct as createPlaylist, Z as createSelector, kD as createSortedRowModel, X5e as credentialDone, cdt as credentialsSkeleton, nQe as currentReviewRow, V as cx, _3e as d6, l3 as dZ, QZe as decisionPayload, $Ze as decisionReceipt, ZZe as defaultChoice, HV as defaultPolarAngleAxisProps, UV as defaultPolarRadiusAxisProps, c6t as degreeToRadian, E$e as deletePerformerVideos, ict as deletePlaylist, Edt as devicesSkeleton, exe as diagnosticHeaders, Vut as diagnosticsSkeleton, jGe as discoveryArtwork, rC as discoveryCast, MUe as discoveryColumns, pGe as discoveryKey, lA as discoveryOrder, _Ue as discoveryScore, u$ as disposeStage, tC as dmmPerformerName, V5e as dropSources, y6e as du, lZe as duplicateVictims, zdt as duplicatesSkeleton, R4 as e0, F2 as earlyPress, BNe as editionName, NPe as elapsedText, jZt as encodeFile, tO as enterPageSelection, l4 as entityDisplayName, t8 as entityFaceImg, a6 as entityPath, c4 as entityWriting, e5e as errorHeadline, w4 as errorMessage, X as esc, nO as exitPageSelection, d2 as extractEventInfo, M4 as f1, e3e as f2, $xe as feedIntervalText, tft as feedSourcesSkeleton, kct as fetchAmaneBridge, Oct as fetchCheckAllJob, h5e as fetchCheckJob, Ck as fetchConfiguration, Dct as fetchCoverJob, uGe as fetchCoverNow, m5e as fetchCredentials, dct as fetchCustomSources, w$e as fetchDeletePerformers, T$e as fetchDeletePlan, Xat as fetchDiagnostics, mGe as fetchDiscoveries, _Ge as fetchDiscoveryMetadata, qM as fetchDuplicates, M5e as fetchFeeds, p5e as fetchFollow, b9 as fetchItem, F$e as fetchJunkSummary, nZe as fetchKeptDuplicates, RO as fetchLibraryProcessing, _Qe as fetchLinkCheck, yQe as fetchLinkPrune, gQe as fetchLinkStats, qMe as fetchMediaProcessing, gZe as fetchMediaRepair, O4 as fetchMediaSources, FQe as fetchOrganize, PQe as fetchOrganizeExample, ZQe as fetchOrphanRecords, act as fetchPlaylist, Zst as fetchPlaylists, YM as fetchQualityGoals, kGe as fetchReleaseColumn, DGe as fetchReleases, _Ze as fetchRepairLibraries, Kat as fetchRepairs, g5e as fetchResolveJob, u$e as fetchResourceApply, c$e as fetchResourceScan, eQe as fetchReview, P$e as fetchReviewCounts, FT as fetchSettings, Ect as fetchSources, jHt as fetchStats, _5e as fetchSuggestions, sPe as fetchTasks, jUt as fetchTaste, MUt as fetchTasteJob, XMe as fetchThumbnailJobs, I$e as fetchTrashSummary, XWe as fetchWants, bC as fileDropHandlers, eOt as filledShapeLabelColors, RZe as filterReviewRows, ikt as findAllByType, h6 as firstGrapheme, xzt as fitLabel, ME as flexRender, QUt as flowGraph, $Ut as flowLabel, NHt as fmtCount, u6 as fmtDur, f6 as fmtSize, tPe as foldByKind, CPe as foldRoutine, R5e as followFeedPages, ift as followListSurfaceSkeleton, MPe as followupDetail, ePe as followupTally, ev as frame, R0 as frameData, sge as frameSteps, z4 as g4, w6e as gB, mL as get, wq as getActiveStyleOverrides, GV as getAxisTypeBasedOnLayout, TB as getBandSizeOfAxis, zvt as getBaseValueOfBar, wB as getCateCoordinateOfBar, QOt as getClassNameFromUnknown, zht as getColorGraphicalItems, YJ as getColorsCount, Wbt as getDataKeyOnAxis, Eq as getDotSymbol, cAt as getEntryColor, xR as getEntryFillId, Xht as getEntryFillObject, Sq as getEntryShapeColors, bq as getEntryStyleOverrides, gR as getFillUrl, Zht as getIndexedEntryFillObject, Dq as getLegendPayloadDot, u6t as getMaxRadius, SB as getNormalizedStackId, K0e as getOptimisedAppearId, aAt as getOwnStyles, CL as getPercentValue, vR as getSeriesFillId, nge as getSpringOptions, EB as getTooltipNameProp, bB as getValueByDataKey, Gy as getValueTransition, Ky as getVariableValue, xjt as getZIndexFromUnknown, a9 as gridLayout, mY as groupAIProviders, o5e as groupByAuthor, SPe as groupFollowups, rZe as groupKey, LZe as groupReviewRows, p3e as h8, m$e as hasChanges, Yht as hasEntryFillObjects, _q as hasOwnColors, f$e as hasResourceRoots, SE as hasResultProblems, LD as hasSelectionModifier, zUt as historySpan, n3 as hs, P4 as i2, m6e as iE, PR as identity, IUt as importTasteExport, ldt as indexersSkeleton, IJ as initialEventSettingsState, oS as inputFieldClassName, Qn as interfaceLanguage, wL as interpolate, JA as invalidateWants, sY as isAIConnectionUnconfigured, TPe as isActive, FR as isArrayLike, Qxe as isBroken, rv as isCSSVariableToken, xB as isCategoricalAxis, eL as isDataAttribute, knt as isDefaultAssistantAvatar, f2 as isDragging, Kxe as isLayout, EL as isNullish, bL as isNumber, u2 as isPrimaryPointer, E_e as isRepainting, AZe as isReviewCategory, wPe as isRoutine, cve as isSVGElement, nH as isStackedGraphicalItem, $I as isSvgElementPropKey, BW as itemAxisPredicate, g9 as itemKey, F_t as iteratee, udt as javBrowserSkeleton, bA as javContentSkeleton, dE as javDisplayName, CA as javFacetTiersHtml, t9 as javLayout, D9 as javSubscriptionPath, Tk as javTab, HUe as javTagPlaceholdersHtml, fE as javTitleHtml, O6e as jf, x4 as jobText, rr as joinList, z$e as junkBreakdown, ZXe as keepGroup, QXe as keepGroups, sct as keepPlaylist, $1 as keepPreviousData, u5e as keepSelected, DX as known, k3e as ks, K4e as l1, n3e as l5, aGe as lastSearchNote, xPe as latestOfKind, M3e as lc, m6 as leadingGraphemes, Ddt as ledgerBackupsSkeleton, JHt as lengthRows, VA as librarySuggest, Q3 as linkLabel, fb as localTime, Gat as localizeRepairs, $Ve as localizedFact, e8 as logoUrl, I5e as lookupFeedActor, H4 as m7, n6e as mM, vbe as mapLimit, A5e as markAllPending, lq as matchAnimationItems, Skt as matchAppend, sq as matchByIndex, Rzt as matchesAIModel, _L as mathSign, Nve as measureViewportBox, GHt as mediumRows, gGe as metadataInterval, a2 as microtask, k0 as millisecondsToSeconds, sQe as mirrorText, xZe as missingToolText, wv as mixNumber, sZe as mixedCloudPreferences, $zt as modelIsVisible, EE as momentText, q2 as motion, Uy as motionValue, kL as noop, T0 as noop$1, s_e as notifyLayoutAnimationStart, rH as numberDomainEqualityCheck, I4 as o2, tjt as omit, lAt as omitEntrySvgProps, Bqe as onLibraries, WUe as onlineCatalogCardsHtml, FUe as onlineColumns, LUe as onlineSorting, RUe as onlineStatus, cft as openWithCardCover, KQe as organizeOutcome, xO as outsideTableDateBound, A3 as overlayHost, j4 as p, J4e as p1, i6e as pZ, qxe as pageSizeOf, l5e as pageWindow, v4 as partsLabel, B5e as patchSource, y5 as peachHistory, y5 as peachHistory$1, XZe as pendingGenres, hv as percent, FHt as percentText, xWe as performerProfileHref, $V as pickAxisId, QV as pickAxisType, RQe as pickOrganizeFolder, wQe as pickServerFolder, E0 as pipe, GQe as planSummary, IHt as playedFor, bV as polarToCartesian, iPe as pollInterval, ub as pollUntil, Zbe as popCount, tct as posterUrl, cY as preferredAIConnection, qqe as previewLibraryColor, LQe as previewOrganize, wZe as previewUrl, yPe as problemDestination, LO as processingActive, hhe as progress, kPe as progressLabel, wE as progressText, AVe as providerIcon, SQe as pruneText, Rj as publishedLibraries, iN as purgeCount, $Qe as purgeOrphan, d3 as pv, gv as px, a3e as q9, m3 as qE, Bdt as qualityGoalsSkeleton, K as queryClient, ir as quoted, s6e as qx, F4 as r2, KUt as radarRows, HHt as radialArc, UHt as radialBarSize, VHt as radialCeiling, BHt as radialSlices, Yj as radioGroupKeys, Jj as radioKey, XC as randomId, UUt as rankDetail, WUt as rankShares, RHt as reachedShare, Zzt as readAIModelVisibility, Ant as readAssistantProfile, Z9 as readColumnFilters, bR as readEntryFill, TE as readableErrorHeadline, dH as rechartsScaleFactory, vUe as recommendationScore, rQe as recordGenre, t$e as recordsText, cct as recreatePlaylist, $st as refreshPlaylists, x8 as relayoutCovers, xGe as releaseColumnSelection, SGe as releaseColumnValues, fA as releaseColumns, OGe as releaseDateQuery, yGe as releaseFilters, wGe as releaseKey, H5e as reloadFollowManage, oQe as reloadReview, qAe as rememberPageSize, Qut as rememberShape, BQe as rememberTemplates, xw as rememberedPageSize, qF as rememberedShape, $b as remoteCoverUrl, w5e as removeAlias, XOt as removeAngleAxis, P5e as removeFeed, dhe as removeItem, JOt as removeRadiusAxis, x5e as removeSource, FUt as removeTasteSource, qA as removeWants, T5e as renameAliasGroup, rct as renamePlaylist, oct as reorderPlaylist, Vdt as repairCenterPanelSkeleton, XHt as replayRows, tr as repositoryDocument, gt as require_jsx_runtime, d as require_react, xr as require_react_dom, tGe as resetWants, OR as resolveDefaultProps, mxe as resolveFollowSort, Fve as resolveMotionValue, HA as resourceSourceKey, yBe as restartEffectText, nGe as restoreWants, ect as resumeAssetId, IZe as reviewGroupingOptions, $M as reviewQueueData, PZe as reviewQueueOf, R$e as reviewSummary, zZe as reviewWindow, Ive as rootProjectionNode, gL as roundTemplateLiteral, JZe as rowEvidence, KZe as rowFieldName, fD as rowPaginationFeature, wD as rowSelectionFeature, kO as rowSelectionOperation, OD as rowSortingFeature, UZe as rowSubject, YZe as rowTags, qZe as rowTitle, Z5 as runBulkAction, APe as runError, V4 as s7, E5e as saveCredential, Pve as scaleCorrectors, h$e as scanLine, nNe as schedulePollInterval, iGe as searchNote, O0 as secondsToMilliseconds, kx as sectionTitle, YG as selectActiveTooltipDataKey, dwt as selectActiveTooltipGraphicalItemId, JG as selectActiveTooltipIndex, tG as selectAllErrorBarSettings, qV as selectAngleAxis, Cbt as selectAngleAxisRangeWithReversed, FV as selectBarCategoryGap, ubt as selectBarGap, RW as selectBaseAxis, EV as selectChartDataAndAlwaysIgnoreIndexes, F6t as selectChartDataSliceIgnoringIndexes, TV as selectChartDataWithIndexes, KB as selectChartLayout, NB as selectChartOffsetInternal, iG as selectDomainDefinition, aG as selectDomainFromUserPreference, CG as selectDuplicateDomain, ZV as selectPolarViewBox, JV as selectRadiusAxis, Tbt as selectRadiusAxisRangeWithReversed, RD as selectRange, fG as selectRealScaleType, zW as selectRenderableAxisSettings, LV as selectReverseStackOrder, VZe as selectReviewRange, dbt as selectRootBarSize, PV as selectRootMaxBarSize, IV as selectStackOffsetType, ZW as selectTooltipAxis, d5e as selectionState, WRe as selectionSummary, g4 as serverLabel, y4 as serverLabelList, S4 as serverText, N5e as setFeedEnabled, CGe as setReleaseColumn, b5e as setSourceEnabled, lPe as setTaskSpeed, Ix as settingsPath, aQe as settleReviewRows, b5 as shellNavigate, yGt as showToast, KT as showToast$1, s6 as siteMarkUrl, Ezt as sliceConfig, Tzt as sliceKey, Jnt as snapshotSearchResult, mt as sortCx, Yxe as sortLabel, lbe as sourceDefaultCost, Tb as sourceIconUrl, b$e as sourceMeta, _R as splitFill, X0 as spring, C3 as spriteGlyph, _4 as stageText, v5e as startCheck, vQe as startLinkCheck, bQe as startLinkPrune, zQe as startOrganize, y5e as startResolve, d$e as startResourceApply, l$e as startResourceScan, PUt as startTasteRefresh, M0e as startValueAnimation, xst as statHostClass, tF as statSkeletonHtml, AHt as statsItemsQuery, OHt as statsPath, Idt as statsSkeleton, mPe as statusLabel, bZe as statusLine, Zxe as statusText, FTe as storeJavLayout, tQe as submitDecision, L5e as suggestFeedActors, HPe as summaryItems, ND as suppressShiftTextSelection, rL as svgPropertiesAndEvents, tL as svgPropertiesNoEvents, nL as svgPropertiesNoEventsFromUnknown, W as t, l3e as t3, eD as tableFeatures, c5e as tableRows, k8 as tagLabel, AGt as takeJavSelection, _Pe as taskIssues, CE as taskName, oft as taskRunSectionsSkeleton, bPe as taskSubject, RUt as tasteDate, VUt as tasteDimensions, BUt as tasteHours, wUt as tasteKey, Ldt as tasteMetricsSkeleton, OUt as tasteRefetchInterval, Rdt as tasteSkeleton, kUt as tasteTime, sE as textLang, Y3e as th, dA as tierPlaceholdersHtml, B0 as time, w3e as tl, MC as toast, JEe as toggleColumnValue, f5e as toggleGroup, rY as tone, GUt as topScores, Vv as transformGroups, Fv as transformProps, bVe as translateWithNodes, Fvt as truncateByDomain, N3e as uc, qnt as uniqueLibraryWorks, j5e as unmarkItems, L3e as uo, u5 as updateManagedRoute, ZIt as updatePolarOptions, Lzt as useAIConnectionModels, Qzt as useAIModelVisibility, Hzt as useAccountUsage, O9 as useAction, dq as useAnimationCallbacks, uq as useAnimationStartSnapshot, JR as useAppDispatch, XR as useAppSelector, Krt as useBackgroundJob, kR as useBackwardsCompatibleTheme, IXe as useCatalogArtworkWindow, FS as useCatalogView, JHe as useClientUpdates, rBt as useCustomTasks, oOt as useDataLabelThemeResolver, MS as useDatalistSuggest, bM as useDense, Iq as useEffectiveDataKey, m9 as useEntityNames, $ht as useFillPaint, JS as useFilterScope, Pq as useGraphicalItemIdentity, Fq as useGraphicalItemThemeFill, SS as useHorizontalScroller, sOt as useIndexedLabelThemeResolver, FB as useIsPanorama, XA as useJavAddress, Wj as useLibraryFilterOptions, Uj as useLibraryTints, iq as useMouseClickItemDispatch, nq as useMouseEnterItemDispatch, rq as useMouseLeaveItemDispatch, h0 as useMutation, ohe as useMutationState, $T as useNavigationOrder, Ust as useOrderedLibraries, X6 as useOverlayScrollbar, rO as usePageSelection, Fyt as usePolarChartLayout, p0 as useQueries, m0 as useQuery, B1 as useQueryClient, ost as useQueueSort, dR as useRechartsTheme, zD as useRectangleSelection, V2 as useReducedMotion, Sw as useRememberedPageSize, JAe as useRememberedPagination, jO as useRowWorkContext, tNe as useRunSchedule, $Me as useSaveSchedule, IT as useSaveSettings, rNe as useSaveThumbnailMode, NK as useSeriesDataLabelColors, FK as useSeriesLabelThemeResolver, AD as useTable, wO as useTableFilters, oO as useTablePreferences, xze as useTableSelection, pS as useTemplateCopy, Bht as useThemeFillObject, Qht as useThemeFillObjects, Cq as useThemedActiveStyles, yq as useUnthemedColors, NS as useViewGlide, AO as useWorkContextMenu, db as utcDate, Y9 as validRange, uZe as victimBytes, eBt as visibleAIModels, rGe as wantName, ZWe as wantsInterval, zHt as watchNote, LHt as watchedShare, y3e as we, R6 as wireHorizontalScroller, lb as withBackoff, qht as withEntryFillColor, mR as withFillColor, VQe as withOrganizeJob, qEe as withinColumnRange, vq as withoutColors, gP as workTitle, sC as writeClipboardText, Q9 as writeColumnFilters, YA as writeJavQuery, K3e as xm, r3 as xs, o3 as ya, f3e as z3, Z3e as zH };
 
-//# debugId=bf8afe22-cbdd-4f7e-8205-fee86b02f402
+//# debugId=0482cd5a-bc71-43f6-abd2-b7fd560a1158

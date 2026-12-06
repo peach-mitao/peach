@@ -1,6 +1,6 @@
 /* 首页和 AI 助手是跨馆藏入口，随后是关注、JAV、实体索引和已标记，管理放在底部。
    默认和可选入口与 `src/peach/web_settings.py` 的同名常量保持一致。 */
-export const DEFAULT_SIDEBAR_ORDER: readonly string[] = ['', 'ai', 'follow', 'jav', 'performers', 'tags', 'studios', 'flagged', 'manage'];
+export const DEFAULT_SIDEBAR_ORDER: readonly string[] = ['', 'ai', 'follow', 'jav', 'performers', 'tags', 'studios', 'played', 'flagged', 'manage'];
 export const OPTIONAL_SIDEBAR_KEYS: readonly string[] = ['series', 'agencies', 'playlists', 'immerse', 'stats', 'review', 'data-cleanup', 'trash', 'follow-manage', 'quality'];
 const KNOWN_SIDEBAR_KEYS = new Set([...DEFAULT_SIDEBAR_ORDER, ...OPTIONAL_SIDEBAR_KEYS]);
 /* 垃圾文件与重复文件两页并进了数据管理，存过的旧键换成它。 */
@@ -20,7 +20,7 @@ export function normalizeSidebarOrder(value: unknown): string[] {
 
 /** 侧栏筛选属于当前地址对应的内容集合；其余页面的侧栏只有导航。 */
 export function sidebarHasCatalogContent(path: string): boolean {
-  return ['/', '/unseen', '/watch-later', '/flagged', '/trash', '/junk-files'].includes(path)
+  return ['/', '/unseen', '/watch-later', '/watch-history', '/flagged', '/trash', '/junk-files'].includes(path)
     || /^\/assets\//.test(path)
     || /^\/(performers|studios|creators|series|agencies|tags)\/.+/.test(path);
 }

@@ -32,8 +32,9 @@ from .profiles import DEFAULT_PROFILE_ID
 
 #: 默认侧栏顺序。首页和 AI 助手是跨馆藏入口。
 DEFAULT_SIDEBAR_ORDER = (
-    "", "ai", "follow", "jav", "performers", "tags", "studios", "flagged", "manage",
+    "", "ai", "follow", "jav", "performers", "tags", "studios", "played", "flagged", "manage",
 )
+_SIDEBAR_ORDER_BEFORE_HISTORY = [key for key in DEFAULT_SIDEBAR_ORDER if key != "played"]
 _SIDEBAR_ORDER_BEFORE_AI = (
     "", "follow", "jav", "performers", "tags", "studios", "flagged", "manage",
 )
@@ -385,6 +386,8 @@ def q_settings(contract: SettingsContract, _args=None) -> dict:
     sidebar_order = payload.get("sidebarOrder")
     if sidebar_order == list(_SIDEBAR_ORDER_BEFORE_AI) and payload.get("sidebarAiHidden") is not True:
         sidebar_order = None
+    if sidebar_order == _SIDEBAR_ORDER_BEFORE_HISTORY and payload.get("sidebarHistoryHidden") is not True:
+        sidebar_order = None
     cadence = wants.cadence_from(payload)
     return {
         "sidebarOrder": normalise_sidebar_order(sidebar_order),
@@ -524,6 +527,8 @@ def w_settings(contract: SettingsContract, body) -> dict:
     if patch.get("sidebarOrder") == list(_SIDEBAR_ORDER_BEFORE_AI):
         # 用户在新版明确保存了相同的布局，后续读取应保留这一选择。
         patch["sidebarAiHidden"] = True
+    if patch.get("sidebarOrder") == _SIDEBAR_ORDER_BEFORE_HISTORY:
+        patch["sidebarHistoryHidden"] = True
     _write_settings(contract, patch)
     return {"ok": True, **q_settings(contract)}
 

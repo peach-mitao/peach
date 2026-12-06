@@ -366,7 +366,7 @@ it('目录与垃圾文件的路径不走 React Router：交壳写地址再打开
   const r = await load('/stats');
   const actions = shellActions();
   const navigate = vi.fn();
-  const paths = ['/', '/unseen', '/watch-later', '/flagged', '/trash', '/junk-files'];
+  const paths = ['/', '/unseen', '/watch-later', '/watch-history', '/flagged', '/trash', '/junk-files'];
   for (const path of paths) r.managedGo(path, actions, navigate);
   r.managedGo('/?tag=a&sort=new', actions, navigate);
   expect(navigate).not.toHaveBeenCalled();

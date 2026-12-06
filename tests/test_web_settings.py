@@ -374,6 +374,13 @@ class SettingsRoundTripTests(unittest.TestCase):
         self.assertEqual(w_settings(self.contract, {"sidebarOrder": previous})["sidebarOrder"], previous)
         self.assertEqual(q_settings(self.contract)["sidebarOrder"], previous)
 
+    def test_watch_history_upgrades_default_and_stays_hidden_after_save(self):
+        previous = [key for key in DEFAULT_SIDEBAR_ORDER if key != "played"]
+        web_settings._write_settings(self.contract, {"sidebarOrder": previous})
+        self.assertEqual(q_settings(self.contract)["sidebarOrder"], list(DEFAULT_SIDEBAR_ORDER))
+        w_settings(self.contract, {"sidebarOrder": previous})
+        self.assertEqual(q_settings(self.contract)["sidebarOrder"], previous)
+
     def test_ai_sidebar_entry_preserves_an_existing_custom_order(self):
         custom = ["jav", "", "follow"]
         web_settings._write_settings(self.contract, {"sidebarOrder": custom})
@@ -496,7 +503,7 @@ class ContractRegistrationTests(unittest.TestCase):
         # AI 助手紧接首页。系列、事务所、播放列表和沉浸模式可按需添加。
         self.assertEqual(
             DEFAULT_SIDEBAR_ORDER,
-            ("", "ai", "follow", "jav", "performers", "tags", "studios", "flagged", "manage"))
+            ("", "ai", "follow", "jav", "performers", "tags", "studios", "played", "flagged", "manage"))
         self.assertNotIn("playlists", DEFAULT_SIDEBAR_ORDER)
         self.assertIn("series", web_settings.OPTIONAL_SIDEBAR_KEYS)
         self.assertIn("agencies", web_settings.OPTIONAL_SIDEBAR_KEYS)

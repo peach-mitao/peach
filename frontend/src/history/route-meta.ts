@@ -66,6 +66,7 @@ const ROUTE_ENTRIES = {
   '/': {},
   '/unseen': { nav: 'fresh', title: t('shell:catalogView.unwatched') },
   '/watch-later': { nav: 'later', title: t('shell:catalogView.watchLater') },
+  '/watch-history': { nav: 'played', title: t('navigation:sidebar.watchHistory') },
   '/flagged': { nav: 'flagged', title: t('shell:catalogView.flagged') },
   '/junk-files': { nav: 'ads', title: t('shell:catalogView.junkFiles') },
   '/trash': { section: 'trash', title: t('navigation:manage.trash') },

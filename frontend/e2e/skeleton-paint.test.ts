@@ -8,7 +8,7 @@ const routes = ['/', '/?browse=folders', '/jav', '/jav?tab=discover', '/jav?tab=
   '/performers/演示艺人', '/creators/演示创作者', '/studios/演示厂牌', '/series/演示系列', '/agencies/演示事务所', '/tags/演示标签',
   '/stats', '/taste', '/data-cleanup', '/tasks', '/duplicates', '/quality-goals', '/playlists', '/review', '/sources',
   '/settings/library', '/settings/subscriptions', '/settings/downloads', '/settings/network', '/settings/maintenance', '/settings/diagnostics',
-  '/unseen', '/watch-later', '/flagged', '/junk-files', '/trash', '/assets/1', '/posts/1', '/works/EXM-001'];
+  '/unseen', '/watch-later', '/watch-history', '/flagged', '/junk-files', '/trash', '/assets/1', '/posts/1', '/works/EXM-001'];
 
 /** 两块骨架条之间至少留 1px，否则圆角贴在一起看着就是压住了；被设了 overflow 的父框纵向截掉的条同样算。
  *  骨架条认两种：挂了 `.skeleton`／`.skeleton-sheen` 的，和骨架容器里没有子元素、没有文字、自己涂了底色的空块

@@ -16,7 +16,7 @@ from .web_catalog import VISIBLE_CATALOG_ASSET, entity_ref, q_items
 QUERY_KEYS = frozenset({"loc", "creator", "studio", "owner", "tag", "tag_match", "len",
                         "dur_min", "dur_max", "orient", "region", "year", "sort", "dir", "q", "jav", "thumb", "state",
                         "browse", "folder", "folder_recursive"})
-FILTER_STATES = {"/": "", "/unseen": "fresh", "/watch-later": "later", "/flagged": "flagged"}
+FILTER_STATES = {"/": "", "/unseen": "fresh", "/watch-later": "later", "/watch-history": "played", "/flagged": "flagged"}
 
 
 def _snapshot(c, settings):
