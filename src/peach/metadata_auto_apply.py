@@ -55,6 +55,7 @@ from .metadata_alias_resolve import (
     is_planning_alias as _is_planning_alias,
     register_planning_alias,
     resolve_planning_alias,
+    spaced_writing_owner,
     stage_name as _stage_name,
 )
 from .metadata_policy import (
@@ -324,7 +325,8 @@ def _entity_identity_key(connection, kind: str, name: str) -> frozenset:
         variants.extend(part.strip() for part in match.groups() if part.strip())
     resolved = {
         row["id"] for variant in variants
-        if (row := resolve_entity(connection, kind, variant))
+        if (row := resolve_entity(connection, kind, variant)
+            or (spaced_writing_owner(connection, variant) if kind == "performer" else None))
     }
     return frozenset(resolved) if resolved else frozenset({normalize_entity_name(name)})
 
@@ -1663,13 +1665,16 @@ CURRENT_NAME_ALIAS_SOURCE = "javinizer:current-name"
 
 
 def _former_name_owner(connection, performer: dict):
-    """现名在账本里查不到、旧名查得到：返回旧名那一位；否则 None。
+    """现名在账本里查不到、旧名或带空格的旧写法查得到：返回那一位；否则 None。
 
     `姫川ゆうな（月城らん）` 拆开以后，账本里登记的若只有 `月城らん`，按现名落库就会另建
-    一条 `姫川ゆうな`，和按整串落库一样重复。
+    一条 `姫川ゆうな`，和按整串落库一样重复。来源交 `七嶋舞`、账本只登记过 `七嶋 舞` 时同理。
     """
     if resolve_entity(connection, "performer", performer["name"]) is not None:
         return None
+    spaced = spaced_writing_owner(connection, performer["name"])
+    if spaced is not None:
+        return spaced
     for former in performer.get("former_names") or ():
         known = resolve_entity(connection, "performer", str(former))
         if known is not None:

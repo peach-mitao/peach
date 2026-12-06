@@ -8,7 +8,8 @@
 三档，上游原样的 reason 留在 `detail` 里给冷却与快照回溯用。链上 `LibraryMetadataProvider` 拿到的
 形状因此与自写站一致。
 
-v0.30.0 的 Prestige 与 MGS 目录匹配仍由薄桥核对返回记录的身份、字段和失败分档。
+已复核 v0.33.0：九站解析器未改，演员名在上游构造时去掉东亚姓名内部空白与无码注记，
+账本里带空格的旧写法由 `metadata_alias_resolve.spaced_writing_owner` 接上；字段、失败分档与总时限契约相同。
 完整复核见 `docs/reference-snapshots/upstream-review.md`。
 
 聚合不在这里：一站一份 payload 交给 `metadata_policy` / ADR-0038 的结算，不复制 amane 的

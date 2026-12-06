@@ -6,6 +6,9 @@ from pathlib import Path
 
 from peach.entities import split_composite_person_name
 from peach.metadata import normalized_performers, split_former_name
+from peach.metadata_alias_resolve import (
+    PLANNING_ALIAS_SOURCE, resolve_planning_alias, spaced_writing_owner,
+)
 from peach.metadata_auto_apply import _apply_performer_candidate
 from peach.migrations import upgrade
 from scripts.split_composite_aliases import (
@@ -280,6 +283,42 @@ class FormerNameTests(unittest.TestCase):
         self.assertEqual(self.con.execute(
             "SELECT source FROM entity_alias WHERE entity_id=21 AND alias='姫川ゆうな'"
         ).fetchone()[0], "javinizer:current-name")
+
+
+class SpacedWritingTests(unittest.TestCase):
+    """来源交去掉空格的 `姓名`（amane 0.31 起），账本只登记过带空格的 `姓 名`：仍是同一位。"""
+
+    land = FormerNameTests.land
+
+    def setUp(self):
+        FormerNameTests.setUp(self)
+        self.con.executemany(
+            "INSERT INTO entity(id,kind,canonical_name,normalized_name,created_at,updated_at)"
+            " VALUES(?,'performer',?,?,'t','t')",
+            [(30, "七嶋 舞", "七嶋 舞"), (31, "Tiny Lu", "tiny lu"), (32, "唯川千寻", "唯川千寻")])
+        self.con.execute(
+            "INSERT INTO entity_alias(entity_id,alias,normalized_alias,source,confidence)"
+            " VALUES(32,'マイさん 29歳 デザイナー','マイさん 29歳 デザイナー',?,0.9)",
+            (PLANNING_ALIAS_SOURCE,))
+
+    def test_the_condensed_name_lands_on_the_spaced_entity_and_is_remembered(self):
+        self.assertEqual(self.land("七嶋舞"), 30)
+        self.assertEqual(self.con.execute(
+            "SELECT count(*) FROM entity WHERE kind='performer'").fetchone()[0], 5)
+        self.assertEqual(self.con.execute(
+            "SELECT source FROM entity_alias WHERE entity_id=30 AND alias='七嶋舞'"
+        ).fetchone()[0], "javinizer:current-name")
+
+    def test_a_condensed_planning_alias_still_finds_its_stage_name(self):
+        self.assertEqual(resolve_planning_alias(self.con, "マイさん29歳デザイナー"),
+                         ("唯川千寻", "entity-alias"))
+
+    def test_latin_spacing_and_two_spaced_owners_are_not_folded(self):
+        self.assertIsNone(spaced_writing_owner(self.con, "TinyLu"))
+        self.con.execute(
+            "INSERT INTO entity_alias(entity_id,alias,normalized_alias,source,confidence)"
+            " VALUES(20,'七嶋　舞','七嶋　舞','test',1.0)")
+        self.assertIsNone(spaced_writing_owner(self.con, "七嶋舞"))
 
 
 if __name__ == "__main__":

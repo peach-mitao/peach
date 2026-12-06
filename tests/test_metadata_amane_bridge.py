@@ -275,8 +275,8 @@ class RuntimePackagingTests(unittest.TestCase):
 
     def test_locked_runtime_uses_the_existing_revision_and_build_toolchain(self):
         facts = self.builder.locked_amane()
-        self.assertEqual(facts, {"revision": "b8cd4ff27a7a56c6c2ac88358a091d57b2f684d3",
-                                 "version": "0.30.0"})
+        self.assertEqual(facts, {"revision": "22a8a7f2d6539ec11dfe3f159158643843e02463",
+                                 "version": "0.33.0"})
         requirements = self.builder.build_requirements()
         self.assertIn("pyinstaller==6.22.3", requirements)
         self.assertTrue(all("==" in item for item in requirements))

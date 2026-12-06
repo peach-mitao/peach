@@ -21,7 +21,7 @@ import json
 import re
 from pathlib import Path
 
-from .entities import normalize_entity_name, resolve_entity
+from .entities import KANA, KANJI, normalize_entity_name, resolve_entity
 from .source_page_words import AGE_SEGMENT, DESCRIPTIVE_NAME, PERFORMER_INTRO
 
 #: 艺名到年龄标记为止，后面是介绍；`はな/19歳/…` 用斜杠分段，同理。
@@ -150,6 +150,29 @@ def _settled_stage_name(pairs) -> tuple[str, str] | None:
     return name, source
 
 
+def spaced_writing_owner(connection, name: str):
+    """账本里只以带空格写法登记的那位：`七嶋舞` 找回规范名或别名写作 `七嶋 舞` 的实体。
+
+    amane 从 0.31 起把东亚姓名内部的空白去掉，账本里早先登记的规范名、别名与企划名义仍是
+    来源原样的 `姓 名`，逐字查会落空，按新写法另建一条就是重复实体。只比含假名或汉字的
+    写法：欧美艺名的空格是名与姓的分隔（`Tiny Lu`），去掉不是同一个写法。对上不止一位时
+    返回 None，不替人挑。
+    """
+    target = normalize_entity_name(_SPACING.sub("", str(name or "")))
+    if not target or not (KANA.search(target) or KANJI.search(target)):
+        return None
+    owners = {
+        int(row[0]) for row in connection.execute(
+            "SELECT e.id, e.canonical_name FROM entity e WHERE e.kind='performer'"
+            " AND (e.canonical_name LIKE '% %' OR e.canonical_name LIKE '%　%')"
+            " UNION ALL SELECT a.entity_id, a.alias FROM entity_alias a JOIN entity e ON e.id=a.entity_id"
+            " WHERE e.kind='performer' AND (a.alias LIKE '% %' OR a.alias LIKE '%　%')")
+        if normalize_entity_name(_SPACING.sub("", str(row[1] or ""))) == target}
+    if len(owners) != 1:
+        return None
+    return connection.execute("SELECT * FROM entity WHERE id=?", (next(iter(owners)),)).fetchone()
+
+
 def resolve_planning_alias(connection, alias: str, *, metadata_root: Path | None = None,
                            codes=()) -> tuple[str, str] | None:
     """把一个企划名义换成主艺名，返回 `(艺名, 证据来源)`；解不出返回 None。
@@ -168,6 +191,9 @@ def resolve_planning_alias(connection, alias: str, *, metadata_root: Path | None
         # 官方页在姓与名之间留空格（Prestige 写 `釈 アリス`）。去掉空格正好是账本里登记过的
         # 那位才算解出来；`看護師 さゆり` 这类称呼去掉空格也对不上任何人，照旧交人工。
         entity = resolve_entity(connection, "performer", _SPACING.sub("", alias.strip()))
+    if entity is None:
+        # 反过来也一样：amane 0.31 起交出的写法已去掉空格，账本里旧登记的企划名义还带着。
+        entity = spaced_writing_owner(connection, alias)
     if entity is None:
         return None
     canonical = str(entity["canonical_name"]).strip()

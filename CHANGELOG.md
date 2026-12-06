@@ -16,6 +16,10 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+### Fixed / 修复
+
+- **Sourcing**: Performer names from studio and mirror sites drop name spacing and uncensored notes, and still match people saved with the spaced spelling. / **采集**：片商与转载站的演员名去掉姓名间空格和无码注记，仍能对上按带空格写法登记的人物。
+
 ## [0.65.0] - 2026-12-06
 
 ### Added / 新增
