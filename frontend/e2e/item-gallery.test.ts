@@ -93,11 +93,10 @@ describe('馆藏 JAV 官方预览', () => {
       await stats.waitFor({ state: 'visible' });
       const statsBox = await stats.boundingBox(), toggleBox = await frame.getByRole('button', { name: '查看图片', exact: true }).boundingBox();
       assert.ok(statsBox && toggleBox && toggleBox.x >= statsBox.x + statsBox.width, '图片入口与播放统计并列');
+      await frame.locator('video.vjs-tech').dispatchEvent('progress');
       const toolbar = await frame.locator('[data-player-toolbar]').evaluate(node => {
         const badge = node.querySelector<HTMLElement>('#playerNet')!;
-        badge.hidden = false;
-        const gauge = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        badge.replaceChildren(gauge, document.createTextNode('88 KB/s'));
+        if (!badge.checkVisibility()) throw new Error('下载进度事件后速率角标应可见');
         const box = (element: Element) => {
           const { x, y, width, height, right } = element.getBoundingClientRect();
           return { x, y, width, height, right };
@@ -245,11 +244,7 @@ describe('馆藏 JAV 官方预览', () => {
       assert.ok(await frame.locator('.video-js').isHidden());
       await frame.getByRole('button', { name: '播放正片', exact: true }).click();
       assert.equal(await retry.count(), 0);
-      await frame.locator('#playerNet').evaluate(node => {
-        const badge = node as HTMLElement;
-        badge.hidden = false;
-        badge.textContent = '加载中…';
-      });
+      await frame.locator('video.vjs-tech').dispatchEvent('progress');
       await frame.getByRole('button', { name: '查看图片', exact: true }).click();
       const failedSample = page.waitForResponse(response => new URL(response.url()).pathname === '/jav-image');
       await retry.click();

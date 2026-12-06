@@ -11,7 +11,7 @@ import {
 } from '../src/player/stream';
 import { mountPlayer } from '../src/player/detail-player';
 import { beginPlayerGuidePreview } from '../src/player/guide-preview';
-import { wireTelemetry } from '../src/player/telemetry';
+import { stopTelemetry, wireTelemetry } from '../src/player/telemetry';
 import type { QualityLevel, QualityLevelList, VjsPlayer } from '../src/player/types';
 import * as videojsLoader from '../src/player/videojs';
 import { mountPlayerPipControl } from '../src/player/pip';
@@ -238,6 +238,23 @@ describe('片源判据', () => {
 
 describe('观看上报', () => {
   beforeEach(() => { vi.useFakeTimers(); });
+
+  it('观看百分比在整数变化时更新同一文本节点', () => {
+    const label = document.createElement('span'), video = document.createElement('video');
+    label.id = 'test-watch-ratio'; document.body.append(label);
+    try {
+      wireTelemetry({ id: 9, duration: 1000 }, video, { ratio: '#test-watch-ratio' });
+      const text = label.firstChild;
+      const observer = new MutationObserver(() => {});
+      observer.observe(label, { childList: true, subtree: true, characterData: true });
+      video.currentTime = 1; video.dispatchEvent(new Event('timeupdate'));
+      expect(observer.takeRecords()).toHaveLength(0);
+      video.currentTime = 120; video.dispatchEvent(new Event('timeupdate'));
+      expect(label.textContent).toBe('12%');
+      expect(label.firstChild).toBe(text);
+      observer.disconnect();
+    } finally { stopTelemetry(video); label.remove() }
+  });
 
   it('上一部作品的观看回执不会覆盖当前详情的读数', async () => {
     stubFetch(() => ({ real_ratio: .5, play_seconds: 50 }));
@@ -508,9 +525,27 @@ describe('播放器清晰度', () => {
       bar.querySelector<HTMLButtonElement>('[data-player-quality-view]')!.click();
     };
     const labels = () => [...bar.querySelectorAll('[data-player-quality-option]')].map((node) => node.textContent);
-    return { player, bar, video, levels, open, labels, change: () => events.get('change')?.(), notify: (name: string) => events.get(name)?.(),
+    return { player, bar, video, levels, open, labels, fire, change: () => events.get('change')?.(), notify: (name: string) => events.get(name)?.(),
       close: () => { fire('dispose'); root.remove() } };
   }
+
+  it('播放时间在同一秒内保持稳定，定位与切换剩余时间立即更新', () => {
+    const view = menu([]);
+    try {
+      const button = view.bar.querySelector<HTMLButtonElement>('[data-player-time]')!;
+      const label = button.querySelector('.vjs-peach-time-text')!, text = label.firstChild;
+      const observer = new MutationObserver(() => {});
+      observer.observe(button, { subtree: true, childList: true, attributes: true, characterData: true });
+      view.player.currentTime(.25); view.fire('timeupdate');
+      expect(observer.takeRecords()).toHaveLength(0);
+      view.player.currentTime(45); view.fire('seeked');
+      expect(label.textContent).toBe('0:45 / 1:40');
+      button.click();
+      expect(label.textContent).toBe('-0:55 / 1:40');
+      expect(label.firstChild).toBe(text);
+      observer.disconnect();
+    } finally { view.close() }
+  });
 
   it('设置菜单选择四个方向并可恢复原始画面', () => {
     const view = menu([]);

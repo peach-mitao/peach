@@ -16,6 +16,10 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+### Fixed / 修复
+
+- **Playback**: Reduce pauses during playback and when scrolling video details with ambient lighting enabled (#1016). / **播放**：开启氛围效果观看视频时，减少连续播放和滚动详情页时的停顿（#1016）。
+
 ## [0.65.0] - 2026-12-06
 
 ### Added / 新增

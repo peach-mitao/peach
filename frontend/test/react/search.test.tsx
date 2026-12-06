@@ -91,6 +91,7 @@ interface Stage {
 
 /** 壳那一侧：一个静态输入框、一块带 `data-search-menu` 的面，岛挂在面里。 */
 async function stage({ pool = ['剧情'], loadPool = async () => pool,
+  rollPlaceholder = undefined as SearchProps['helpers']['rollPlaceholder'],
   recommendations = undefined as (() => Promise<SuggestGroup[] | Recommendations>) | undefined,
   pendingRecommendations = undefined as (() => SuggestGroup[]) | undefined,
   suggest = async (q: string): Promise<SuggestResponse> => ({ q, groups: [] }),
@@ -132,7 +133,7 @@ async function stage({ pool = ['剧情'], loadPool = async () => pool,
       const answer = await recommendations();
       return Array.isArray(answer) ? { groups: answer, words: [] } : answer;
     }),
-    pool: loadPool, pendingRecommendations, coverHtml: card => `<span class="pic"><img src="/cover?code=${card?.code || ''}" alt=""></span>`,
+    pool: loadPool, pendingRecommendations, ...(rollPlaceholder ? { rollPlaceholder } : {}), coverHtml: card => `<span class="pic"><img src="/cover?code=${card?.code || ''}" alt=""></span>`,
     present: (el) => { el.hidden = false }, dismiss: (el) => { el.hidden = true },
     wireScroller: () => {}, typed: () => {}, composing: () => {}, clearField: (el) => { el.value = '' },
   };
@@ -213,12 +214,25 @@ describe('输入框上的时序', () => {
     onTestFinished(() => { vi.unstubAllGlobals() });
     const words = ['甲作品', '乙作品', '丙作品'];
     const loadPool = vi.fn(async () => ['剧情']);
-    const s = await stage({ loadPool, recommendations: async () => ({ groups: [], words }) });
+    const roll = vi.fn((input: HTMLInputElement, next: string) => { input.placeholder = next; return () => {} });
+    const response = pending<Recommendations>();
+    const s = await stage({ loadPool, rollPlaceholder: roll, recommendations: () => response.answer });
     await act(async () => { idle.splice(0).forEach(task => task()) });
-    await settle();
+    document.body.setAttribute('data-detail-open', '');
+    try {
+      roll.mockClear();
+      await response.release({ groups: [], words });
+      await settle();
+      expect(roll).not.toHaveBeenCalled();
+    } finally { document.body.removeAttribute('data-detail-open') }
     const first = s.input.placeholder;
     expect(words).toContain(first);
     expect(s.input.dataset.suggestion).toBe(first);
+    document.body.setAttribute('data-detail-open', '');
+    try {
+      await act(async () => { vi.advanceTimersByTime(10000) });
+      expect(s.input.placeholder).toBe(first);
+    } finally { document.body.removeAttribute('data-detail-open') }
     await act(async () => { vi.advanceTimersByTime(5000) });
     expect(words).toContain(s.input.placeholder);
     expect(s.input.placeholder).not.toBe(first);

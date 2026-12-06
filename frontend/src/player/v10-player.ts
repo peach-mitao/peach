@@ -84,7 +84,7 @@ export const createV10Player: VideojsFactory = (video, options) => {
       }
       if (['canplay', 'playing', 'seeked', 'pause'].includes(name)) root.classList.remove('vjs-waiting');
       // iOS Safari 渐进下载时会发 stalled、waiting，缓冲够了接着播却不再发 canplay、playing：时间在走就清掉。
-      if (name === 'timeupdate' && !video.seeking && video.currentTime !== waitingAt) root.classList.remove('vjs-waiting');
+      if (name === 'timeupdate' && root.classList.contains('vjs-waiting') && !video.seeking && video.currentTime !== waitingAt) root.classList.remove('vjs-waiting');
       emit(name);
     }, { signal });
   }
