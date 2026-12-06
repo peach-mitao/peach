@@ -1,9 +1,9 @@
 // @vitest-environment node
-import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { SentryCli } from '@sentry/cli';
+import { originalPositionFor, sourceContentFor, TraceMap } from '@jridgewell/trace-mapping';
+import { createSentrySDK } from '@sentry/cli';
 import { build } from 'vite';
 import { afterEach, expect, it } from 'vitest';
 import { browserSymbols } from '../scripts/sentry-build';
@@ -61,19 +61,27 @@ it('官方构建生成可复现 Debug ID，私有 map 可还原源码位置，�
   const token = first.indexOf('TypeError("symbolication fixture")');
   expect(token).toBeGreaterThan(0);
   const before = first.slice(0, token).split('\n');
-  const output = execFileSync(SentryCli.getPath(), [
-    'sourcemaps', 'resolve', mapPath, '--line', String(before.length), '--column', String(before.at(-1)!.length),
-  ], { encoding: 'utf8' });
-  expect(output).toContain('fixture.ts');
-  expect(output).toContain('symbolication fixture');
+  const trace = new TraceMap(map);
+  const origin = originalPositionFor(trace, { line: before.length, column: before.at(-1)!.length });
+  expect(origin.source).toMatch(/(?:^|\/)fixture\.ts$/);
+  expect(sourceContentFor(trace, origin.source!)!.split('\n')[origin.line! - 1]).toContain('symbolication fixture');
+  // Sentry CLI 只读核对：每份 JS 都找得到 map 和 Debug ID；已带 ID 的文件上传时不会被再注入、改写。
+  const sentry = createSentrySDK({ persist: false, env: { ...process.env, SENTRY_CLI_NO_TELEMETRY: '1' } });
+  const linkage = await sentry.sourcemap.resolve({ directory }) as { total: number; resolved: number; withDebugId: number; files: { path: string; debugId?: string }[] };
+  expect(linkage.total).toBe(3);
+  expect([linkage.resolved, linkage.withDebugId]).toEqual([3, 3]);
+  expect(linkage.files.find(file => file.path === 'peach-app.js')?.debugId).toBe(map.debug_id);
+  expect(await sentry.sourcemap.inject({ directory, dryRun: true })).toMatchObject({ modified: 0, skipped: 3 });
   const env = { SENTRY_AUTH_TOKEN: 'test-only', SENTRY_ORG: 'fixture', SENTRY_PROJECT: 'fixture' };
   expect(prepareBrowserUpload(env, directory, shipped)).toEqual([
-    'sourcemaps', 'upload', '--validate', '--strict', '--wait', '--url-prefix', 'app:///', directory,
+    'sourcemap', 'upload', '--url-prefix', 'app:///', '--wait', directory,
   ]);
   writeFileSync(resolve(shipped, 'peach-app.js'), 'mismatched bundle');
   expect(() => prepareBrowserUpload(env, directory, shipped)).toThrow('分发产物不一致');
   writeFileSync(resolve(shipped, 'peach-app.js'), first);
   writeFileSync(mapPath, JSON.stringify({ ...map, debug_id: 'invalid' }));
+  expect(() => prepareBrowserUpload(env, directory, shipped)).toThrow('匹配的 source map');
+  writeFileSync(mapPath, JSON.stringify({ ...map, sourcesContent: [...map.sourcesContent, 'unpaired'] }));
   expect(() => prepareBrowserUpload(env, directory, shipped)).toThrow('匹配的 source map');
   // 这条用例在测试里跑一整遍正式构建：拆出 chunk 后每个都要核对 Debug ID，Linux runner 上实测 45 秒。
 }, 120_000);

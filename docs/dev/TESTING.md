@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/dev/TESTING.md sha256:60e928c8412a -->
+<!-- translated-from: docs/zh-CN/dev/TESTING.md sha256:2db91185fcc8 -->
 
 # Testing
 
@@ -345,7 +345,7 @@ Rules:
 - Use `uv pip install` only for temporary environments or installing artifacts, not for maintaining project dependencies.
 - Dependabot proposes dependency updates; for taking over an upgrade PR locally, see [Releasing](../maintain/RELEASING.md).
 - Container images used in CI live in a local Docker action (such as `.github/actions/actionlint/Dockerfile`): Dependabot doesn't update `uses: docker://…` references in workflows, so their versions would stay where they are.
-- Frontend install scripts are registered one by one in `allowScripts` in `frontend/package.json`; `frontend/.npmrc` (`strict-allow-scripts`) refuses to install unregistered ones. `@sentry/cli` uses the platform binary package from the lock file, and the optional native build of `fsevents` is also disabled. After upgrading, check the actual install, build, and CLI availability; don't allow scripts in bulk.
+- Frontend install scripts are registered one by one in `allowScripts` in `frontend/package.json`; `frontend/.npmrc` (`strict-allow-scripts`) refuses to install unregistered ones. The optional native build of `fsevents` is disabled; `@sentry/cli` is a JavaScript package with no install script. After upgrading, check the actual install, build, and CLI availability; don't allow scripts in bulk.
 - The version number comes from `src/peach/__init__.py` and is part of uv's cache key ([uv dynamic metadata](https://docs.astral.sh/uv/concepts/cache/#dynamic-metadata)); after the source version changes, syncing again refreshes the install metadata.
 - `tests/test_dependency_policy.py` checks exact dependency pinning, ownership declarations for external imports, and Dependabot coverage.
 

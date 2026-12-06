@@ -1,4 +1,4 @@
-<!-- translated-from: THIRD_PARTY_NOTICES.zh-CN.md sha256:9e03efe446c7 -->
+<!-- translated-from: THIRD_PARTY_NOTICES.zh-CN.md sha256:3daf5cfbb5ef -->
 
 # Third-party notices
 
@@ -199,7 +199,8 @@ These tools build, check or deploy Peach. They are not part of the running appli
 | happy-dom | MIT | DOM implementation for frontend tests | [capricorn86/happy-dom](https://github.com/capricorn86/happy-dom) |
 | playwright-core | Apache-2.0 | Browser tests | [microsoft/playwright](https://github.com/microsoft/playwright) |
 | @sentry/vite-plugin | MIT | Debug IDs and source maps at build time | [getsentry/sentry-javascript-bundler-plugins](https://github.com/getsentry/sentry-javascript-bundler-plugins) |
-| @sentry/cli | FSL-1.1-MIT | Local source map resolution and explicit upload | [getsentry/sentry-cli](https://github.com/getsentry/sentry-cli) |
+| @sentry/cli | FSL-1.1-Apache-2.0 | Checking that source maps match Debug IDs, and explicit upload | [getsentry/toolkit](https://github.com/getsentry/toolkit) |
+| @jridgewell/trace-mapping | MIT | Mapping positions back to source through source maps in tests | [jridgewell/sourcemaps](https://github.com/jridgewell/sourcemaps) |
 | agentation | PolyForm-Shield-1.0.0 | Local interface annotation tool; separate build, not shipped | [agentation on npm](https://www.npmjs.com/package/agentation) |
 | Meson | Apache-2.0 | Compiling macOS media tools | [mesonbuild/meson](https://github.com/mesonbuild/meson) |
 | Ninja | Apache-2.0 | Compiling macOS media tools | [ninja-build/ninja](https://github.com/ninja-build/ninja) |

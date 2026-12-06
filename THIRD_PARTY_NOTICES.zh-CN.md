@@ -197,7 +197,8 @@ amane 在自己的环境中运行，由 `tools/amane-bridge/uv.lock` 锁定，�
 | happy-dom | MIT | 前端测试用的 DOM 实现 | [capricorn86/happy-dom](https://github.com/capricorn86/happy-dom) |
 | playwright-core | Apache-2.0 | 浏览器测试 | [microsoft/playwright](https://github.com/microsoft/playwright) |
 | @sentry/vite-plugin | MIT | 构建时生成调试 ID 与 source map | [getsentry/sentry-javascript-bundler-plugins](https://github.com/getsentry/sentry-javascript-bundler-plugins) |
-| @sentry/cli | FSL-1.1-MIT | 本地解析 source map 与显式上传 | [getsentry/sentry-cli](https://github.com/getsentry/sentry-cli) |
+| @sentry/cli | FSL-1.1-Apache-2.0 | 核对 source map 与 Debug ID 的对应，显式上传 | [getsentry/toolkit](https://github.com/getsentry/toolkit) |
+| @jridgewell/trace-mapping | MIT | 测试里按 source map 还原源码位置 | [jridgewell/sourcemaps](https://github.com/jridgewell/sourcemaps) |
 | agentation | PolyForm-Shield-1.0.0 | 本地界面标注工具；单独构建，不随应用分发 | [npm 上的 agentation](https://www.npmjs.com/package/agentation) |
 | Meson | Apache-2.0 | 编译 macOS 媒体工具 | [mesonbuild/meson](https://github.com/mesonbuild/meson) |
 | Ninja | Apache-2.0 | 编译 macOS 媒体工具 | [ninja-build/ninja](https://github.com/ninja-build/ninja) |

@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/dev/DEPENDENCY_POLICY.md sha256:ac2fd668a741 -->
+<!-- translated-from: docs/zh-CN/dev/DEPENDENCY_POLICY.md sha256:2adee2ae6679 -->
 
 # Dependency and reuse policy
 
@@ -37,7 +37,7 @@ Peach is released under AGPL-3.0-or-later. Current practice:
 - GPL and AGPL reference projects are consulted only for public protocols, data models, or algorithms; their source isn't copied.
 - Projects with no declared license or with a license that forbids derivatives (for example, PolyForm Noncommercial) aren't copied or distributed; unlicensed data can only be private input and isn't distributed with the application.
 - Third-party marks don't become AGPL just because they're in the same repository; rights belong to the original holders ([ADR-0026](../adr/0026-legal-entity-marks-ship-with-repo.md), [Trademark notice](../TRADEMARKS.md)).
-- Development tools under non-open-source licenses are used only for builds or local development and don't go into release artifacts: `@sentry/cli` (FSL-1.1-MIT), `agentation` (PolyForm-Shield-1.0.0).
+- Development tools under non-open-source licenses are used only for builds or local development and don't go into release artifacts: `@sentry/cli` (FSL-1.1-Apache-2.0), `agentation` (PolyForm-Shield-1.0.0).
 
 ## Capabilities that must be reused
 

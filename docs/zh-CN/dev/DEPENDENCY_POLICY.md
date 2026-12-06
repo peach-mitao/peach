@@ -35,7 +35,7 @@ Peach 以 AGPL-3.0-or-later 发布。现行做法：
 - GPL、AGPL 的参考项目只参照公开协议、数据模型或算法，不复制源码。
 - 未声明许可证或许可证禁止派生的项目（例如 PolyForm Noncommercial）不复制、不分发；没有许可证的数据只能作私有输入，不随应用分发。
 - 第三方标识不因放在同一仓库就适用 AGPL，权利归原持有人（[ADR-0026](../adr/0026-legal-entity-marks-ship-with-repo.md)、[商标说明](../TRADEMARKS.md)）。
-- 非开源许可的开发工具只在构建或本机开发中使用，不进发行产物：`@sentry/cli`（FSL-1.1-MIT）、`agentation`（PolyForm-Shield-1.0.0）。
+- 非开源许可的开发工具只在构建或本机开发中使用，不进发行产物：`@sentry/cli`（FSL-1.1-Apache-2.0）、`agentation`（PolyForm-Shield-1.0.0）。
 
 ## 必须复用的能力
 

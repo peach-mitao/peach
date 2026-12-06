@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/dev/FRONTEND.md sha256:15d186e17444 -->
+<!-- translated-from: docs/zh-CN/dev/FRONTEND.md sha256:2091a5c1a5e9 -->
 
 # Frontend structure and development
 
@@ -286,6 +286,7 @@ Development dependencies in `frontend/package.json`:
 | `typescript`, `@types/react`, `@types/react-dom`, `@types/d3-sankey` | Type checking; types catch drift in registries, props, and endpoint responses at compile time |
 | `vitest` | Frontend unit tests, sharing config resolution with Vite |
 | `happy-dom` | DOM environment for vitest |
+| `@jridgewell/trace-mapping` | Maps positions back to source through the private source maps in the symbolication test |
 | `playwright-core` | Browser driver for `frontend/e2e/`; drives only the local Chrome and doesn't download browsers; cases run on `node:test` |
 | `oxlint`, `@shadcn/lint`, `outtrue` | `npm run lint`: Oxlint rules cover source and tests, and the shadcn and outtrue design rules check Peach's own React source; the rule set is in `frontend/.oxlintrc.json`, and the entry point `frontend/oxlint.config.ts` only wires in the baseline. The outtrue rules are still changing, so after an upgrade, rewrite the baseline and check how the counts changed |
 | `oxc-parser` | Parses source for the copy-check and translation-check scripts |

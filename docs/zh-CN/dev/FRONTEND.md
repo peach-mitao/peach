@@ -284,6 +284,7 @@ npm --prefix frontend run build:agentation   # 在要用它的那份检出里构
 | `typescript`、`@types/react`、`@types/react-dom`、`@types/d3-sankey` | 类型检查；注册表、props 与端点响应靠类型在编译期拦住漂移 |
 | `vitest` | 前端单测，与 Vite 共用配置解析 |
 | `happy-dom` | vitest 的 DOM 环境 |
+| `@jridgewell/trace-mapping` | 符号化测试按私有 source map 还原源码位置 |
 | `playwright-core` | `frontend/e2e/` 的浏览器驱动，只驱动本机 Chrome、不下载浏览器；用例跑在 `node:test` 上 |
 | `oxlint`、`@shadcn/lint`、`outtrue` | `npm run lint`：Oxlint 规则覆盖源码与测试，shadcn 与 outtrue 的设计规则检查自有 React 源码；规则集见 `frontend/.oxlintrc.json`，入口 `frontend/oxlint.config.ts` 只负责接基线。outtrue 的规则仍在调整，升级后重写基线并核对条数变化 |
 | `oxc-parser` | 文案检查与翻译检查脚本解析源码 |

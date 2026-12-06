@@ -6,7 +6,6 @@
     "node": ">=24"
   },
   "allowScripts": {
-    "@sentry/cli": false,
     "fsevents": false
   },
   "scripts": {
@@ -49,7 +48,8 @@
     "tailwind-merge": "3.7.3"
   },
   "devDependencies": {
-    "@sentry/cli": "3.8.3",
+    "@jridgewell/trace-mapping": "0.3.31",
+    "@sentry/cli": "4.4.0",
     "@sentry/vite-plugin": "11.23.0",
     "@shadcn/lint": "0.2.5",
     "@tailwindcss/vite": "4.3.5",
