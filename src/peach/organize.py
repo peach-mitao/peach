@@ -23,7 +23,7 @@ from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from pathlib import Path, PureWindowsPath
 
-from . import interface_text
+from . import interface_text, organize_group
 from .catalog_rules import is_jav_code, is_uncensored_release, normalise_code_key, part_marker
 from .content_words import UNCENSORED_FILENAME_WORD
 from .file_identity import fingerprint
@@ -38,7 +38,7 @@ from .fsutil import atomic_write_text
 from .user_messages import UserFacingError, UserOSError, nested_message
 
 #: 计划 CSV 的列。`reason` 只在 `action=skip` 时有值。
-PLAN_FIELDS = ["asset_id", "location", "current_path", "target_path", "action", "reason"]
+PLAN_FIELDS = ["asset_id", "location", "current_path", "target_path", "action", "reason", "kind"]
 
 #: 文件名与目录组合：`(id, 文件名模板, 目录模板)`。显示名在 `server:labels.organize.preset.<id>`（ADR-0159）。
 _PRESET_TEMPLATES = (
@@ -66,8 +66,10 @@ PRESETS: tuple[dict[str, str], ...] = tuple(_preset(*row) for row in _PRESET_TEM
 
 #: 跳过原因的 id（ADR-0162）。计划行的 `reason` 与计划结果的 `reasons` 计数按 id 记，下载后整理按 id 判断；
 #: 界面按 `reason_codes`（id → code）取当前语言，写给人看的计划 CSV 按本机语言渲染。
-SKIP_REASON_IDS = ("offline", "missingField", "outsideRoot", "targetExists", "crossVolume", "tooLong")
-SKIP_OFFLINE, SKIP_MISSING_FIELD, SKIP_OUTSIDE_ROOT, SKIP_TARGET_EXISTS, SKIP_CROSS_VOLUME, SKIP_TOO_LONG = SKIP_REASON_IDS
+SKIP_REASON_IDS = ("offline", "missingField", "outsideRoot", "targetExists", "crossVolume", "tooLong",
+                   "sidecarUnknown", "sidecarUnreadable", "sidecarUnverified")
+SKIP_OFFLINE, SKIP_MISSING_FIELD, SKIP_OUTSIDE_ROOT, SKIP_TARGET_EXISTS, SKIP_CROSS_VOLUME, SKIP_TOO_LONG = SKIP_REASON_IDS[:6]
+SKIP_SIDECAR_UNKNOWN, SKIP_SIDECAR_UNREADABLE, SKIP_SIDECAR_UNVERIFIED = SKIP_REASON_IDS[-3:]
 SKIP_REASON_CODES = {reason_id: f"labels.organize.skip.{reason_id}" for reason_id in SKIP_REASON_IDS}
 
 
@@ -237,6 +239,88 @@ def scope_path(location: str, path: str = '', roots=None) -> str:
     return canonical
 
 
+def _directory_names(directory: str, listings: dict[str, list[str]]) -> list[str]:
+    """同一目录只列一次；目录不存在时由执行阶段报告缺失。"""
+    if directory not in listings:
+        native = _media_path(directory)
+        try:
+            listings[directory] = media_io.bounded(media_io.mount_key(native),
+                                                   organize_group.file_names, native)
+        except FileNotFoundError:
+            # 旧账本里的源目录已消失时，执行入口仍会逐文件报 sourceMissing。
+            listings[directory] = []
+    return listings[directory]
+
+
+def _sidecar_plan(connection, asset_id: int, source: str, target: str,
+                  listings: dict[str, list[str]]) -> tuple[list[dict], list[str]]:
+    """列不出源目录时拒绝这组，不能假装它没有旁挂文件。"""
+    members, pending = organize_group.members(source, target,
+                                               _directory_names(ntpath.dirname(source), listings))
+    subtitles = {str(path).casefold(): int(row_id) for row_id, path in connection.execute(
+        'SELECT id,path FROM asset_subtitle WHERE asset_id=?', (asset_id,))}
+    for member in members:
+        if member['kind'] == 'subtitle':
+            member['subtitle_id'] = subtitles.get(member['current_path'].casefold())
+    return members, pending
+
+
+def _group_target_taken(source: str, target: str, members: list[dict],
+                        listings: dict[str, list[str]], claimed: set[str]) -> bool:
+    paths = [{'current_path': source, 'target_path': target}, *members]
+    own = {entry['current_path'].casefold() for entry in paths}
+    targets = [entry['target_path'].casefold() for entry in paths]
+    occupied = {ntpath.join(directory, name).casefold()
+                for directory in {ntpath.dirname(entry['target_path']) for entry in paths}
+                for name in _directory_names(directory, listings)}
+    return len(targets) != len(set(targets)) or any(
+        dest in claimed or dest in occupied and dest not in own for dest in targets)
+
+
+def _planned_group(connection, row, source: str, target: str, location: str,
+                   listings: dict[str, list[str]], claimed: set[str]) -> tuple[list[dict], str, list[str]]:
+    """给一组配套文件判定可移动性，并把未确认文件原样交还给预览。"""
+    try:
+        members, pending = _sidecar_plan(connection, int(row['id']), source, target, listings)
+        taken = _group_target_taken(source, target, members, listings, claimed)
+    except OSError:
+        return [], SKIP_SIDECAR_UNREADABLE, []
+    if taken:
+        return members, SKIP_TARGET_EXISTS, []
+    if pending:
+        return members, SKIP_SIDECAR_UNKNOWN, pending
+    if location in VERIFIED_RENAME_LOCATIONS and members:
+        return members, SKIP_SIDECAR_UNVERIFIED, [member['current_path'] for member in members]
+    if any(ntpath.splitdrive(member['current_path'])[0].casefold()
+           != ntpath.splitdrive(member['target_path'])[0].casefold()
+           or len(member['target_path']) > MAX_PATH for member in members):
+        return members, SKIP_CROSS_VOLUME, []
+    return members, '', []
+
+
+def _render_target(row, path: str, root: str, selected_path: str,
+                   file_template: str, dir_template: str, performers: Sequence[str]) -> tuple[str, str]:
+    """由已确认的资料得到目标路径；必需字段缺失时返回空路径。"""
+    values = placeholder_values(row, performers)
+    target_dir = ntpath.dirname(path)
+    missing: set[str] = set()
+    if dir_template:
+        rendered, absent = render(dir_template, values, directory=True)
+        missing |= absent
+        if not rendered:
+            return '', target_dir
+        target_dir = ntpath.join(selected_path or root, *rendered.split('/'))
+    name = str(row['name'] or ntpath.basename(path))
+    target_name = clean_filename(name)
+    if file_template:
+        rendered, absent = render(file_template, values)
+        missing |= absent
+        if not rendered:
+            return '', target_dir
+        target_name = rendered + _extension(name)
+    return ('' if missing else ntpath.join(target_dir, target_name)), target_dir
+
+
 def build_plan(connection: sqlite3.Connection, *, location: str,
                file_template: str = "", dir_template: str = "",
                roots=None, online: bool | None = None,
@@ -247,9 +331,8 @@ def build_plan(connection: sqlite3.Connection, *, location: str,
     已经就是目标名字的行只进 `counts["unchanged"]`——几万行原样列出来，用户要找的
     那几百行反而看不见了。
 
-    存在性只用挂载判定（`root_online`），不逐行 `stat`：115 与 PikPak 的挂载上那是
-    一次网络往返。撞名在执行那一步 `rename` 之前当场判（ADR-0039）。挂载判定放在
-    可终止的子进程里，到期没有回答的根按离线算。
+    挂载判定使用 `root_online`，同目录文件只列一次，用于保守识别配套文件与撞名。
+    执行阶段仍在 `rename` 前复查目标占用（ADR-0039）。
     """
     file_template = validate_template(file_template)
     dir_template = validate_template(dir_template, directory=True)
@@ -263,12 +346,13 @@ def build_plan(connection: sqlite3.Connection, *, location: str,
     reasons: dict[str, int] = {}
     plan: list[dict] = []
 
-    def skip(row, reason: str, target: str = "") -> None:
+    def skip(row, reason: str, target: str = "", *, pending: list[str] | None = None) -> None:
         counts["skip"] += 1
         reasons[reason] = reasons.get(reason, 0) + 1
         plan.append({"asset_id": row["id"], "location": location,
                      "current_path": str(row["path"]), "target_path": target,
-                     "action": "skip", "reason": reason})
+                     "action": "skip", "reason": reason,
+                     **({'pending_sidecars': pending} if pending else {})})
 
     root_states = None
     if online is None:
@@ -284,6 +368,8 @@ def build_plan(connection: sqlite3.Connection, *, location: str,
     # 已经躺着另一条记录，都在预览里就说清楚，而不是等执行到一半才报一行失败。
     claimed = {str(path).casefold(): int(aid) for aid, path in connection.execute(
         'SELECT id,path FROM asset WHERE location=? AND path IS NOT NULL', (location,))}
+    listings: dict[str, list[str]] = {}
+    claimed_disk_targets: set[str] = set()
 
     for row in rows:
         path = str(row["path"])
@@ -295,30 +381,12 @@ def build_plan(connection: sqlite3.Connection, *, location: str,
         if root_states is not None and not root_states[index]:
             skip(row, SKIP_OFFLINE)
             continue
-        values = placeholder_values(row, performers.get(int(row["id"]), []))
         current_dir = ntpath.dirname(path)
-        target_dir = current_dir
-        missing: set[str] = set()
-        if dir_template:
-            rendered, absent = render(dir_template, values, directory=True)
-            missing |= absent
-            if not rendered:
-                skip(row, SKIP_MISSING_FIELD)
-                continue
-            target_dir = ntpath.join(selected_path or root, *rendered.split("/"))
-        name = str(row["name"] or ntpath.basename(path))
-        target_name = clean_filename(name)
-        if file_template:
-            rendered, absent = render(file_template, values)
-            missing |= absent
-            if not rendered:
-                skip(row, SKIP_MISSING_FIELD)
-                continue
-            target_name = rendered + _extension(name)
-        if missing:
+        target, target_dir = _render_target(row, path, root, selected_path, file_template,
+                                             dir_template, performers.get(int(row['id']), []))
+        if not target:
             skip(row, SKIP_MISSING_FIELD)
             continue
-        target = ntpath.join(target_dir, target_name)
         if target == path:
             counts["unchanged"] += 1
             continue
@@ -332,13 +400,23 @@ def build_plan(connection: sqlite3.Connection, *, location: str,
         if occupant is not None and occupant != int(row["id"]):
             skip(row, SKIP_TARGET_EXISTS, target)
             continue
+        sidecars, reason, pending = _planned_group(connection, row, path, target, location,
+                                                    listings, claimed_disk_targets)
+        if reason:
+            skip(row, reason, target, pending=pending)
+            continue
         claimed.pop(path.casefold(), None)
         claimed[target.casefold()] = int(row["id"])
+        claimed_disk_targets.update(entry['target_path'].casefold() for entry in sidecars)
+        claimed_disk_targets.add(target.casefold())
         counts["change"] += 1
+        if sidecars:
+            counts['sidecars'] = counts.get('sidecars', 0) + len(sidecars)
         plan.append({
             "asset_id": row["id"], "location": location, "current_path": path,
             "target_path": target,
             "action": "rename" if target_dir == current_dir else "move", "reason": "",
+            **({'sidecars': sidecars} if sidecars else {}),
         })
     return _plan(plan, counts, reasons)
 
@@ -352,8 +430,18 @@ def _plan(rows: list[dict], counts: dict[str, int], reasons: dict[str, int]) -> 
 def write_plan(path: Path | str, rows: Sequence[dict]) -> Path:
     """计划 CSV 是写给人看的：跳过原因按本机语言写成一句话。"""
     language = interface_text.local_language()
-    write_rows(path, PLAN_FIELDS, [{**row, "reason": skip_reason_text(str(row.get("reason") or ""), language)}
-                                   for row in rows], atomic=True)
+    lines = []
+    for row in rows:
+        lines.append({**row, 'kind': 'video',
+                      'reason': skip_reason_text(str(row.get('reason') or ''), language)})
+        for member in row.get('sidecars', ()):
+            lines.append({**member, 'asset_id': row['asset_id'], 'location': row['location'],
+                          'action': row['action'], 'reason': ''})
+        for pending in row.get('pending_sidecars', ()):
+            lines.append({'asset_id': row['asset_id'], 'location': row['location'],
+                          'current_path': pending, 'target_path': '', 'action': 'pending',
+                          'reason': skip_reason_text(SKIP_SIDECAR_UNKNOWN, language), 'kind': 'sidecar'})
+    write_rows(path, PLAN_FIELDS, lines, atomic=True, fill_missing=True)
     return Path(path)
 
 
@@ -380,12 +468,17 @@ def _pending_cloud(path: Path) -> bool:
     return any('cloud' in intent for intent in payload.get('pending', {}).values())
 
 
+def _pending_group(path: Path) -> bool:
+    payload = json.loads(path.read_text(encoding='utf-8'))
+    return any('members' in intent for intent in payload.get('pending', {}).values())
+
+
 def batch_for_rollback(root: Path | str) -> Path | None:
-    """优先返回仍需核对的云端回执，即使下载整理生成了更新的批次。"""
+    """优先返回仍需核对的云端或成组回执，即使生成了更新的批次。"""
     logs = sorted(batch_log_dir(root).glob('organize-*.json'), reverse=True)
     for path in logs:
         try:
-            if _pending_cloud(path):
+            if _pending_cloud(path) or _pending_group(path):
                 return path
         except (OSError, ValueError):
             continue
@@ -399,6 +492,13 @@ def check_pending_cloud_batch(root: Path | str, stamp: str) -> None:
             raise OrganizeError('api.organize.cloudRollbackRequired')
 
 
+def check_pending_group_batch(root: Path | str, stamp: str) -> None:
+    """上一组有未确认文件时，不允许新批次盖过原批次回执。"""
+    for path in batch_log_dir(root).glob('organize-*.json'):
+        if path.name != f'organize-{stamp}.json' and _pending_group(path):
+            raise OrganizeError('api.organize.groupRollbackRequired')
+
+
 def prune_batches(root: Path | str, keep: int = BATCH_LOG_KEEP) -> int:
     """批次日志按名字（即执行时刻）只留最近 `keep` 份，返回删掉的份数。
 
@@ -409,7 +509,7 @@ def prune_batches(root: Path | str, keep: int = BATCH_LOG_KEEP) -> int:
     removed = 0
     for path in logs[:-keep] if keep > 0 else logs:
         try:
-            if _pending_cloud(path):
+            if _pending_cloud(path) or _pending_group(path):
                 continue
             path.unlink()
             removed += 1
@@ -646,8 +746,158 @@ def _apply_planned_row(connection, row, worker, pending, save, cloud):
         raise OrganizeError(UnconfirmedMove.CODE)
     if current is None or current[1] is not None:
         return _failure('labels.organize.failure.assetGone')
+    if row.get('sidecars'):
+        return _move_group(connection, row, current[0], worker, pending, save)
     return _settle(connection, asset_id, current[0], old_path, new_path, worker,
                    pending=pending, save=save, cloud=cloud)
+
+
+def _group_paths(row: dict) -> list[dict]:
+    return [*row['sidecars'], {'kind': 'video', 'current_path': row['current_path'],
+                               'target_path': row['target_path']}]
+
+
+def _undo_members(moved: list[dict], worker: media_io.MountWorker) -> bool:
+    """只撤回这一次已确认移动的成员；目标被占时停下并保留意图供人工复核。"""
+    for member in reversed(moved):
+        try:
+            if _relocate(member['target_path'], member['current_path'], worker) != 'ok':
+                return False
+        except OSError:
+            return False
+    return True
+
+
+def _move_group_files(paths: list[dict], identities: list, worker: media_io.MountWorker,
+                      pending: dict, key: str, save: Callable[[], None]) -> tuple[list[dict], str]:
+    """按身份意图逐个落盘；单项失败时尝试撤回本次已移动的成员。"""
+    moved: list[dict] = []
+    for member, expected in zip(paths, identities, strict=True):
+        before, old_identity = _file_identity(member['current_path'], worker)
+        after, new_identity = _file_identity(member['target_path'], worker)
+        if not before and after and new_identity == expected:
+            moved.append(member)
+            continue
+        if not before or old_identity != expected or (after and
+                member['current_path'].casefold() != member['target_path'].casefold()):
+            return moved, _failure('labels.organize.failure.moveUnverified')
+        try:
+            outcome = _relocate(member['current_path'], member['target_path'], worker)
+        except OSError as error:
+            # 超时的改名可能已经在挂载层完成；保留身份意图供下一次核对。
+            _undo_members(moved, worker)
+            return moved, _failure('labels.organize.failure.renameFailed',
+                                   {'error': str(error.strerror or error)}, retry_after=transient_delay(error))
+        if outcome != 'ok':
+            if _undo_members(moved, worker):
+                pending.pop(key, None)
+                save()
+            return moved, (_skipped(SKIP_TARGET_EXISTS) if outcome == 'taken'
+                           else _failure('labels.organize.failure.sourceMissing'))
+        moved.append(member)
+    return moved, 'ok'
+
+
+def _move_group(connection, row: dict, ledger_path: str | None, worker: media_io.MountWorker,
+                pending: dict, save: Callable[[], None]) -> str:
+    """旁挂文件先行、视频最后；全部落盘后才在同一事务更新视频与已登记字幕。"""
+    asset_id = int(row['asset_id'])
+    source, target = row['current_path'], row['target_path']
+    paths = _group_paths(row)
+    if any(ntpath.splitdrive(member['current_path'])[0].casefold() !=
+           ntpath.splitdrive(member['target_path'])[0].casefold() for member in paths):
+        return _skipped(SKIP_CROSS_VOLUME)
+    key = str(asset_id)
+    intent = pending.get(key)
+    try:
+        if ledger_path == target and all(_landed(member['target_path'], member['current_path'], worker)
+                                         for member in paths):
+            return 'ok'
+        if ledger_path != source:
+            return _failure('errors.organize.rowChanged')
+        if intent is None:
+            identities = []
+            for member in paths:
+                exists, identity = _file_identity(member['current_path'], worker)
+                if not exists:
+                    return _failure('labels.organize.failure.sourceMissing')
+                if identity is None:
+                    return _failure('labels.organize.failure.moveUnverified')
+                identities.append(identity)
+            intent = {'from': source, 'to': target, 'members': paths, 'identities': identities}
+            pending[key] = intent
+            save()
+        if intent.get('from') != source or intent.get('to') != target or intent.get('members') != paths:
+            return _failure('labels.organize.failure.moveUnverified')
+        moved, outcome = _move_group_files(paths, intent['identities'], worker, pending, key, save)
+        if outcome != 'ok':
+            return outcome
+        try:
+            if not _update_row(connection, asset_id, source, target):
+                raise OrganizeError('errors.organize.rowChanged')
+            for member in row['sidecars']:
+                subtitle_id = member.get('subtitle_id')
+                if subtitle_id is not None and connection.execute(
+                    'UPDATE asset_subtitle SET path=?,name=? WHERE id=? AND asset_id=? AND path=?',
+                    (member['target_path'], ntpath.basename(member['target_path']), subtitle_id,
+                     asset_id, member['current_path']),
+                ).rowcount != 1:
+                    raise OrganizeError('errors.organize.rowChanged')
+            connection.commit()
+        except Exception as error:
+            connection.rollback()
+            if _undo_members(moved, worker):
+                pending.pop(key, None)
+                save()
+                return _failure('labels.organize.failure.ledgerRolledBack', {'error': nested_message(error)})
+            return _failure('labels.organize.failure.ledgerStuck', {'error': nested_message(error)})
+        return 'ok'
+    except OSError as error:
+        return _failure('labels.organize.failure.renameFailed', {'error': str(error.strerror or error)},
+                        retry_after=transient_delay(error))
+
+
+def _undo_pending_group(intent: dict, worker: media_io.MountWorker) -> str:
+    """账本还在原位时，撤回中断于文件阶段的组；身份不符时保留回执。"""
+    try:
+        for member, expected in reversed(list(zip(intent['members'], intent['identities'], strict=True))):
+            source, target = member['current_path'], member['target_path']
+            before, original = _file_identity(source, worker)
+            after, moved = _file_identity(target, worker)
+            if before and original == expected and (not after or source.casefold() == target.casefold()):
+                continue
+            if before or not after or moved != expected:
+                return _failure('labels.organize.failure.moveUnverified')
+            if _relocate(target, source, worker) != 'ok':
+                return _failure('labels.organize.failure.moveUnverified')
+    except OSError as error:
+        return _failure('labels.organize.failure.renameFailed', {'error': str(error.strerror or error)},
+                        retry_after=transient_delay(error))
+    return 'ok'
+
+
+def _restore_group_entry(connection, entry: dict, ledger_path: str | None,
+                         worker: media_io.MountWorker, pending: dict,
+                         entries: list[dict], payload: dict, save: Callable[[], None]) -> tuple[str, dict]:
+    """处理已完成或中断中的一组回滚，必要时先把已提交意图写成正式批次行。"""
+    asset_id = int(entry['asset_id'])
+    source, target = entry['old_path'], entry['new_path']
+    if entry.get('interrupted_group') and ledger_path == source:
+        outcome = _undo_pending_group(pending[str(asset_id)], worker)
+        if outcome == 'ok':
+            pending.pop(str(asset_id), None)
+        return outcome, entry
+    if entry.get('interrupted_group'):
+        entry = {key: value for key, value in entry.items() if key != 'interrupted_group'}
+        entries.append(entry)
+        payload['entries'] = entries
+        pending.pop(str(asset_id), None)
+        save()
+    reverse = {'asset_id': asset_id, 'current_path': target, 'target_path': source,
+               'sidecars': [{**member, 'current_path': member['target_path'],
+                             'target_path': member['current_path']}
+                            for member in entry['sidecars']]}
+    return _move_group(connection, reverse, ledger_path, worker, pending, save), entry
 
 
 def apply_plan(connection: sqlite3.Connection, rows: Sequence[dict], *,
@@ -665,8 +915,9 @@ def apply_plan(connection: sqlite3.Connection, rows: Sequence[dict], *,
     movable = [row for row in rows if row.get("action") in {"rename", "move"}]
     writers = cloud_writers or {}
     refuse_unverified(path for row in movable
-                      if (row["current_path"], row["target_path"]) not in writers
-                      for path in (row["current_path"], row["target_path"]))
+                      for member in [row, *row.get('sidecars', ())]
+                      if (member["current_path"], member["target_path"]) not in writers
+                      for path in (member["current_path"], member["target_path"]))
     log_path = batch_log_dir(generated_root) / (
         f"organize-{stamp or time.strftime('%Y%m%d-%H%M%S')}.json")
     log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -690,6 +941,8 @@ def apply_plan(connection: sqlite3.Connection, rows: Sequence[dict], *,
                 if outcome == "ok":
                     intent = pending.pop(str(row["asset_id"]), {})
                     entry = {"asset_id": int(row["asset_id"]), "old_path": old_path, "new_path": new_path}
+                    if row.get('sidecars'):
+                        entry['sidecars'] = row['sidecars']
                     if (old_path, new_path) in writers:
                         entry["location"] = "pikpak"
                         entry["cloud"] = intent["cloud"]
@@ -721,7 +974,11 @@ def rollback_batch(connection: sqlite3.Connection, log_path: Path | str, *,
     interrupted = [dict(asset_id=int(key), old_path=intent['from'], new_path=intent['to'],
                         location='pikpak', cloud=intent['cloud']) for key, intent in pending.items()
                    if key not in reversing and 'cloud' in intent]
-    to_restore = entries + interrupted
+    interrupted_groups = [dict(asset_id=int(key), old_path=intent['from'], new_path=intent['to'],
+                               sidecars=intent['members'][:-1], interrupted_group=True)
+                          for key, intent in pending.items()
+                          if key not in reversing and 'members' in intent]
+    to_restore = entries + interrupted + interrupted_groups
     moves = [(entry['old_path'], entry['new_path'], entry.get('location')) for entry in to_restore]
     sessions = nullcontext({})
     if verify_cloud:
@@ -747,8 +1004,12 @@ def rollback_batch(connection: sqlite3.Connection, log_path: Path | str, *,
                 outcome = settle(cloud, connection, asset_id, ledger_path, source, target, pending, save,
                                  restoring=True)
             else:
-                outcome = _settle(connection, asset_id, ledger_path, target, source, worker,
-                                  pending=pending, save=save, cloud=cloud)
+                if entry.get('sidecars'):
+                    outcome, entry = _restore_group_entry(connection, entry, ledger_path, worker,
+                                                          pending, entries, payload, save)
+                else:
+                    outcome = _settle(connection, asset_id, ledger_path, target, source, worker,
+                                      pending=pending, save=save, cloud=cloud)
             if outcome == "ok":
                 pending.pop(str(entry["asset_id"]), None)
                 restored.append(entry)

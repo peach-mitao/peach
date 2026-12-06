@@ -1,7 +1,7 @@
 (function() {
 	try {
 		var e = typeof globalThis < "u" ? globalThis : typeof window < "u" ? window : typeof global < "u" ? global : typeof self < "u" ? self : {}, t = new e.Error().stack;
-		t && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[t] = "85507002-1bed-4000-8af0-ad566e179ce7", e._sentryDebugIdIdentifier = "sentry-dbid-85507002-1bed-4000-8af0-ad566e179ce7");
+		t && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[t] = "ad16efea-102e-4754-9236-1cce0486b532", e._sentryDebugIdIdentifier = "sentry-dbid-ad16efea-102e-4754-9236-1cce0486b532");
 	} catch {}
 })();
 import { AnimatedNumber as e, BATCH_DELETE_TEXT as t, BC as n, BoardTabs as r, Button as i, ButtonLink as a, CLEANUP_ENTRY as o, CLEANUP_ENTRY_GRID as s, CLEANUP_HASH_REDIRECTS as c, CLEANUP_TOOLS as l, Chip as u, ColumnFilterAvatar as d, CountBadge as f, DIRECTORY_TEMPLATE_ERROR as p, DUPLICATES_KEY as m, DataTable as h, DeleteIcon as g, EmptyState as _, Fieldset as v, FieldsetTitle as y, IDLE_REPAIR as b, IconButton as ee, ImageWithFallback as x, IndexSearch as S, Input as C, JUNK_KEY as w, LEGACY_AVATAR_IMG as T, LINKS_KEY as E, LINK_CHECK_KEY as D, LINK_KINDS as te, LINK_PRUNE_KEY as O, LOC as k, LibraryLabel as A, LibraryProcessingCard as j, M6 as M, MEDIA_REPAIR_KEY as N, MEDIA_REPAIR_URL as P, MEDIA_SOURCES_KEY as F, MEDIA_SOURCE_ICONS as ne, Note as I, ORGANIZE_KEY as L, ORGANIZE_PARAMETER_HINT as re, ORGANIZE_SCOPE_HINT as ie, ORGANIZE_TEXT as R, ORPHAN_RECORDS_KEY as z, ORPHAN_RECORDS_TEXT as ae, PERFORMER_DELETE_KEY as B, Progress as oe, QUALITY_GOALS_KEY as se, QueryErrorNote as V, RECORD_LABELS as ce, REPAIR_CARD_TEXT as le, REPAIR_LIBRARIES_KEY as ue, RESOURCE_APPLY_KEY as de, RESOURCE_SCAN_KEY as H, RESOURCE_SYNC_TEXT as fe, REVIEW_COUNTS_KEY as U, SOURCE_LABELS as pe, STAT_STRIP_FIVE as me, SectionHeading as he, Select as ge, SelectItem as _e, SiteMark as ve, SourceLabel as ye, SourceMark as be, StatButton as xe, StatusLabel as Se, TRASH_KEY as Ce, TaskProgress as we, Wt as Te, Yt as Ee, _8 as De, __toESM as Oe, activityKind as ke, apiSend as Ae, applyConfirmText as je, applyLeftovers as Me, applyPlanText as Ne, applyText as Pe, attachOrphan as Fe, baseName as Ie, busyProps as W, candidateText as Le, cardClass as Re, checkLine as ze, cleanupToolSkeletonHtml as Be, codedText as Ve, confirmModal as He, cx as Ue, dZ as We, deletePerformerVideos as Ge, entityDisplayName as Ke, entityFaceImg as qe, entityPath as Je, errorMessage as G, esc as Ye, fetchDeletePerformers as Xe, fetchDeletePlan as Ze, fetchDuplicates as Qe, fetchJunkSummary as $e, fetchLinkCheck as et, fetchLinkPrune as tt, fetchLinkStats as nt, fetchMediaRepair as rt, fetchMediaSources as it, fetchOrganize as at, fetchOrganizeExample as ot, fetchOrphanRecords as st, fetchQualityGoals as ct, fetchRepairLibraries as lt, fetchResourceApply as ut, fetchResourceScan as dt, fetchReviewCounts as ft, fetchTrashSummary as pt, firstGrapheme as mt, fmtSize as ht, hasChanges as gt, hasResourceRoots as _t, hs as vt, jobText as K, junkBreakdown as yt, ks as bt, linkLabel as xt, m7 as St, missingToolText as Ct, organizeOutcome as wt, peachHistory$1 as Tt, pickOrganizeFolder as Et, planSummary as Dt, previewOrganize as Ot, pruneText as kt, purgeCount as At, purgeOrphan as jt, queryClient as q, recordsText as Mt, rememberTemplates as Nt, require_jsx_runtime as Pt, require_react as Ft, reviewSummary as It, runBulkAction as Lt, scanLine as Rt, serverLabel as zt, sourceMeta as Bt, spriteGlyph as J, stageText as Vt, startLinkCheck as Ht, startLinkPrune as Ut, startOrganize as Wt, startResourceApply as Gt, startResourceScan as Kt, statusLine as qt, t as Y, useAction as Jt, useBackgroundJob as Yt, useEntityNames as Xt, useMutation as Zt, useOrderedLibraries as Qt, useQuery as X, withOrganizeJob as $t, writeClipboardText as en, xm as tn } from "./peach-app.js";
@@ -712,24 +712,54 @@ function Cn({ plan: e }) {
 	return /* @__PURE__ */ (0, $.jsxs)($.Fragment, { children: [/* @__PURE__ */ (0, $.jsx)("ol", {
 		className: "mt-2 flex min-w-0 flex-col gap-1",
 		children: e.rows.slice(0, Sn).map((e) => /* @__PURE__ */ (0, $.jsxs)("li", {
-			className: "flex min-w-0 items-center gap-2 text-caption-1-regular text-text-secondary",
+			className: "min-w-0 text-caption-1-regular text-text-secondary",
 			children: [
-				/* @__PURE__ */ (0, $.jsx)("span", {
-					"data-middle-truncate": !0,
-					title: e.current_path,
-					className: "min-w-0 truncate",
-					children: Ie(e.current_path)
+				/* @__PURE__ */ (0, $.jsxs)("div", {
+					className: "flex min-w-0 items-center gap-2",
+					children: [/* @__PURE__ */ (0, $.jsx)("span", {
+						"data-middle-truncate": !0,
+						title: e.current_path,
+						className: "min-w-0 truncate",
+						children: Ie(e.current_path)
+					}), e.action === "skip" ? /* @__PURE__ */ (0, $.jsx)("span", {
+						className: "text-status-yellow-text",
+						children: Y("cleanup:organize.pendingGroup")
+					}) : /* @__PURE__ */ (0, $.jsxs)($.Fragment, { children: [/* @__PURE__ */ (0, $.jsx)("span", {
+						"aria-hidden": !0,
+						children: "→"
+					}), /* @__PURE__ */ (0, $.jsx)("span", {
+						"data-middle-truncate": !0,
+						title: e.target_path,
+						className: "min-w-0 truncate text-text-primary",
+						children: Ie(e.target_path)
+					})] })]
 				}),
-				/* @__PURE__ */ (0, $.jsx)("span", {
-					"aria-hidden": !0,
-					children: "→"
-				}),
-				/* @__PURE__ */ (0, $.jsx)("span", {
-					"data-middle-truncate": !0,
-					title: e.target_path,
-					className: "min-w-0 truncate text-text-primary",
-					children: Ie(e.target_path)
-				})
+				e.sidecars?.map((e) => /* @__PURE__ */ (0, $.jsxs)("div", {
+					className: "ml-4 flex min-w-0 items-center gap-2",
+					children: [
+						/* @__PURE__ */ (0, $.jsx)("span", {
+							"data-middle-truncate": !0,
+							title: e.current_path,
+							className: "min-w-0 truncate",
+							children: Ie(e.current_path)
+						}),
+						/* @__PURE__ */ (0, $.jsx)("span", {
+							"aria-hidden": !0,
+							children: "→"
+						}),
+						/* @__PURE__ */ (0, $.jsx)("span", {
+							"data-middle-truncate": !0,
+							title: e.target_path,
+							className: "min-w-0 truncate text-text-primary",
+							children: Ie(e.target_path)
+						})
+					]
+				}, e.current_path)),
+				e.pending_sidecars?.map((e) => /* @__PURE__ */ (0, $.jsx)("div", {
+					className: "ml-4 truncate text-status-yellow-text",
+					title: e,
+					children: Y("cleanup:organize.pendingSidecar", { name: Ie(e) })
+				}, e))
 			]
 		}, e.current_path))
 	}), e.truncated || e.rows.length > Sn ? /* @__PURE__ */ (0, $.jsx)("p", {
@@ -898,7 +928,7 @@ function wn({ toast: e, failure: t }) {
 		tone: "neutral",
 		title: Y("cleanup:organize.previewResult"),
 		children: Dt(B)
-	}), oe ? /* @__PURE__ */ (0, $.jsx)(Cn, { plan: B }) : null] }));
+	}), B.rows.length ? /* @__PURE__ */ (0, $.jsx)(Cn, { plan: B }) : null] }));
 	return /* @__PURE__ */ (0, $.jsxs)(v, {
 		layout: "stack",
 		id: "organize",
@@ -2072,4 +2102,4 @@ function tr({ toast: e, open: t, navigate: n }) {
 }
 export { tr as DataCleanupPage, Gn as DataCleanupToolPage };
 
-//# debugId=85507002-1bed-4000-8af0-ad566e179ce7
+//# debugId=ad16efea-102e-4754-9236-1cce0486b532

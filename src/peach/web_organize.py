@@ -85,7 +85,7 @@ def w_organize_preview(contract, body) -> dict:
                                    path=path_scope)
     path = organize.plan_path(contract.candidate_root, location)
     organize.write_plan(path, plan["rows"])
-    changes = [row for row in plan["rows"] if row["action"] != "skip"]
+    changes = [row for row in plan["rows"] if row["action"] != "skip" or row.get('pending_sidecars')]
     return {"ok": True, "location": location, "path": path_scope, "counts": plan["counts"],
             "reasons": plan["reasons"], "reason_codes": plan["reason_codes"], "rows": changes[:200],
             "truncated": len(changes) > 200, "plan_csv": str(path)}
@@ -129,6 +129,8 @@ def w_organize_apply(contract, body) -> dict:
     location, file_template, dir_template = _templates(contract, body)
     path_scope = organize.scope_path(location, body.get('path', ''))
     job = contract.organize_job
+    if not current_job_id.get() and (job.snapshot() or {}).get('status') != 'running':
+        organize.check_pending_group_batch(contract.candidate_root, '')
     if location == 'pikpak' and not current_job_id.get() and (job.snapshot() or {}).get('status') != 'running':
         organize.check_pending_cloud_batch(contract.candidate_root, '')
     initial = {**stage_fields('organize.checkingPlan'), 'location': location, 'path': path_scope}
@@ -142,6 +144,7 @@ def w_organize_apply(contract, body) -> dict:
         saved_plan = snapshot.get('plan')
 
         def run(connection):
+            organize.check_pending_group_batch(contract.candidate_root, batch_stamp)
             def build():
                 return organize.build_plan(connection, location=location, file_template=file_template,
                                            dir_template=dir_template, path=path_scope)

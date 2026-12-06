@@ -471,6 +471,152 @@ class ApplyTests(unittest.TestCase):
                                   code=f'ABC-00{index}') for index, name in enumerate('abc', 1)])
         return _plan(self.db_path, file_template='{number}')
 
+    def test_video_subtitle_nfo_and_cover_move_as_one_group_and_roll_back(self):
+        for name in ('old/title.mp4', 'old/title.en.srt', 'old/title.nfo', 'old/title-poster.jpg'):
+            self._file(name)
+        original = r'R:\media\old\title.mp4'
+        _seed(self.db_path, [dict(id=1, path=original, name='title.mp4', code='ABC-123', studio='Studio')])
+        with closing(sqlite3.connect(self.db_path)) as connection:
+            connection.execute(
+                "INSERT INTO asset_subtitle(asset_id,location,path,name,format,language,pairing,first_seen,last_seen) "
+                "VALUES(1,'local',?,'title.en.srt','srt','en','suffix','2026','2026')",
+                (r'R:\media\old\title.en.srt',),
+            )
+            connection.commit()
+        plan = _plan(self.db_path, file_template='{number}', dir_template='{studio}')
+        self.assertEqual(plan['counts']['sidecars'], 3)
+        self.assertEqual({item['kind'] for item in plan['rows'][0]['sidecars']},
+                         {'subtitle', 'nfo', 'artwork'})
+        csv = organize.write_plan(self.holder / 'plan.csv', plan['rows']).read_text(encoding='utf-8-sig')
+        self.assertIn('title.en.srt', csv)
+        result = self._apply(plan)
+        self.assertEqual((result['moved'], result['failed']), (1, 0))
+        for name in ('ABC-123.mp4', 'ABC-123.en.srt', 'ABC-123.nfo', 'ABC-123-poster.jpg'):
+            self.assertTrue((self.media / 'Studio' / name).is_file(), name)
+        with closing(sqlite3.connect(self.db_path)) as connection:
+            self.assertEqual(connection.execute('SELECT path FROM asset_subtitle').fetchone()[0],
+                             r'R:\media\Studio\ABC-123.en.srt')
+            rolled = organize.rollback_batch(connection, organize.latest_batch(self.holder))
+            self.assertEqual((rolled['restored'], rolled['failed']), (1, 0))
+            self.assertEqual(connection.execute('SELECT path FROM asset_subtitle').fetchone()[0],
+                             r'R:\media\old\title.en.srt')
+        for name in ('title.mp4', 'title.en.srt', 'title.nfo', 'title-poster.jpg'):
+            self.assertTrue((self.media / 'old' / name).is_file(), name)
+
+    def test_code_only_subtitle_is_pending_and_blocks_the_group(self):
+        self._file('old/ABC-123 title.mp4')
+        self._file('old/ABC-123.srt')
+        _seed(self.db_path, [dict(id=1, path=r'R:\media\old\ABC-123 title.mp4',
+                                  name='ABC-123 title.mp4', code='ABC-123')])
+        plan = _plan(self.db_path, file_template='{number}')
+        self.assertEqual(plan['rows'][0]['reason'], organize.SKIP_SIDECAR_UNKNOWN)
+        self.assertEqual(plan['rows'][0]['pending_sidecars'], [r'R:\media\old\ABC-123.srt'])
+        self.assertEqual((plan['counts']['change'], plan['counts']['skip']), (0, 1))
+
+    def test_existing_sidecar_target_blocks_the_group_before_apply(self):
+        for name in ('old/title.mp4', 'old/title.en.srt', 'old/ABC-123.en.srt'):
+            self._file(name)
+        _seed(self.db_path, [dict(id=1, path=r'R:\media\old\title.mp4',
+                                  name='title.mp4', code='ABC-123')])
+        plan = _plan(self.db_path, file_template='{number}')
+        self.assertEqual(plan['rows'][0]['reason'], organize.SKIP_TARGET_EXISTS)
+        self.assertTrue((self.media / 'old/ABC-123.en.srt').is_file())
+
+    def test_second_member_failure_restores_first_and_leaves_video_in_place(self):
+        for name in ('old/title.mp4', 'old/title.en.srt', 'old/title.nfo'):
+            self._file(name)
+        _seed(self.db_path, [dict(id=1, path=r'R:\media\old\title.mp4',
+                                  name='title.mp4', code='ABC-123')])
+        plan = _plan(self.db_path, file_template='{number}')
+        original = organize._relocate
+
+        def deny(source, target, worker):
+            if source.endswith('title.nfo'):
+                raise PermissionError(13, 'read-only directory', source)
+            return original(source, target, worker)
+
+        with mock.patch.object(organize, '_relocate', side_effect=deny):
+            result = self._apply(plan)
+        self.assertEqual((result['moved'], result['failed']), (0, 1))
+        self.assertEqual(sorted(path.name for path in (self.media / 'old').iterdir()),
+                         ['title.en.srt', 'title.mp4', 'title.nfo'])
+        with closing(sqlite3.connect(self.db_path)) as connection:
+            self.assertEqual(connection.execute('SELECT path FROM asset').fetchone()[0],
+                             r'R:\media\old\title.mp4')
+
+    def test_sidecar_target_created_after_preview_is_not_overwritten(self):
+        for name in ('old/title.mp4', 'old/title.en.srt'):
+            self._file(name)
+        _seed(self.db_path, [dict(id=1, path=r'R:\media\old\title.mp4',
+                                  name='title.mp4', code='ABC-123')])
+        plan = _plan(self.db_path, file_template='{number}')
+        occupied = self._file('old/ABC-123.en.srt')
+        occupied.write_text('keep', encoding='utf-8')
+        result = self._apply(plan)
+        self.assertEqual((result['moved'], result['failed']), (0, 1))
+        self.assertEqual(occupied.read_text(encoding='utf-8'), 'keep')
+        self.assertTrue((self.media / 'old/title.en.srt').is_file())
+        self.assertTrue((self.media / 'old/title.mp4').is_file())
+
+    def test_interrupted_group_move_resumes_without_moving_first_sidecar_twice(self):
+        for name in ('old/title.mp4', 'old/title.en.srt', 'old/title.nfo'):
+            self._file(name)
+        _seed(self.db_path, [dict(id=1, path=r'R:\media\old\title.mp4',
+                                  name='title.mp4', code='ABC-123')])
+        plan = _plan(self.db_path, file_template='{number}')
+        original = organize._relocate
+        calls = []
+
+        def interrupt(source, target, worker):
+            calls.append(source)
+            if source.endswith('title.nfo'):
+                raise KeyboardInterrupt('simulate stopped process')
+            return original(source, target, worker)
+
+        with closing(sqlite3.connect(self.db_path)) as connection, \
+                mock.patch.object(organize, '_relocate', side_effect=interrupt), \
+                self.assertRaises(KeyboardInterrupt):
+            organize.apply_plan(connection, plan['rows'], generated_root=self.holder, stamp='group-resume')
+        self.assertTrue((self.media / 'old/ABC-123.en.srt').is_file())
+        with closing(sqlite3.connect(self.db_path)) as connection:
+            result = organize.apply_plan(connection, plan['rows'], generated_root=self.holder,
+                                         stamp='group-resume')
+        self.assertEqual((result['moved'], result['failed']), (1, 0))
+        self.assertEqual(calls.count(r'R:\media\old\title.en.srt'), 1)
+        self.assertTrue((self.media / 'old/ABC-123.mp4').is_file())
+
+    def test_rollback_restores_an_interrupted_group_without_a_video_move(self):
+        for name in ('old/title.mp4', 'old/title.en.srt', 'old/title.nfo'):
+            self._file(name)
+        _seed(self.db_path, [dict(id=1, path=r'R:\media\old\title.mp4',
+                                  name='title.mp4', code='ABC-123')])
+        plan = _plan(self.db_path, file_template='{number}')
+        original = organize._relocate
+
+        def interrupt(source, target, worker):
+            if source.endswith('title.nfo'):
+                raise KeyboardInterrupt('simulate stopped process')
+            return original(source, target, worker)
+
+        with closing(sqlite3.connect(self.db_path)) as connection, \
+                mock.patch.object(organize, '_relocate', side_effect=interrupt), \
+                self.assertRaises(KeyboardInterrupt):
+            organize.apply_plan(connection, plan['rows'], generated_root=self.holder, stamp='group-rollback')
+        batch = organize.latest_batch(self.holder)
+        newer = batch.with_name('organize-newer.json')
+        newer.write_text('{"entries": []}', encoding='utf-8')
+        self.assertEqual(organize.batch_for_rollback(self.holder), batch)
+        with self.assertRaises(organize.OrganizeError):
+            organize.check_pending_group_batch(self.holder, 'another-batch')
+        organize.prune_batches(self.holder, keep=0)
+        self.assertTrue(batch.exists())
+        with closing(sqlite3.connect(self.db_path)) as connection:
+            rolled = organize.rollback_batch(connection, batch)
+        self.assertEqual((rolled['restored'], rolled['failed']), (1, 0))
+        self.assertTrue((self.media / 'old/title.en.srt').is_file())
+        self.assertTrue((self.media / 'old/title.mp4').is_file())
+        self.assertIsNone(organize.latest_batch(self.holder))
+
     def test_a_hung_rename_fails_only_that_row_and_the_rest_are_moved_by_a_new_worker(self):
         plan = self._three_rows()
         started = time.monotonic()
