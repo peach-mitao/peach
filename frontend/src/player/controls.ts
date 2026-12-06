@@ -633,7 +633,7 @@ function mountPlayerChromeLayout(player: VjsPlayer): void {
       button.setAttribute('aria-pressed', String(native));
       label(native ? t('catalog:playerPip.exit') : t('catalog:playerControls.pictureInPicture'));
     };
-    const events = ['enterpictureinpicture', 'leavepictureinpicture', 'webkitpresentationmodechanged'];
+    const events = ['peachcaptionpipchange', 'enterpictureinpicture', 'leavepictureinpicture', 'webkitpresentationmodechanged'];
     events.forEach(event => video?.addEventListener(event, sync));
     player.on('dispose', () => events.forEach(event => video?.removeEventListener(event, sync)));
     sync();

@@ -103,7 +103,7 @@ export function configureStagePlayer(next: StagePlayerHost, stage: {
   if (!pagehideWired) {
     pagehideWired = true;
     addEventListener('pagehide', () => cancelDetailStream());
-    for (const event of ['enterpictureinpicture', 'webkitpresentationmodechanged']) {
+    for (const event of ['peachcaptionpipchange', 'enterpictureinpicture', 'webkitpresentationmodechanged']) {
       document.addEventListener(event, closeStageForNativePip, true);
     }
   }
@@ -383,7 +383,7 @@ function enterMiniplayer(slot: Slot, next: StageMeta): void {
     if (held !== entry || entry.pending) return;
     if (inNativePip(video)) hideMiniplayer(); else showMiniplayer();
   };
-  for (const event of ['enterpictureinpicture', 'leavepictureinpicture', 'webkitpresentationmodechanged']) {
+  for (const event of ['peachcaptionpipchange', 'enterpictureinpicture', 'leavepictureinpicture', 'webkitpresentationmodechanged']) {
     video?.addEventListener(event, sync);
     entry.off.push(() => video?.removeEventListener(event, sync));
   }

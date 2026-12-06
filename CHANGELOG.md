@@ -16,6 +16,10 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+### Fixed / 修复
+
+- **Playback**: Show the selected subtitle track in the floating window on browsers with Document Picture-in-Picture and video capture support. / **播放**：支持文档画中画与视频捕获的浏览器在浮窗中显示已选字幕。
+
 ## [0.65.0] - 2026-12-06
 
 ### Added / 新增

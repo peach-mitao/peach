@@ -1,6 +1,7 @@
 /* Peach 播放会话：Video.js 10 的媒体、原生事件与自有控制条共用同一枚 video。 */
 import { randomId } from '../core/random-id';
 import { observePlaybackWait } from '../slow-load';
+import { captionPipWindow } from './caption-pip';
 import type { PlayerEvents, PlayerSource, QualityLevelList, VideojsFactory, VjsPlayer } from './types';
 import { interfaceLanguage, t } from '../i18n';
 import { mountPlayerFullscreen } from './fullscreen';
@@ -145,6 +146,7 @@ export const createV10Player: VideojsFactory = (video, options) => {
     isDisposed: () => disposed,
     dispose: () => {
       if (disposed) return;
+      captionPipWindow(video)?.close();
       emit('dispose'); disposed = true; cleanup.abort();
       media.adapter.destroy(); video.pause(); video.removeAttribute('src'); video.load(); root.remove();
     },

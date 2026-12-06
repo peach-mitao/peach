@@ -1,3 +1,4 @@
+import { captionPipAvailable, captionPipWindow, openCaptionPip } from './caption-pip';
 import type { VjsPlayer } from './types';
 import { t } from '../i18n';
 
@@ -15,7 +16,7 @@ export const PICTURE_IN_PICTURE_MODES = ['auto', 'browser', 'inline'] as const;
 export type PictureInPictureMode = typeof PICTURE_IN_PICTURE_MODES[number];
 
 export function inNativePip(video: WebkitVideo | null): boolean {
-  return !!video && (document.pictureInPictureElement === video || video.webkitPresentationMode === 'picture-in-picture');
+  return !!video && (!!captionPipWindow(video) || document.pictureInPictureElement === video || video.webkitPresentationMode === 'picture-in-picture');
 }
 
 export function supportsNativePip(video: WebkitVideo): boolean {
@@ -35,7 +36,11 @@ export function readyForNativePip(video: HTMLVideoElement): boolean {
 }
 
 export async function toggleNativePip(video: WebkitVideo): Promise<void> {
+  const captionWindow = captionPipWindow(video);
+  if (captionWindow) { captionWindow.close(); return }
   if (document.pictureInPictureElement === video) { await document.exitPictureInPicture(); return }
+  const api = captionPipAvailable(video);
+  if (api) { await openCaptionPip(video, api); return }
   if (document.pictureInPictureEnabled && typeof video.requestPictureInPicture === 'function') {
     await video.requestPictureInPicture(); return;
   }
@@ -72,6 +77,7 @@ export function mountPlayerPipControl(player: VjsPlayer, button: HTMLElement | n
   const activate = pip.activate;
   pip.activate = async media => {
     try {
+      if (captionPipWindow(video) || captionPipAvailable(video)) return await toggleNativePip(video);
       return await activate.call(pip, media);
     } catch (cause) {
       if (player.isDisposed()) return;
@@ -81,7 +87,7 @@ export function mountPlayerPipControl(player: VjsPlayer, button: HTMLElement | n
       failure(message);
     }
   };
-  const events = ['loadedmetadata', 'emptied', 'enterpictureinpicture', 'leavepictureinpicture', 'webkitpresentationmodechanged'];
+  const events = ['loadedmetadata', 'emptied', 'peachcaptionpipchange', 'enterpictureinpicture', 'leavepictureinpicture', 'webkitpresentationmodechanged'];
   events.forEach(event => video.addEventListener(event, sync));
   sync();
   player.on('dispose', () => { events.forEach(event => video.removeEventListener(event, sync)); pip.activate = activate });

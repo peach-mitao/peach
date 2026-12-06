@@ -53,6 +53,35 @@ describe('播放器字幕', () => {
   let browser: Browser;
   before(async () => { browser = await launch() });
   after(async () => { await browser?.close() });
+  it('桌面画中画跟随外挂字幕换句，关窗后原视频继续播放', { timeout: 60_000 }, async () => {
+    const opened = await visit(browser, `/assets/${requiredEnv('PEACH_E2E_ITEM')}`, VIEWPORTS[0]!);
+    const { page } = opened;
+    try {
+      const video = page.locator('video.vjs-tech').first();
+      await page.waitForFunction(() => (document.querySelector<HTMLVideoElement>('#stage video.vjs-tech')?.readyState ?? 0) >= 2);
+      await video.evaluate((v: HTMLVideoElement) => { v.loop = true; v.playbackRate = 0.25; v.currentTime = 0 });
+      const file = page.locator('#stage input[type=file][accept*=".srt"]');
+      await file.setInputFiles({ name: 'pip.srt', mimeType: 'text/plain',
+        buffer: Buffer.from('1\n00:00:00,000 --> 00:00:00,999\n第一句\n\n2\n00:00:01,000 --> 00:00:02,000\n第二句\n') });
+      await video.evaluate((v: HTMLVideoElement) => v.play());
+      await caption(page, '第一句');
+      await page.locator('#stage .vjs-picture-in-picture-control').click({ force: true });
+      const popup = () => (window as Window & { documentPictureInPicture: { window: Window | null } }).documentPictureInPicture.window;
+      await page.waitForFunction(() => !!(window as Window & { documentPictureInPicture: { window: Window | null } }).documentPictureInPicture.window?.document.querySelector('.vjs-peach-caption-line'));
+      const pip = await page.evaluateHandle(popup);
+      for (const [time, text] of [[0.25, '第一句'], [1.25, '第二句']] as const) {
+        await video.evaluate((v: HTMLVideoElement, t) => { v.currentTime = t }, time);
+        await page.waitForFunction(({ win, expected }) => {
+          const line = win?.document.querySelector('.vjs-peach-caption-line');
+          return line?.textContent === expected && line.getBoundingClientRect().width > 0;
+        }, { win: pip, expected: text });
+      }
+      await pip.evaluate(win => win?.close());
+      await page.waitForFunction(() => !(window as Window & { documentPictureInPicture: { window: Window | null } }).documentPictureInPicture.window);
+      assert.equal(await video.evaluate((v: HTMLVideoElement) => v.isConnected && !v.paused), true);
+    } finally { await opened.close() }
+  });
+
   for (const viewport of VIEWPORTS) {
     it(`${viewport.name}：面板切换中显示搜索动画，空结果提示保持可见`, { timeout: 60_000 }, async () => {
       let release!: () => void;
