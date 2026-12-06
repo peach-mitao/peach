@@ -15,5 +15,19 @@
   },
   "catalogFilter": {
     "filterAndSort": "Lọc & sắp xếp"
+  },
+  "aiLibrary": {
+    "reviewTranslation": "Hãy xem lại văn bản trước khi lưu bản dịch.",
+    "translatedTitle": "Tiêu đề đã dịch",
+    "translatedSummary": "Tóm tắt đã dịch",
+    "saveTranslation": "Lưu bản dịch",
+    "human": "Bản dịch đã chỉnh sửa · {{language}} · {{model}}",
+    "title": "Trợ lý AI",
+    "translating": "Đang chuẩn bị bản dịch…",
+    "generating": "Đang chuẩn bị gợi ý thẻ…",
+    "custom": "Nhiệm vụ tùy chỉnh",
+    "provider": "Dịch vụ AI",
+    "task": "Tác vụ",
+    "translate": "Dịch tiêu đề và tóm tắt"
   }
 }
