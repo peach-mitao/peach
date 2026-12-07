@@ -16,6 +16,10 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+### Fixed / 修复
+
+- **Playback**: Allow time for on-demand segments to start and avoid falling back to MP4 files with invalid display timestamps. / **播放**：等待按需分片生成，避免回退到显示时间戳异常的 MP4 后画面持续掉帧。
+
 ## [0.65.0] - 2026-12-06
 
 ### Added / 新增

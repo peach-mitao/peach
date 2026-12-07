@@ -8,7 +8,7 @@ import { realDuration } from '@peach/legacy/core';
 import { disposePlayer } from './dispose';
 import { watchDecoding } from './decode-support';
 import {
-  cancelStreamSession, directStreamSource, fallbackStreamSource, playableStreamSource, streamFallbackChain, watchesDecoding,
+  canUseDirectFallback, cancelStreamSession, directStreamSource, fallbackStreamSource, playableStreamSource, streamFallbackChain, watchesDecoding,
 } from './stream';
 import { stopTelemetry, wireTelemetry } from './telemetry';
 import type { PlayerItem, PlayerSource, VjsPlayer } from './types';
@@ -55,13 +55,13 @@ export function mountImmersePlayer(video: HTMLVideoElement, options: ImmersePlay
   void Promise.all([playableStreamSource(item, session), ensureVideojs().catch(() => null)]).then(([source, vjs]) => {
     if (released) return;
     const direct = directStreamSource(item, session);
-    const segmented = String(source.type || '').includes('mpegurl');
-    const first = { ...source, fallback: source.fallback ?? (segmented ? direct : undefined) };
+    const allowDirect = canUseDirectFallback(source);
+    const first = { ...source, fallback: source.fallback ?? (allowDirect ? direct : undefined) };
     const takeFallback = streamFallbackChain(first, () => fallbackStreamSource(item, session));
     // 播放器脚本拉不到时退回原生 video；原生元素播不了分片，只能直读。
     if (!vjs) {
       mountVolumeMemory(video, playback.signal);
-      const nativeSource = (segmented ? direct : source).src;
+      const nativeSource = (allowDirect ? direct : source).src;
       mountPlaybackLoudness(video, playback.signal)(nativeSource);
       video.src = nativeSource;
     }

@@ -28,7 +28,7 @@ import {
 } from './stats';
 import { watchDecoding } from './decode-support';
 import {
-  detailFallbackSource, detailStreamSession, detailStreamSource, directDetailSource, streamFallbackChain, watchesDecoding,
+  canUseDirectFallback, detailFallbackSource, detailStreamSession, detailStreamSource, directDetailSource, streamFallbackChain, watchesDecoding,
 } from './stream';
 import { stopTelemetry, wireFollowTelemetry, wireTelemetry } from './telemetry';
 import type { MediaFacts, PlayerItem, PlayerSource, SourceQuality, VjsPlayer } from './types';
@@ -291,8 +291,8 @@ export async function mountDetailPlayer(
   });
   if (!options.guidePreview) source().then((next) => {
     if (!live()) return;
-    const segmented = String(next.type || '').includes('mpegurl');
-    const first = { ...next, fallback: next.fallback ?? (segmented ? directDetailSource(item) : undefined) };
+    const allowDirect = canUseDirectFallback(next);
+    const first = { ...next, fallback: next.fallback ?? (allowDirect ? directDetailSource(item) : undefined) };
     takeFallback = streamFallbackChain(first, options.source ? undefined : () => detailFallbackSource(item));
     if (resume && resume.time > 0) player.one('loadedmetadata', () => {
       if (player.isDisposed()) return;

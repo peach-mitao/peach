@@ -115,6 +115,36 @@ describe('Video.js 10 播放链', () => {
     });
   }
 
+  it('首次分片生成超过十秒时沿用同一请求并解码', { timeout: 60_000 }, async () => {
+    const opened = await openPlayback(VIEWPORTS[0]!);
+    const { page } = opened;
+    try {
+      const asset = requiredEnv('PEACH_E2E_ITEM');
+      const prefix = `/stream/hls/${asset}/`;
+      const mime = 'application/vnd.apple.mpegurl';
+      await page.route(url => url.pathname === '/api/stream-plan', route => route.fulfill({ json: {
+        protocol: 'hls', reason: 'mp4-timestamps', src: prefix + 'index.m3u8', mime_type: mime,
+      } }));
+      let firstRequests = 0;
+      await page.route(url => url.pathname.startsWith(prefix), async route => {
+        const name = basename(new URL(route.request().url()).pathname);
+        if (name === 'part-0.ts') {
+          firstRequests++;
+          await new Promise(resolve => setTimeout(resolve, 12_000));
+        }
+        const playlist = name === 'index.m3u8';
+        await route.fulfill({ body: files.get(playlist ? 'video.m3u8' : name)!, contentType: playlist ? mime : 'video/mp2t' });
+      });
+      await page.reload();
+      await page.locator('#stage video.vjs-tech').evaluate((video: HTMLVideoElement) => { video.muted = true; void video.play() });
+      await page.waitForFunction(() => {
+        const video = document.querySelector<HTMLVideoElement>('#stage video.vjs-tech');
+        return video && video.currentTime > .15 && video.videoWidth > 0 && video.currentSrc.startsWith('blob:');
+      }, undefined, { timeout: 30_000 });
+      assert.equal(firstRequests, 1);
+    } finally { await opened.close() }
+  });
+
   it('详情自动播放请求读取 MP4 并解码', { timeout: 60_000 }, async () => {
     const opened = await openPlayback(VIEWPORTS[0]!);
     const { page, problems } = opened;

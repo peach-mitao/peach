@@ -22,6 +22,9 @@ export function directStreamSource(item: PlayerItem, session: string): PlayerSou
 
 const isSegmented = (source: PlayerSource): boolean => String(source.type || '').includes('mpegurl');
 
+/** 缺少显示时间戳的原片会掉帧，只有其它分片源允许退回直读。 */
+export const canUseDirectFallback = (source: PlayerSource): boolean => isSegmented(source) && !source.requiresCorrectedTimestamps;
+
 /** 要不要盯着首帧：原文件试播与按能力直放的片子，浏览器解不了时可能不报错，只出声音或黑屏。 */
 export const watchesDecoding = (source: PlayerSource): boolean => Boolean(source.trial || source.decode);
 
@@ -82,12 +85,13 @@ export async function playableStreamSource(
   try {
     const plan = await api(`/api/stream-plan?id=${item.id}&session=${encodeURIComponent(session)}`
       + (decode ? `&decode=${decode}` : '')) as
-      { protocol?: string; src?: string; mime_type?: string; original_src?: string; original_mime_type?: string;
+      { protocol?: string; reason?: string; src?: string; mime_type?: string; original_src?: string; original_mime_type?: string;
         fallback_src?: string; fallback_mime_type?: string } | null;
     if (plan?.src) {
       const hls = plan.protocol === 'hls';
       const original = !hls && plan.src.includes('original=1');
       const planned: PlayerSource = { src: plan.src, type: plan.mime_type || (hls ? 'application/vnd.apple.mpegurl' : 'video/mp4'),
+        ...(plan.reason === 'mp4-timestamps' ? { requiresCorrectedTimestamps: true } : {}),
         ...(decode && !hls ? { decode } : {}), ...(original ? { trial: true } : {}) };
       if (plan.fallback_src) {
         planned.fallback = { src: plan.fallback_src, type: plan.fallback_mime_type || 'application/vnd.apple.mpegurl' };

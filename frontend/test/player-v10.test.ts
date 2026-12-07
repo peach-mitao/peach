@@ -23,6 +23,18 @@ function mounted() {
 }
 
 describe('Video.js 10 播放会话', () => {
+  it('本机生成的分片按转码预算等首字节，切回外部源恢复默认设置', () => {
+    const { player, media } = mounted();
+    const type = 'application/vnd.apple.mpegurl';
+    player.src({ src: '/stream/hls/3/index.m3u8?session=s', type });
+    expect(media.source).toMatchObject({ engine: { hlsJs: { fragLoadPolicy: {
+      default: { maxTimeToFirstByteMs: 120000, maxLoadTimeMs: 120000 },
+    } } } });
+    player.src({ src: 'https://example.org/stream/hls/3/index.m3u8', type });
+    expect(media.source).not.toHaveProperty('engine');
+    player.dispose();
+  });
+
   it('普通 HTTP 的随机源为无 ID 的视频创建独立播放器', () => {
     vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
     const first = mounted().player;

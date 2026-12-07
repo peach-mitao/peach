@@ -160,14 +160,14 @@ def _attachment_disposition(title: str, url: str) -> str:
 
 
 def _repaired_header(state, asset_id: int, source: Path, stat=None):
-    """已经修好的 MP4 头；没有就是 None。只查不算，算是 `_needs_conversion` 的事。"""
+    """已经修好的 MP4 头；没有就是 None。只查不算，算是 `_conversion_plan` 的事。"""
     store = getattr(state, "header_repairs", None)
     return None if store is None else store.lookup(asset_id, source, stat=stat)
 
 
-def _needs_conversion(state, asset_id: int, source: Path, session: str,
-                      decode: frozenset[str] = frozenset(), *, stat=None) -> bool:
-    """起播时要不要转码。只有 `/api/stream-plan` 问这一句。
+def _conversion_plan(state, asset_id: int, source: Path, session: str,
+                      decode: frozenset[str] = frozenset(), *, reason: str, stat=None) -> tuple[bool, str]:
+    """起播是否需要转换，以及播放计划向客户端报告的原因。只有 `/api/stream-plan` 问这一句。
 
     缺 ctts 的片子只是时间戳错乱，重建一份头就能直接按 Range 播，不必重编码。头还没
     算出来时先照旧走 HLS，同时在后台补上；补好之后同一部片下次起播就走 Range。
@@ -179,15 +179,16 @@ def _needs_conversion(state, asset_id: int, source: Path, session: str,
     """
     if not state.transcode_service.requires_conversion(
             source, session=session, registry=state.stream_sessions, stat=stat, decode=decode):
-        return False
+        return False, reason
     store = getattr(state, "header_repairs", None)
-    if store is None or not state.transcode_service.decode_order_timestamps(
+    if not state.transcode_service.decode_order_timestamps(
             source, session=session, registry=state.stream_sessions, stat=stat, decode=decode):
-        return True
-    if store.lookup(asset_id, source, stat=stat) is not None:
-        return False
-    store.request(asset_id, source)
-    return True
+        return True, reason
+    if store is not None:
+        if store.lookup(asset_id, source, stat=stat) is not None:
+            return False, reason
+        store.request(asset_id, source)
+    return True, "mp4-timestamps"
 
 
 def _hls_plan(state, asset_id: int, session: str = "", conversion: bool | None = None,
@@ -203,7 +204,7 @@ def _hls_plan(state, asset_id: int, session: str = "", conversion: bool | None =
     退到视频重编码时要的那一套。返回的第四项是处理方式：`copy`、`audio` 或 `transcode`。
 
     `conversion` 是起播时已经得出的结论。给不出时按片源本身判：播放列表和分片端点走的
-    就是这条，它们不看重建好的 MP4 头，理由见 `_needs_conversion`。
+    就是这条，它们不看重建好的 MP4 头，理由见 `_conversion_plan`。
     """
     if located is None:
         asset = state.media_engine.asset(asset_id)
@@ -483,8 +484,8 @@ def stream_plan(request: Request, id: int, session: str = "", mode: str = "", de
     if source_path.suffix.lower() in strm.DISC_SUFFIXES:
         return JSONResponse(message_fields('api.media.discNeedsExternalPlayer', key='error'), status_code=415)
     capabilities = parse_decode(decode)
-    conversion = _needs_conversion(state, id, source_path, session, capabilities, stat=source_stat)
-    reason = plan.reason
+    conversion, reason = _conversion_plan(
+        state, id, source_path, session, capabilities, reason=plan.reason, stat=source_stat)
     if (conversion and state.transcode_service.has_cached_remux(id, source_stat)
             and state.transcode_service.remuxes(source_path, session=session, registry=state.stream_sessions,
                                                 decode=capabilities, stat=source_stat)):
@@ -504,7 +505,7 @@ def stream_plan(request: Request, id: int, session: str = "", mode: str = "", de
             "segment_seconds": plan.segment_seconds,
             "segments": len(resolved[2]),
             "src": f"/stream/hls/{id}/index.m3u8?session={quote(session, safe='')}",
-            "reason": plan.reason,
+            "reason": reason,
             "processing": resolved[3],
         }
         if original_trial:

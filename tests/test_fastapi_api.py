@@ -4284,6 +4284,7 @@ class FastApiContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(plan["protocol"], "hls")
         self.assertNotIn("original_src", plan)
         self.assertEqual(plan["processing"], "transcode")
+        self.assertEqual(plan["reason"], "mp4-timestamps")
         self.assertEqual(asked, [1])
 
     async def test_transcoded_stream_has_browser_mime_and_marker(self):

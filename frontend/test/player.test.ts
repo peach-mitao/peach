@@ -7,7 +7,7 @@ import { FIRST_FRAME_MS } from '../src/player/decode-support';
 import { configurePlayer, type PlayerHost } from '../src/player/host';
 import { averageBitrate, bufferedAhead, bufferedFrontier, createBufferMeter, fmtLoadRate, playerRequestWaterfall, pushPlayerStat } from '../src/player/stats';
 import {
-  cancelDetailStream, detailStreamSource, detailStreamSession, directStreamSource, playableStreamSource, streamFallbackChain,
+  canUseDirectFallback, cancelDetailStream, detailStreamSource, detailStreamSession, directStreamSource, playableStreamSource, streamFallbackChain,
 } from '../src/player/stream';
 import { mountPlayer } from '../src/player/detail-player';
 import { beginPlayerGuidePreview } from '../src/player/guide-preview';
@@ -123,6 +123,13 @@ describe('片源判据', () => {
     expect(await playableStreamSource({ id: 3, name: 'a.WEBM' }, 's 2'))
       .toEqual({ src: '/stream?id=3&session=s%202', type: 'video/webm' });
     expect(directStreamSource({ id: 4 }, 'x').type).toBe('video/mp4');
+  });
+
+  it('显示时间戳异常的分片计划禁止回退原片，普通分片仍可直读', async () => {
+    for (const [reason, allowed] of [['mp4-timestamps', false], ['standard-http-range', true]] as const) {
+      stubFetch(() => ({ protocol: 'hls', src: '/stream/hls/3/index.m3u8', reason }));
+      expect(canUseDirectFallback(await playableStreamSource({ id: 3 }, 's3'))).toBe(allowed);
+    }
   });
 
   it('兼容转码时先让浏览器试原画，失败再回退分片', async () => {

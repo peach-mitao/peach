@@ -15,8 +15,15 @@ interface HlsEngine {
   levels: { width?: number; height?: number }[];
   on(event: string, callback: () => void): void;
 }
+// 服务端按需生成分片，单段生成预算为 120 秒。只延长本机分片的首字节等待。
+const generatedFragmentEngine = { hlsJs: { fragLoadPolicy: { default: {
+  maxTimeToFirstByteMs: 120_000, maxLoadTimeMs: 120_000,
+  timeoutRetry: { maxNumRetry: 4, retryDelayMs: 0, maxRetryDelayMs: 0 },
+  errorRetry: { maxNumRetry: 6, retryDelayMs: 1000, maxRetryDelayMs: 8000 },
+} } } };
+
 interface MediaElement extends HTMLElement {
-  source: PlayerSource | null;
+  source: (PlayerSource & { engine?: typeof generatedFragmentEngine }) | null;
   engine?: HlsEngine | null;
   error?: unknown;
   adapter: { destroy(): void };
@@ -180,7 +187,9 @@ export const createV10Player: VideojsFactory = (video, options) => {
         media.addEventListener('error', () => showError(media.error || video.error), { signal });
         enabledLevels = []; levels.length = 0;
       }
-      media.source = { src: new URL(next.src, location.href).href, type: next.type };
+      const url = new URL(next.src, location.href);
+      const generated = url.origin === location.origin && /^\/stream\/hls\/\d+\/index\.m3u8$/.test(url.pathname);
+      media.source = { src: url.href, type: next.type, ...(generated ? { engine: generatedFragmentEngine } : {}) };
       attachEngine();
     },
     currentSrc: () => source.src, currentSource: () => source,
