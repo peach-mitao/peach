@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM ghcr.io/astral-sh/uv:0.13.10 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.13 AS uv
 FROM scratch AS cloudflared-amd64
 ADD --chmod=755 --checksum=sha256:53b7a7a5420d188758d24341294acb0d1bca54296548ac05e38811a694ac6134 \
     https://github.com/cloudflare/cloudflared/releases/download/2026.9.0/cloudflared-linux-amd64 /cloudflared
