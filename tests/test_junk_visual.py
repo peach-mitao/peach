@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 
 from PIL import Image, ImageDraw, ImageFont
 
-from peach import junk, junk_visual, library_processing
+from peach import image_ocr, junk, junk_visual, library_processing
 from peach.image_ocr import ImageReader, OcrUnavailable
 from peach.repository import LedgerDatabase
 from peach.settings_file import PeachConfig
@@ -198,6 +198,29 @@ class VisualEvidenceTests(TestCase):
         checked.assert_not_called()
         self.assertTrue(issue.call_args.kwargs['retryable'])
 
+    def test_unavailable_engine_is_tried_once_per_batch_and_reported_once(self):
+        with self.database.write_transaction() as connection:
+            connection.execute('INSERT INTO asset(id,location,path,name,medium,size,duration,snapshot_path) '
+                               'VALUES(2,?,?,?,?,?,?,?)', ('local', r'R:\media\other.mp4', 'other.mp4', 'video',
+                                                        8 * 1024**2, 90, str(self.snapshot)))
+        with self.database.read_connection() as connection:
+            rows = [dict(row) for row in connection.execute('SELECT * FROM asset ORDER BY id')]
+        config = PeachConfig(self.root, self.root / 'config.toml', present=True)
+        issue = Mock()
+        with patch.dict(image_ocr._unavailable, clear=True), \
+                patch.object(library_processing, '_library_stages', return_value=lambda _: {'preview'}), \
+                patch.object(library_processing, 'metadata_only', return_value=False), \
+                patch.object(library_processing, '_generate_preview', return_value=False), \
+                patch.object(ImageReader, '_read',
+                             side_effect=OcrUnavailable('language unavailable', engine=True)) as engine, \
+                patch('peach.remote_reporting.capture') as capture:
+            library_processing._generate_previews(config, rows, self.database,
+                update=Mock(), issue=issue, guard=Mock())
+        engine.assert_called_once()
+        capture.assert_called_once()
+        self.assertEqual(issue.call_count, 2)
+        self.assertTrue(all(call.kwargs['retryable'] for call in issue.call_args_list))
+
     def test_qr_failure_preserves_preview_and_retries_incomplete_evidence(self):
         import cv2
 
@@ -238,6 +261,53 @@ class VisualEvidenceTests(TestCase):
 
 
 class ImageReaderTests(TestCase):
+    def setUp(self):
+        unavailable = patch.dict(image_ocr._unavailable, clear=True)
+        unavailable.start()
+        self.addCleanup(unavailable.stop)
+
+    def test_unavailable_windows_engine_waits_for_the_retry_interval(self):
+        path = Path('first.png').resolve()
+        failed = subprocess.CompletedProcess([], 1, b'', b'Windows OCR language unavailable: zh-Hans-CN')
+        worked = subprocess.CompletedProcess(
+            [], 0, json.dumps([{'path': str(path), 'text': PROMO, 'error': ''}]).encode(), b'')
+        reader = ImageReader(Path('tools'), platform='win32')
+        with patch('peach.image_ocr.shutil.which', return_value='powershell.exe'), \
+                patch('peach.image_ocr.time.monotonic', return_value=1000.0) as clock, \
+                patch('peach.task_control.run', return_value=failed) as run:
+            with self.assertRaisesRegex(OcrUnavailable, 'language unavailable') as first:
+                reader.read([path])
+            self.assertFalse(first.exception.repeated)
+            with self.assertRaisesRegex(OcrUnavailable, 'language unavailable') as second:
+                ImageReader(Path('tools'), platform='win32').read([path])
+            self.assertTrue(second.exception.repeated)
+            run.assert_called_once()
+            clock.return_value = 1000.0 + image_ocr.RETRY_SECONDS
+            run.return_value = worked
+            self.assertEqual(reader.read([path]), [PROMO])
+            self.assertEqual(reader.read([path]), [PROMO])
+        self.assertEqual(run.call_count, 3)
+
+    def test_a_single_unreadable_image_does_not_disable_the_engine(self):
+        path = Path('first.png').resolve()
+        response = subprocess.CompletedProcess(
+            [], 0, json.dumps([{'path': str(path), 'text': '', 'error': 'bad image'}]).encode(), b'')
+        with patch('peach.image_ocr.shutil.which', return_value='powershell.exe'), \
+                patch('peach.task_control.run', return_value=response) as run:
+            for _ in range(2):
+                with self.assertRaisesRegex(OcrUnavailable, 'bad image'):
+                    ImageReader(Path('tools'), platform='win32').read([path])
+        self.assertEqual(run.call_count, 2)
+
+    def test_portable_runtime_failure_is_remembered(self):
+        reader = ImageReader(Path('tools'), platform='linux')
+        with patch('peach.ocr_runtime.python', side_effect=RuntimeError('uv unavailable')) as runtime, \
+                patch('peach.avatar_watermark.ensure_model', side_effect=lambda path, **_: path):
+            for _ in range(2):
+                with self.assertRaisesRegex(OcrUnavailable, 'uv unavailable'):
+                    reader.read([Path('a.png')])
+        runtime.assert_called_once()
+
     def test_portable_engine_uses_verified_models_and_an_independent_python(self):
         reader = ImageReader(Path('tools'), platform='linux')
         with patch('peach.ocr_runtime.python', return_value=Path('ocr-python')), \

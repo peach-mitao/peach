@@ -285,7 +285,7 @@ def cited(text: str) -> set[str]:
 
 
 #: 单独发版的兄弟仓库：用户从它们自己的渠道拿到更新，变化记在它们自己的更新日志里。
-#: 用户脚本经 Sleazy 自行更新，Peach 随附的那份只给新装用。
+#: 用户脚本的安装和更新由 Sleazy 分发。
 SEPARATE_RELEASES = ("peach-mitao/peach-userscript#", "peach-mitao/peach-site#", "peach-mitao/peach-demo#")
 
 

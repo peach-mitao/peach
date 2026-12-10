@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/guide/TASTE.md sha256:50b0fae8d011 -->
+<!-- translated-from: docs/zh-CN/guide/TASTE.md sha256:b18d4a7d1955 -->
 
 # Taste
 
@@ -32,7 +32,7 @@ Browsing records can't prove purchases, platform favorites, or follows, and they
 Browsers and imported files are both managed under **Data sources** on the **Taste** page, with one card per source.
 
 - **Read browser history**: Reads browsing history and bookmarks on the computer running Peach. Common Chromium-based and Firefox-based browsers are discovered automatically; see the table below for the scope.
-- **Add browser**: For portable versions, custom installation locations, or custom Firefox profiles, add the profile directory or history file manually. The profile directory can contain the history file directly or have one extra level of profile subdirectories. The file format is identified by its database structure, regardless of the browser name or file name.
+- **Add browser**: For portable versions, custom installation locations, or custom Firefox profiles, add the profile directory or history file manually. The profile directory can contain the history file directly or have one extra level of profile subdirectories. The file format is identified by its database structure, regardless of the browser name or file name. The editable name defaults to the recognized browser or profile directory name. Pausing preserves the imported records, and reading can be resumed.
 - **Import history file**, **Import bookmarks file**: If the records are on another device, export the files and import them under **More ways to get browsing history**. Bookmark files can be Netscape HTML exported by a browser or Chromium's `Bookmarks` JSON. For Safari and other browsers, export HTML first and then import it.
 
 A few rules:

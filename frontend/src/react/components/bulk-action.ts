@@ -1,9 +1,4 @@
-/* 批量动作的统一契约：先弹确认、做完给回执，能原样撤回的回执带撤销，撤不回的在弹窗里写明。
- *
- * 每颗批量键都要声明两件事：确认弹窗写什么（范围、做什么、保留什么），以及做完以后怎么回去
- * （`undo` 由 `run` 交回撤销函数，`irreversible` 弹窗补一句「不能撤销」）。能否恢复那一句由
- * 这里按声明补上，调用处不各写一份，也就不会有哪颗键悄悄省掉。`assertBulkAction` 是同一条
- * 约定的运行时门槛：浮条与批量条挂键时逐个过一遍，缺项直接报错。 */
+/* 批量写入共用确认与回执。可准确撤回的低风险标记可直接执行，其余动作先展示操作范围。 */
 import { confirmModal } from '@peach/legacy/ui';
 import { t } from '../../i18n';
 
@@ -33,7 +28,7 @@ export interface BulkAction<T> {
   danger?: boolean;
   holdToConfirm?: boolean;
   /** 弹窗文案；要先向服务端要一份清单（删除计划、预览）时可以是异步的，拒绝就不弹窗。 */
-  confirm(items: readonly T[]): BulkConfirm | Promise<BulkConfirm>;
+  confirm(items: readonly T[]): BulkConfirm | Promise<BulkConfirm> | 'use-undo';
   /** 写入；`reversal` 为 `undo` 时必须交回撤销函数。 */
   run(items: readonly T[], choice?: string): Promise<BulkUndo | void>;
   /** 过去时回执；交回空串时不发（后台任务的结论由任务自己的回执说）。 */
@@ -68,7 +63,6 @@ export const confirmBody = (body: string, reversal: BulkReversal, recovery?: str
 export async function runBulkAction<T>(action: BulkAction<T>, items: readonly T[], host: BulkHost): Promise<boolean> {
   assertBulkAction(action as Partial<BulkAction<unknown>>);
   if (!items.length) return false;
-  const confirm = await action.confirm(items);
   let undo: BulkUndo | undefined;
   const run = async (choice?: string) => {
     const result = await action.run(items, choice);
@@ -77,18 +71,26 @@ export async function runBulkAction<T>(action: BulkAction<T>, items: readonly T[
       undo = result;
     }
   };
-  const { confirmed } = await confirmModal({
-    title: confirm.title,
-    body: confirmBody(confirm.body, action.reversal, confirm.recovery),
-    items: confirm.items,
-    confirmLabel: confirm.confirmLabel ?? confirm.title,
-    danger: confirm.danger ?? action.danger ?? false,
-    holdToConfirm: action.holdToConfirm ?? false,
-    choices: confirm.choices?.map(choice => ({ ...choice, danger: true, holdToConfirm: true,
-      onConfirm: () => run(choice.key) })),
-    onConfirm: run,
-  });
-  if (!confirmed) return false;
+  const confirm = await action.confirm(items);
+  if (confirm === 'use-undo') {
+    if (action.reversal !== 'undo' || action.danger || action.holdToConfirm) {
+      throw new Error(`bulk action ${action.key} requires confirmation`);
+    }
+    await run();
+  } else {
+    const { confirmed } = await confirmModal({
+      title: confirm.title,
+      body: confirmBody(confirm.body, action.reversal, confirm.recovery),
+      items: confirm.items,
+      confirmLabel: confirm.confirmLabel ?? confirm.title,
+      danger: confirm.danger ?? action.danger ?? false,
+      holdToConfirm: action.holdToConfirm ?? false,
+      choices: confirm.choices?.map(choice => ({ ...choice, danger: true, holdToConfirm: true,
+        onConfirm: () => run(choice.key) })),
+      onConfirm: run,
+    });
+    if (!confirmed) return false;
+  }
   const message = action.receipt(items, { undo });
   // 后台任务那种写入，结论由任务自己的回执说，这里不再补一条。
   if (!message) return true;

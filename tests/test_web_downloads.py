@@ -396,6 +396,9 @@ class SettingsBlockTests(_App):
 
     def setUp(self):
         super().setUp()
+        info = mock.patch.object(downloads_clouddrive, "public_info", return_value=None)
+        self.public_info = info.start()
+        self.addCleanup(info.stop)
         real = downloads_clouddrive.check
         self.checked = []
         self.answer = lambda address, target: downloads_clouddrive.empty_report(address)
@@ -421,6 +424,61 @@ class SettingsBlockTests(_App):
                 report["folder"] = {"path": path, "can_offline": True, "cloud": "115open"}
             return report
         self.answer = answer
+
+    def test_switching_servers_keeps_tokens_with_their_origin(self):
+        self.public_info.return_value = mock.Mock(UserName="account")
+        for address, token in [("http://one.invalid:19798", "first"),
+                               ("http://two.invalid:19798", "second")]:
+            web_downloads.save_settings(self.service, {"clouddrive_address": address, "token": token}, self.roots())
+        _, _, token = web_downloads._check_inputs(self.service, {"clouddrive_address": "http://new.invalid:19798"})
+        self.assertEqual(token, "")
+        web_downloads.save_settings(self.service, {"clouddrive_address": "http://one.invalid:19798"}, self.roots())
+        self.assertEqual(self.checked[-1]["token"], "first")
+
+    def test_active_cloud_account_change_does_not_forward_its_old_token(self):
+        self.public_info.return_value = mock.Mock(UserName="alice")
+        web_downloads.save_settings(self.service, {"clouddrive_address": "one.invalid", "token": "first"}, self.roots())
+        self.public_info.return_value = mock.Mock(UserName="bob")
+        _, _, token = web_downloads._check_inputs(self.service, {"clouddrive_address": "one.invalid"})
+        self.assertEqual(token, "")
+
+    def test_qbittorrent_check_without_mapping_scopes_password_to_account(self):
+        self.service.save_settings({"qbittorrent_address": "host.invalid"}, self.roots())
+        self.service.credentials.save(dl.QBITTORRENT_CREDENTIAL, {"username": "alice", "password": "first"})
+        with mock.patch("peach.downloads_qbittorrent.check", return_value={
+                "ok": True, "version": "v5.1.0", "save_path": "/downloads"}) as check:
+            args = {"qbittorrent_address": "new.invalid", "qbittorrent_username": "alice"}
+            report = web_downloads.check_qbittorrent(self.service, args, self.roots())
+            self.assertTrue(report["ok"])
+            self.assertEqual(report["media_root"], "")
+            self.assertEqual(check.call_args.args, ("http://new.invalid", "alice", ""))
+            args.update(qbittorrent_address="host.invalid", qbittorrent_username="bob")
+            web_downloads.check_qbittorrent(self.service, args, self.roots())
+            self.assertEqual(check.call_args.args, ("http://host.invalid", "bob", ""))
+            args["qbittorrent_username"] = "alice"
+            web_downloads.check_qbittorrent(self.service, args, self.roots())
+            self.assertEqual(check.call_args.args, ("http://host.invalid", "alice", "first"))
+
+    def test_forgetting_a_bt_account_preserves_its_mapping_and_other_accounts(self):
+        from peach.web_downloads import configure_local_client
+        roots = {"local": ("/library",)}
+        config = {"address": "one.invalid", "media_root": "/library", "save_path": "/dl"}
+        for name in ("alice", "bob"):
+            configure_local_client(self.service, roots, "transmission", "save", {**config, "username": name, "password": name})
+        configure_local_client(self.service, roots, "transmission", "forget", {**config, "username": "alice"})
+        for name, has_password in (("alice", False), ("bob", True)):
+            got = configure_local_client(self.service, roots, "transmission", "profile", {**config, "username": name})
+            self.assertEqual((got["password_set"], got["media_root"]), (has_password, "/library"))
+
+    def test_saving_qbittorrent_does_not_check_cloud_or_fill_cloud_targets(self):
+        web_downloads.save_settings(self.service, {"clouddrive_address": "one.invalid", "token": "first"}, self.roots())
+        self.suggest("/115/云下载", True)
+        self.checked.clear()
+        data = web_downloads.save_settings(self.service, {"qbittorrent_address": ""}, self.roots(),
+                                           section="qbittorrent")
+        self.assertEqual(self.checked, [])
+        self.assertEqual(data["config"]["targets"], {})
+        self.assertTrue(data["token_set"])
 
     def test_saving_with_a_blank_target_fills_in_the_suggested_folder_when_it_exists(self):
         self.suggest("/115open/云下载", True)
@@ -491,7 +549,8 @@ class SettingsBlockTests(_App):
         self.assertNotIn("cd2-secret", json.dumps(payload, ensure_ascii=False))
         self.assertEqual(payload["config"]["pikpak_root"], "P:\\")
         self.assertEqual(payload["pikpak_roots"], ["P:\\"])
-        self.assertEqual(json.loads(self.secrets()["download-clouddrive2.json"]), {"token": "cd2-secret"})
+        self.assertEqual(json.loads(self.secrets()["download-clouddrive2.json"]),
+                         {"address": "http://127.0.0.1:19798", "token": "cd2-secret"})
         state = (self.root / "state" / dl.SETTINGS_FILENAME).read_text(encoding="utf-8")
         self.assertNotIn("cd2-secret", state)
 

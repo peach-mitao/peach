@@ -40,7 +40,7 @@ from pathlib import Path
 from . import interface_text
 from .fsutil import atomic_write_text
 from .migrations import plan as migration_plan, sqlite_backup, upgrade as migration_upgrade
-from .migrations import readonly_uri
+from .migrations import readonly_uri, sqlite_uri
 from .task_stages import stage as stage_fields
 from .user_messages import UserFacingError, nested_message
 
@@ -442,7 +442,7 @@ def _carry_operational(live: Path, saved: Path) -> None:
     退回备份里的旧行，正在跑的这一轮就没有行可结算，旧的 `running` 行还会占着互斥键。
     `ledger_revision` 是聚合缓存的键，退回旧值后再写几次就会撞上恢复前缓存过的版本号。
     """
-    connection = sqlite3.connect(live.resolve().as_uri(), uri=True, timeout=30, isolation_level=None)
+    connection = sqlite3.connect(sqlite_uri(live.resolve()), uri=True, timeout=30, isolation_level=None)
     try:
         connection.execute("ATTACH DATABASE ? AS saved", (readonly_uri(saved),))
         def columns(schema: str, table: str) -> list[str]:

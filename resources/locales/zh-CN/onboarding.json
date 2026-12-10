@@ -178,7 +178,7 @@
     "stepCount": "{{count, number}} 步"
   },
   "guideDownloads": {
-    "browserBody": "安装用户脚本并配对 Peach。默认渠道决定提交到哪里；启用开关控制功能，专用令牌可更新或关闭，脚本检测帮助确认配对。",
+    "browserBody": "安装用户脚本后点「连接此浏览器」即可查询馆藏。要添加下载，可选择已配置的网盘或本地下载器。",
     "cloudDriveBody": "地址定位服务，令牌授权 Peach 调用服务接口。",
     "cloudDriveTitle": "CloudDrive2 地址与 API 令牌",
     "defaultChannelBody": "决定从浏览器添加时默认使用的下载渠道。",
@@ -242,7 +242,7 @@
     "wallButton": "播放墙按钮"
   },
   "guideExternal": {
-    "browserBody": "用户脚本与 Peach 配对后可从浏览器添加作品。专用令牌、默认渠道和开关在下载渠道里管理。",
+    "browserBody": "在「下载渠道」中连接当前浏览器，可从作品页查询馆藏。选择默认下载渠道后，也可从浏览器添加作品。",
     "downloadsBody": "先连接支持的渠道，再指定云端目标目录与本地媒体目录。下载完成后按目录规则入库。",
     "downloadsTitle": "配置下载渠道",
     "searchBody": "资源搜索使用配置的索引器。查到结果后还需要你主动选择下载。",

@@ -5,6 +5,7 @@ import secrets
 
 from . import ai_credentials
 from .ai_endpoints import normalize_base
+from .endpoint_labels import endpoint_label
 from .ai_inference import PROVIDERS, valid_key, valid_model
 from .user_messages import UserValueError
 
@@ -32,9 +33,12 @@ def save_connection(store, body):
         fields["base_url"] = base
     if name not in PROVIDERS:
         label = body.get("label", saved.values.get("label", "") if saved else "")
-        if (not isinstance(label, str) or not 1 <= len(label.strip()) <= 80
-                or not label.strip().isprintable()):
+        if not isinstance(label, str) or len(label.strip()) > 80 or (label.strip() and not label.strip().isprintable()):
             raise UserValueError("api.aiLibrary.customLabel")
+        if not label.strip():
+            others = (record.values.get("label") for other in ai_credentials.custom_ids(store)
+                      if other != name and (record := store.load(other)))
+            label = endpoint_label(base, others)
         manual = body.get("manual_model", saved and saved.values.get("manual_model") == "true") is True
         fields.update(label=label.strip(), protocol=protocol, manual_model="true" if manual else "false")
         if name == "custom":

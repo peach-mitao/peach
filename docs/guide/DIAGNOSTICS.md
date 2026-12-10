@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/guide/DIAGNOSTICS.md sha256:0f39e641123f -->
+<!-- translated-from: docs/zh-CN/guide/DIAGNOSTICS.md sha256:676a7aab2536 -->
 
 # Diagnostics and data sharing
 
@@ -98,7 +98,7 @@ Not sent: error message text, variable values, source code snippets, user direct
 - Environment problems such as disks, locks, missing or damaged media, permissions, insufficient space, and timeouts are only counted. Their details are not sent.
 - Each computer uploads details for the same failure only once; after that, only counts are summarized. The number of uploads per day is capped.
 - The random technical ID is used only to group events from the same computer. Turning reporting off deletes the local ID; turning it on again creates a new one.
-- Data goes to Sentry's hosted service, which sees the connecting IP address.
+- Data goes to Sentry's hosted service, which sees the connecting IP address. It stores only the country and province inferred from it, not the IP address or city.
 
 On the settings page, you can expand the full list of fields and rules. The page also shows the date of the most recent send.
 
@@ -141,7 +141,7 @@ After you agree, each computer sends at most one latest snapshot per UTC week. I
 Not sent: accounts, machine fingerprints, the diagnostics ID, file names, paths, media, URLs, search terms, item-by-item browsing or viewing history, or notes you wrote.
 
 - The study uses another random ID, unrelated to the diagnostics ID. It changes when you turn the study on again.
-- Removing direct identifiers doesn't make the data impossible to identify: the combination of videos, ratings, and preferences could still be matched against other data to identify the source. Sentry also sees the connecting IP address.
+- Removing direct identifiers doesn't make the data impossible to identify: the combination of videos, ratings, and preferences could still be matched against other data to identify the source. Sentry also sees the connecting IP address and stores the country and province inferred from it.
 - If the raw data exceeds 100 MiB or the compressed data exceeds 18 MiB, the whole snapshot is skipped. Truncated data is never sent.
 - While the study is on, Peach sends at most one participation status per UTC day, containing only the random study ID, the status, the version, and the date. When you turn it off, Peach sends one opt-out notice with the same content. It is attempted only once and contains no collection, preference, or storage data.
 

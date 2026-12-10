@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/adr/README.md sha256:2ffa0a330ffa -->
+<!-- translated-from: docs/zh-CN/adr/README.md sha256:39de0006b787 -->
 
 # Architecture decision records (ADR)
 
@@ -121,7 +121,8 @@ Each ADR belongs to exactly one group. The "Relations" column only lists superse
 | [0123](0123-smb-media-access.md) | SMB media read/write and tool input | Accepted | Read and write explicitly declared shares over SMB; FFmpeg reads through the local loopback address. | — |
 | [0131](0131-scan-relocates-missing-row-by-code.md) | Scans repoint in-library rows whose files are gone to the new file by code | Accepted | When a scan finds a new file and the old row with the same code no longer has its file, the old row is repointed to the new file. | — |
 | [0155](0155-push-discovery-backstop-is-manual-sync.md) | Files missed by push discovery are filled in by manual sync, with no scheduled full scan | Accepted | Files missed by push discovery are filled in when the user clicks "Sync new files"; there is no scheduled full scan. | Revises 0041 |
-| [0163](0163-browser-reports-decoding-capability.md) | The browser reports its decoding capability, and the server direct-plays, remuxes, or transcodes accordingly | Accepted | The browser reports the formats it can decode, and the server uses that to decide on direct play, remuxing, or transcoding. | Revises 0016 |
+| [0163](0163-browser-reports-decoding-capability.md) | The browser reports its decoding capability, and the server direct-plays, remuxes, or transcodes accordingly | Accepted | The browser reports the formats it can decode, and the server uses that to decide on direct play, remuxing, or transcoding. | Revises 0016; revised by 0189 |
+| [0189](0189-segmented-playback-on-cold-remux-cache.md) | Start compatible playback according to cache availability | Accepted | Start in segments on a cold cache and make full-file idle preparation opt-in. | Revises 0163 |
 
 ### Writing to the ledger, review, and ledger maintenance
 
@@ -271,6 +272,7 @@ Each ADR belongs to exactly one group. The "Relations" column only lists superse
 | [0093](0093-pikpak-browser-login.md) | PikPak signs in through the browser, and after the web session is taken, only Peach renews it | Accepted | PikPak signs in through the browser to get a web session, which Peach then renews on its own. | — |
 | [0101](0101-cloud-download-postprocess.md) | After a cloud download is imported, the scope that landed in this run is processed automatically | Accepted | After a cloud download is imported, the full video is recognized automatically, and follow-up processing runs on the files that landed in this run. | — |
 | [0174](0174-local-download-qbittorrent.md) | Local downloads integrate the qBittorrent Web API | Accepted | Local downloads integrate the qBittorrent Web API and reuse the existing download queue and post-processing. | — |
+| [0190](0190-local-download-rpc-clients.md) | Transmission and aria2 download channels | Accepted | Each client has independent settings and shares the download and import pipeline. | Extends 0174 |
 
 ### Frontend and interface
 
@@ -345,8 +347,10 @@ Each ADR belongs to exactly one group. The "Relations" column only lists superse
 | [0110](0110-recommended-diagnostics-choice.md) | Technical diagnostics share a recommended option | Accepted | Version statistics and error diagnostics share one "recommended" switch that is checked by default and that users can turn off. | Revises 0109 |
 | [0112](0112-complete-library-sharing.md) | Complete collection and taste details with explicit consent | Accepted | Sharing complete collection and taste details is off by default and requires a separate preview and explicit consent. | Revised by 0175 |
 | [0113](0113-population-library-projection.md) | Collection projection for population analysis | Accepted | Population research only receives a collection projection made of canonical IDs and user signals, not complete per-video metadata. | — |
-| [0132](0132-diagnostics-counts-via-logs-and-sessions.md) | Technical diagnostic counts move to logs and sessions | Accepted | Version statistics are sent as log and session summaries, and each fault uploads only one error event per machine and diagnostic key. | Revises 0109 |
-| [0157](0157-diagnostic-instances-and-research-receipts.md) | Random diagnostic instances and research snapshot receipts | Accepted | Diagnostics use a randomly generated instance identifier, and research snapshots get a receipt after sending. | — |
+| [0132](0132-diagnostics-counts-via-logs-and-sessions.md) | Technical diagnostic counts move to logs and sessions | Accepted | Version statistics are sent as log and session summaries, and each fault uploads only one error event per machine and diagnostic key. | Revises 0109; revised by 0191 |
+| [0157](0157-diagnostic-instances-and-research-receipts.md) | Random diagnostic instances and research snapshot receipts | Accepted | Diagnostics use a randomly generated instance identifier, and research snapshots get a receipt after sending. | Revised by 0192 |
 | [0158](0158-environment-conditions-are-counted.md) | Environment conditions are only counted, without locating events | Accepted | Environment conditions such as a full disk or insufficient permissions are only counted, and no locating event is uploaded. | — |
 | [0173](0173-public-metadata-contributions.md) | Public metadata contributions enter the seed after separate consent and review | Accepted | Public metadata contributions require separate consent and enter the seed only after review. | Revised by 0175 |
 | [0175](0175-community-sharing-participation.md) | The community program uses a single participation entry | Accepted | Collection research and public metadata contributions merge into one "Contribute to Peach" participation switch, and technical diagnostics are set separately. | Revises 0112, 0173 |
+| [0191](0191-diagnostic-counts-not-flushed-on-exit.md) | Diagnostic counts are not submitted early on exit | Accepted | On exit, counts are only saved, and the tray delays relaunching a service that can't start. | Revises 0132 |
+| [0192](0192-diagnostic-geo-kept-to-subdivision.md) | Diagnostic geo data is kept down to the province | Accepted | The receiving end removes only the city, keeps the country and province, and doesn't store IP addresses. | Revises 0157 |

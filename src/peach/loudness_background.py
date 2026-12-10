@@ -19,7 +19,7 @@ from .update_tasks import state_for
 
 LOGGER = logging.getLogger(__name__)
 CHECK_SECONDS = 5
-MEDIA_FLAGS = {"preview": "previews_idle", "timeline": "timeline_idle", "photo": "images_idle",
+MEDIA_FLAGS = {"remux": "playback_cache_idle", "preview": "previews_idle", "timeline": "timeline_idle", "photo": "images_idle",
                "cover": "images_idle", "avatar": "images_idle"}
 
 
@@ -103,7 +103,7 @@ class LoudnessQueue:
             with self.lock:
                 state = self._read()
                 preferences = state.get("preferences", {})
-                video = [name for name in ("preview", "timeline") if preferences.get(MEDIA_FLAGS[name])]
+                video = [name for name in ("preview", "timeline", "remux") if preferences.get(MEDIA_FLAGS[name])]
                 photos = preferences.get("images_idle")
                 if not (video or photos or state["enabled"]):
                     return

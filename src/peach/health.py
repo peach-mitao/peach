@@ -5,7 +5,7 @@ from contextlib import closing
 
 from . import distribution
 from .config import MIGRATIONS_DIR, PeachSettings
-from .migrations import applied, discover
+from .migrations import applied, discover, readonly_uri
 from .repository import is_ledger_corruption
 
 
@@ -42,7 +42,7 @@ def inspect_database(path, directory=None, *, known_corruption=False) -> dict:
     if not path.is_file():
         return result
     try:
-        with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True,
+        with closing(sqlite3.connect(readonly_uri(path.resolve()), uri=True,
                                      timeout=1)) as connection:
             connection.execute("PRAGMA query_only=ON")
             installed = applied(connection)

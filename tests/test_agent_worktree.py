@@ -606,11 +606,12 @@ class PullRequestIntegrationTests(_WorktreeCase):
     def test_issue_link_lines_in_the_body_follow_into_the_merge_commit(self):
         body = ("排查记录里顺带提到 #3，不算关联。\n\nRefs #45\r\n"
                 "  Refs peach-mitao/peach-roadmap#7\n"
+                "Completes #46\n"
                 "Fixes https://github.com/example/peach/issues/8\n"
                 "Refs Telegram 用户反馈（非 GitHub issue）\n")
         with self.github(json.dumps({**self.pr, "body": body})):
             result = integrate(self.repo, self.branch)
-        refs = ["Refs #45", "Refs peach-mitao/peach-roadmap#7",
+        refs = ["Refs #45", "Refs peach-mitao/peach-roadmap#7", "Completes #46",
                 "Fixes https://github.com/example/peach/issues/8"]
         self.assertEqual(result["pull_request"]["refs"], refs)
         self.assertEqual(_git(self.repo, "log", "-1", "--format=%B").stdout.strip(),

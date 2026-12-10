@@ -4,6 +4,7 @@
 
 - 状态：已采纳
 - 日期：2026-11-15
+- 被修订：[ADR-0189](0189-segmented-playback-on-cold-remux-cache.md) 调整第二条的冷缓存起播策略。
 - 修订：[ADR-0016](0016-remote-mp4-default-range-hls-opt-in.md)（第三、四条「不做服务端编码探测、不为 HEVC 转码」被取代；HLS 按需模式仍然有效）
 
 ## 背景

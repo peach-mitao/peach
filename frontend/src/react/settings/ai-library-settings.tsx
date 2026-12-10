@@ -532,8 +532,7 @@ function OAuthForm({ value, active, saved, refresh }: {
   </>;
 }
 
-const MAGPIE_BASE = 'http://127.0.0.1/v1';
-const MAGPIE_PORT = '3425';
+const MAGPIE_BASE = 'http://127.0.0.1:3425/v1';
 type EndpointMode = 'official' | 'magpie' | 'custom';
 
 function ProviderForm({ value, active, saved, cancel, readOnly = false, connectionKnown = true }: {
@@ -545,29 +544,24 @@ function ProviderForm({ value, active, saved, cancel, readOnly = false, connecti
   const [key, setKey] = useState('');
   const [verified, setVerified] = useState('');
   const [baseDraft, setBaseDraft] = useState<string | null>(null);
-  const [portDraft, setPortDraft] = useState<string | null>(null);
   const [modeDraft, setModeDraft] = useState<EndpointMode | null>(null);
   const [labelDraft, setLabelDraft] = useState<string | null>(null);
   const [protocolDraft, setProtocolDraft] = useState<AIConnection['protocol']>();
   const [manualDraft, setManualDraft] = useState<boolean | null>(null);
   const [readRequested, setReadRequested] = useState(false);
   const action = useAction();
-  const savedUrl = value.base_url ? new URL(value.base_url) : null;
-  const savedPort = savedUrl?.port ?? '';
-  if (savedUrl) savedUrl.port = '';
-  const savedBase = savedUrl?.href.replace(/\/$/, '') ?? '';
+  const savedBase = value.base_url ?? '';
   const mode = value.custom ? 'custom'
     : modeDraft ?? (value.id === 'openai' && savedBase === MAGPIE_BASE ? 'magpie' : savedBase ? 'custom' : 'official');
   const protocol = value.custom ? protocolDraft ?? value.protocol ?? 'openai' : undefined;
   const label = labelDraft ?? (value.id === 'custom' ? '' : value.label);
   const manual = value.custom && (manualDraft ?? value.manual_model ?? false);
   const base = baseDraft ?? savedBase;
-  const port = portDraft ?? savedPort;
-  const target = useMemo(() => ({ base_url: base.trim(), port: port.trim(), protocol }), [base, port, protocol]);
-  const targetChanged = target.base_url !== savedBase || target.port !== savedPort || (value.configured && protocol !== value.protocol);
+  const target = useMemo(() => ({ base_url: base.trim(), protocol }), [base, protocol]);
+  const targetChanged = target.base_url !== savedBase || (value.configured && protocol !== value.protocol);
   const needsKey = value.configured && targetChanged && !key.trim();
   const hasKey = Boolean(key.trim()) || (value.configured && !targetChanged);
-  const hasTarget = mode === 'official' || Boolean(target.base_url || (!value.custom && target.port));
+  const hasTarget = mode === 'official' || Boolean(target.base_url);
   const manualRead = targetChanged || (mode !== 'official' && Boolean(key.trim()));
   const enabled = active && !readOnly && hasKey && hasTarget && !manual && (!manualRead || readRequested);
   const catalog = useAIModels(AI_CONNECTIONS_URL + '/models', value.id, key.trim(), enabled, target);
@@ -576,7 +570,8 @@ function ProviderForm({ value, active, saved, cancel, readOnly = false, connecti
   const draft = { provider: value.id, model: selected, api_key: key, ...target,
     ...(value.custom ? { label: label.trim(), manual_model: Boolean(manual) } : {}) };
   const busy = readOnly || Boolean(action.busy);
-  const ready = active && hasKey && hasTarget && (!value.custom || Boolean(label.trim()))
+  const listed = mode !== 'official' && !manual && catalog.models.some(row => row.id === selected);
+  const ready = active && hasKey && hasTarget
     && (manual ? /^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$/.test(selected) : Boolean(selected) && enabled && !catalog.loading);
   const resetModel = () => {
     setReadRequested(false);
@@ -589,7 +584,6 @@ function ProviderForm({ value, active, saved, cancel, readOnly = false, connecti
     setModeDraft(next);
     if (next !== 'custom') {
       setBaseDraft(next === 'magpie' ? MAGPIE_BASE : '');
-      setPortDraft(next === 'magpie' ? MAGPIE_PORT : '');
     }
     resetTarget();
   };
@@ -610,7 +604,6 @@ function ProviderForm({ value, active, saved, cancel, readOnly = false, connecti
       void queryClient.invalidateQueries({ queryKey: aiSearchModelsKey(value.id) });
       setKey('');
       setBaseDraft(null);
-      setPortDraft(null);
       setModeDraft(null);
       setLabelDraft(null);
       setProtocolDraft(undefined);
@@ -630,7 +623,7 @@ function ProviderForm({ value, active, saved, cancel, readOnly = false, connecti
       </div> : null}
       {value.custom ? <>
         <Input label={t('settings:aiLibrary.customLabel')} value={label} maxLength={80} autoComplete="off"
-          isDisabled={busy} onChange={setLabelDraft} />
+          placeholder={t('settings:shared.endpointNameHint')} isDisabled={busy} onChange={setLabelDraft} />
         <div className="flex min-w-0 flex-col gap-1.5">
           <span className="text-body-medium text-text-primary" data-copy-key="settings.aiLibrary.protocol">
             {t('settings:aiLibrary.protocol')}
@@ -657,18 +650,13 @@ function ProviderForm({ value, active, saved, cancel, readOnly = false, connecti
         </Select>
       </div>}
       {mode !== 'official' ? <>
-        <div className="flex min-w-0 flex-col gap-3 @sm:flex-row">
-          <div className="min-w-0 flex-1"><Input label={t('settings:aiLibrary.baseUrl')} value={base}
+          <Input label={t('settings:aiLibrary.baseUrl')} value={base}
             placeholder={value.default_base_url ?? value.host} type="url" autoComplete="off" maxLength={512} isDisabled={busy}
-            onChange={text => { setBaseDraft(text); setModeDraft('custom'); resetTarget(); }} /></div>
-          <div className="@sm:w-28 @sm:shrink-0"><Input label={t('settings:aiLibrary.port')} value={port}
-            placeholder={t('settings:aiLibrary.defaultPort')} inputMode="numeric" autoComplete="off" maxLength={5} isDisabled={busy}
-            onChange={text => { setPortDraft(text); resetTarget(); }} /></div>
-        </div>
+            onChange={text => { setBaseDraft(text); setModeDraft('custom'); resetTarget(); }} />
         <Help><span data-copy-key="settings.aiLibrary.endpointHelp">{t('settings:aiLibrary.endpointHelp')}</span></Help>
       </> : null}
       <Input label="API Key" value={key} type="password" maxLength={2048}
-        onChange={text => { setBaseDraft(base); setPortDraft(port); setKey(text); resetModel(); }} autoComplete="new-password" isDisabled={busy}
+        onChange={text => { setBaseDraft(base); setKey(text); resetModel(); }} autoComplete="new-password" isDisabled={busy}
         placeholder={needsKey ? t('settings:aiLibrary.endpointKey') : value.configured ? t('settings:shared.savedLeaveBlank') : undefined}
         hint={t(mode === 'magpie' ? 'settings:aiLibrary.magpieKeyHelp' : 'settings:aiLibrary.keyPrivacy')} />
       {manual ? <Input label={t('settings:aiLibrary.manualModel')} value={model ?? (targetChanged ? '' : value.model)} autoComplete="off"
@@ -689,7 +677,7 @@ function ProviderForm({ value, active, saved, cancel, readOnly = false, connecti
         </Button>
       </div> : null}
       {action.error ? <ErrorText>{action.error}</ErrorText> : null}
-      {verified ? <Help role="status">{t('settings:aiLibrary.verified', { model: aiModelLabel(verified) })}</Help> : null}
+      {verified || listed ? <Help role="status">{t(listed ? 'settings:aiLibrary.modelListed' : 'settings:aiLibrary.verified', { model: aiModelLabel(verified || selected) })}</Help> : null}
     </Stack>
     <Footer>
       {cancel ? <Button type="button" variant="secondary" size="small" disabled={busy} onClick={cancel}>
@@ -701,8 +689,8 @@ function ProviderForm({ value, active, saved, cancel, readOnly = false, connecti
         {t(value.custom ? 'settings:aiLibrary.removeProvider' : 'settings:aiLibrary.disconnect')}
       </Button> : null}
       {manual ? null : <Button variant="secondary" type="button" size="small" disabled={busy || !ready} onClick={verify}
-        {...busyProps(action.busy === 'verify')}><span data-copy-key="settings.aiLibrary.verify">
-          {t('settings:aiLibrary.verify')}</span></Button>}
+        {...busyProps(action.busy === 'verify')}><span data-copy-key={listed ? 'settings.aiLibrary.recheck' : 'settings.aiLibrary.verify'}>
+          {t(listed ? 'settings:aiLibrary.recheck' : 'settings:aiLibrary.verify')}</span></Button>}
       <Button size="small" type="submit" disabled={busy || !ready} {...busyProps(action.busy === 'save')}>
         {t('settings:shared.saveSettings')}
       </Button>

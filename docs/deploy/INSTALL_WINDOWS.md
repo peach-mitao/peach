@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/deploy/INSTALL_WINDOWS.md sha256:8a90970869c3 -->
+<!-- translated-from: docs/zh-CN/deploy/INSTALL_WINDOWS.md sha256:43a7d6815bf9 -->
 
 # Windows installation and first use
 
@@ -78,6 +78,8 @@ Go to **Maintenance > Updates and repairs** in Settings:
 3. Click **Restart to install**.
 
 You can also turn on **Check for new versions automatically** and **Download updates automatically**. After the download finishes, you still need to confirm the restart here.
+
+Before downloading, Peach checks the free space on the disk that holds the program folder. An update keeps the update package, the new program, and the update helper at the same time, so it needs about twice the size of the program folder, plus the package size and a 512 MB margin. If there isn't enough space, the download doesn't start; this page names the disk, its free space, and the space needed, and a failed automatic download also appears in the notification center. After you free up space, click **Download and install** or wait for the next automatic check.
 
 You can also update by hand. You don't need to touch the data directory; the new version uses your existing settings when it starts:
 

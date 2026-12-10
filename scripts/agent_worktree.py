@@ -271,7 +271,7 @@ def require_verified(worker: Path, target_branch: str, paths: Iterable[str], *,
 
 
 ISSUE_LINK = re.compile(
-    r"(?:Refs|Close[sd]?|Fix(?:e[sd])?|Resolve[sd]?)[ \t]+"
+    r"(?:Refs|Completes|Close[sd]?|Fix(?:e[sd])?|Resolve[sd]?)[ \t]+"
     r"(?:(?:[\w.-]+/[\w.-]+)?#[1-9]\d*|https://github\.com/[\w.-]+/[\w.-]+/issues/[1-9]\d*)",
     re.IGNORECASE)
 

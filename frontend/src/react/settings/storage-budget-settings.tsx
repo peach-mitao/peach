@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Button } from '@/components/base/buttons/button';
 import { SettingsRow } from '@/components/application/settings/settings-rows';
 import { Switch } from '@/components/base/switch/switch';
-import { Input } from '@/components/base/input/input';
+import { DirectoryInput } from './directory-input';
 import { ConfigurationNumber } from '../components/configuration-fields';
 import { apiGet, apiSend, errorMessage } from '../../api';
 import type { StoragePolicy, StorageState } from '../bundle';
@@ -104,8 +104,8 @@ export function StorageBudgetSettings({ initial, after, receipt }: {
       </> : null}
     </Rows>
     {policy.enabled ? <Stack divided>
-      <Input label={t('settings:storageLimits.externalCache')} hint={cacheRead || t('settings:storageLimits.externalCacheHelp')}
-        value={policy.external_cache_path} size="small" className="w-full" placeholder={t('settings:shared.notSet')}
+      <DirectoryInput label={t('settings:storageLimits.externalCache')} hint={cacheRead || t('settings:storageLimits.externalCacheHelp')}
+        value={policy.external_cache_path} size="small" placeholder={t('settings:shared.notSet')}
         onChange={value => update('external_cache_path', value)} isDisabled={Boolean(action.busy)} />
       {policy.external_cache_path ? <Rows>
         <SettingsRow label={t('settings:storageLimits.externalCacheLimit')} description={t('settings:storageLimits.externalCacheLimitHelp')}>

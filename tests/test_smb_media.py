@@ -198,6 +198,10 @@ class SmbMediaTests(unittest.TestCase):
                 with smb_media.credential_transaction(loaded, [{**sources[0], 'smb_password': 'replacement'}]):
                     raise OSError('simulated settings file replace failure')
             self.assertEqual(smb_media.resolve(str(resource), loaded).connection.password, 'private-password')
+            smb_media.save_credentials(loaded, [{**sources[0], 'smb_encrypt': True}])
+            smb_media.remove_login(loaded, rows[0]['root_id'])
+            credentials = smb_media.credential_store(loaded).load('smb-' + rows[0]['root_id'])
+            self.assertEqual(credentials.values, {'encrypt': 'true'})
             smb_media.save_credentials(loaded, [{**sources[0], 'smb_clear': True}])
             self.assertEqual(smb_media.resolve(str(resource), loaded).connection.password, '')
 

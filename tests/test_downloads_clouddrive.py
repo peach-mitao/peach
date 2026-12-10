@@ -167,7 +167,7 @@ class _Server(unittest.TestCase):
         self.server, self.address = self.serve(self.fake)
         self.provider = cd.CloudDriveProvider(self.address, TOKEN)
 
-    def serve(self, fake: FakeCloudDrive) -> tuple[grpc.Server, str]:
+    def serve(self, fake: FakeCloudDrive, bind: str = "127.0.0.1:0") -> tuple[grpc.Server, str]:
         handlers = {
             name: grpc.unary_unary_rpc_method_handler(
                 getattr(fake, name), request_deserializer=request.FromString,
@@ -179,7 +179,7 @@ class _Server(unittest.TestCase):
         server = grpc.server(futures.ThreadPoolExecutor(max_workers=2))
         server.add_generic_rpc_handlers(
             (grpc.method_handlers_generic_handler("clouddrive.CloudDriveFileSrv", handlers),))
-        port = server.add_insecure_port("127.0.0.1:0")
+        port = server.add_insecure_port(bind)
         server.start()
         self.addCleanup(server.stop, None)
         return server, f"http://127.0.0.1:{port}"
@@ -357,6 +357,14 @@ class CheckTests(_Server):
         self.assertEqual(report["address"], self.address)
         self.assertEqual(report["quota"], {"total": 1500, "used": 3, "left": 1497})
 
+    def test_local_discovery_finds_a_service_started_after_the_first_read(self):
+        address = closed_address()
+        self.assertEqual(cd.local_address((address,)), "")
+        late = FakeCloudDrive()
+        self.serve(late, address.removeprefix("http://"))
+        self.assertEqual(cd.local_address((address,)), address)
+        self.assertEqual([name for name, _, _ in late.calls], ["GetSystemInfo"])
+
     def test_a_blank_address_without_a_token_still_finds_the_address(self):
         report = cd.check("", "", TARGET, local_addresses=(self.address,))
         self.assertEqual((report["ok"], report["address"]), (False, self.address))
@@ -430,6 +438,14 @@ class SuggestionTests(_Server):
         self.fake.folders["/甲/深一层"] = True
         report = cd.check(self.address, TOKEN, "", hints=self.hints(prefixes=prefixes, pikpak_root="A:\\"))
         self.assertEqual(report["suggested_target"]["path"], "/甲/深一层/云下载")
+
+    def test_several_115_destinations_require_selection(self):
+        self.fake.clouds["/乙"] = "115"
+        self.fake.folders.update({"/乙": True, "/甲": True})
+        entries = (CloudPrefix("/乙", "B:\\"), CloudPrefix("/甲", "B:\\"))
+        report = cd.check(self.address, TOKEN, "", hints=self.hints(prefixes=entries))
+        self.assertIsNone(report["suggested_target"])
+        self.assertEqual(set(report["target_choices"]), {"/甲/云下载", "/乙/云下载"})
 
     def test_without_a_115_prefix_the_problem_points_at_push_discovery(self):
         only_pikpak = (CloudPrefix("/115假", "A:\\"),)

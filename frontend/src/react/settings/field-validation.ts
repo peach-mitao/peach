@@ -50,6 +50,13 @@ export function downloadAddressError(raw: string) {
   return '';
 }
 
+export function hasLocalDownloader(address: string) {
+  const base = trimDownloadAddress(address);
+  if (!base || downloadAddressError(base)) return false;
+  const { hostname } = new URL(base.includes('://') ? base : `http://${base}`);
+  return hostname === 'localhost' || hostname === '[::1]' || /^127\.\d+\.\d+\.\d+$/.test(hostname);
+}
+
 export function normaliseCloudPrefix(raw: string) {
   return '/' + raw.trim().replaceAll('\\', '/').split('/').filter(Boolean).join('/');
 }

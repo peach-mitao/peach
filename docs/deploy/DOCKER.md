@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/deploy/DOCKER.md sha256:57487f9b17b1 -->
+<!-- translated-from: docs/zh-CN/deploy/DOCKER.md sha256:5d76f5c9ba8c -->
 
 # Docker deployment
 
@@ -22,7 +22,7 @@ For each `.env` entry and LAN access, see [fnOS, other NAS systems, and LAN acce
 
 On a phone, tablet, or computer connected directly to the NAS, open **Settings → AI connections → ChatGPT plan**. In password mode, devices use their Peach browser sign-in. If Peach allows access without sign-in, the administrator can choose whether LAN devices may use the subscription quota.
 
-1. On a Windows or Mac computer with Peach and an SSH client, [open NAS subscription management](http://127.0.0.1:8900/settings/ai?connection=chatgpt&nas=1). If desktop Peach uses a custom port, replace `8900` in the link. Enter the trusted SSH host or alias and the Peach container name. The SSH account must be able to sign in with a key and manage that container.
+1. On a Windows or Mac computer with Peach and an SSH client, [open NAS subscription management](http://127.0.0.1:8900/settings/ai?connection=chatgpt&nas=1). Enter a custom port in **Desktop Peach address** in NAS settings. Opening the desktop page remembers that address in this browser. A NAS pairing page opened from desktop Peach uses its current loopback address. Enter the trusted SSH host or alias and the Peach container name. The SSH account must be able to sign in with a key and manage that container.
 2. Select **Check NAS connection**, then **Connect ChatGPT to NAS**. Complete the authorization in the browser that opens. The NAS handles token refreshes, so you can turn off the computer afterwards. The desktop form can change quota sharing for LAN devices without sign-in or disconnect the account so you can connect another.
 3. To manage an existing subscription from a NAS browser, expand **Authorize NAS browser** on the desktop. Enter the HTTPS address you use to access Peach on the NAS (a loopback address can also use HTTP). Open the pairing page, generate a code, paste it into the desktop form and approve it. Refresh the connection status on the NAS. The pairing code expires after 10 minutes. Approval lasts 24 hours and replaces the previous management browser.
 
@@ -137,7 +137,7 @@ To preset the access password, add `PEACH_ACCESS_PASSWORD=<password>` to `.env` 
 
 The access token is generated automatically for userscripts and the API. It isn't the sign-in password. To see it, run `peach token` in the container terminal, or run `docker compose exec peach peach token` on the host.
 
-Settings requires you to sign in, and the connection must come from the container itself or a private network. Management requests that carry proxy forwarding headers are rejected. After you save in Settings, the service reads the new configuration automatically; if you selected scanning, it starts processing your files.
+Settings requires you to sign in, and the connection must come from the container itself or a private network. Management requests that carry proxy forwarding headers are rejected. After you save in Settings, the service reads the new configuration automatically; **Save and scan** also starts processing your files.
 
 After configuration, run `docker compose exec peach peach doctor` to check the configuration, database, tools, and mounts. A running container doesn't mean the metadata sources are reachable. Check source connectivity separately; see [Check metadata sources and cover connections after installation](#check-metadata-sources-and-cover-connections-after-installation).
 

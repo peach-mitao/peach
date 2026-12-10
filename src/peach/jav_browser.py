@@ -18,6 +18,7 @@ from .catalog_rules import (
     is_jav_code, normalise_code_key, release_code_from_product, same_release_code, without_store_prefix,
 )
 from . import interface_text
+from .client_updates import userscript_release
 from .config import PROJECT_ROOT
 from .coded_text import Said
 from .content_words import BONUS_EDITION, LEGACY_REMOTE_MISSING, TRAILER_NAME
@@ -37,6 +38,7 @@ from .user_messages import UserFacingError, UserValueError
 
 LOGGER = logging.getLogger(__name__)
 CREDENTIAL = "jav-browser"
+PAIR_LIFETIME = 120
 #: 跟着账本走的设置键（`web_settings.SYNCED_SETTING_KEYS` 登记，ADR-0161）。
 WANT_ON_NO_MATCH = "javBrowserWantOnNoMatch"
 ACTIVE = {"queued", "searching"}
@@ -62,6 +64,10 @@ LONG_SOURCE_PAUSE = 3600.0
 #: 原因与恢复说明在 `server:javBrowser.paused.<原因>`：用户脚本的提示框分两行显示，排队行的说明连成一句。
 PAUSED_FAILURES = frozenset({"storage", "quota", "config", "network", "search"})
 SEARCH_PAUSE = "search"
+
+
+def _browser_hashes(config: dict[str, str]) -> list[str]:
+    return [value for key, value in config.items() if key == "token_hash" or key.startswith(("browser_hash_", "offered_hash_"))]
 
 
 def paused_text(failure: str, reason: str | None = None) -> dict:
@@ -362,6 +368,7 @@ class JavBrowser:
         self.ended_path = Path(contract.follow_state_root) / "jav-browser-ended.json"
         self.search = search
         self._lock = threading.RLock()
+        self._pending_pair: dict[str, tuple[str, float]] = {}
         self._wake = threading.Event()
         self._stop = threading.Event()
         self._thread = None
@@ -487,30 +494,29 @@ class JavBrowser:
 
     def settings(self) -> dict:
         config = self._config()
-        release = json.loads((PROJECT_ROOT / "web/integrations/jav-userscript-release.json").read_text(encoding="utf-8"))
         catalog = self.downloads.channel_snapshot() if self.downloads.available else {"providers": [], "problems": []}
         providers = catalog["providers"]
         preferred = config.get("provider", "")
         selected = preferred if any(row["key"] == preferred for row in providers) else (
             providers[0]["key"] if providers else "")
-        return {"enabled": bool(config.get("token_hash")), "provider": selected,
+        return {"enabled": bool(_browser_hashes(config)), "provider": selected,
                 "active_provider": preferred, "available": self.downloads.available,
                 "providers": providers, "problems": catalog["problems"],
                 "want_on_no_match": self.want_on_no_match(),
-                "userscript": {"version": release["version"],
-                               "minimum_version": release.get("bridge_min_version", release["version"]),
-                               "install_url": release.get("install_url", "/integrations/peach-jav.user.js")},
+                "userscript": userscript_release(),
                 "sites": [{key: site[key] for key in ("id", "label", "kind", "domains", "mode")}
                           for site in source_sites()]}
 
     def configure(self, body: dict) -> dict:
         action = body.get("action")
-        if action not in {"enable", "rotate", "disable"}:
+        if action not in {"enable", "rotate", "disable", "pair", "confirm", "activate", "destination"}:
             raise UserValueError("errors.javBrowser.chooseAction")
         if not self.downloads.available:
             raise UserValueError("errors.javBrowser.deviceNotAllowed")
+        if action in {"pair", "confirm", "activate"}:
+            return self._pair_browser(action, body)
         provider = str(body.get("provider") or "")
-        if action != "disable":
+        if action != "disable" and provider:
             try:
                 self._ready(provider)
             except DownloadError as error:
@@ -518,12 +524,16 @@ class JavBrowser:
         token = None
         with self._lock:
             if action == "disable":
+                self._pending_pair.clear()
                 self.credentials.clear(CREDENTIAL)
                 for code, row in self.rows.items():
                     if row["state"] in ACTIVE and code not in self._submitting:
                         row.update(state="failed", **_message(Said("labels.javBrowser.disabled")))
                 self._save()
+            elif action == "destination":
+                self.credentials.save(CREDENTIAL, {**self._config(), "provider": provider})
             else:
+                self._pending_pair.clear()
                 token = secrets.token_urlsafe(32)
                 self.credentials.save(CREDENTIAL, {
                     "token_hash": hashlib.sha256(token.encode()).hexdigest(), "provider": provider})
@@ -532,17 +542,63 @@ class JavBrowser:
             self._wake.set()
         return {**self.settings(), **({"token": token} if token else {})}
 
+    def _pair_browser(self, action: str, body: dict) -> dict:
+        browser = body.get("browser")
+        if not isinstance(browser, str) or not re.fullmatch(r"[0-9a-f]{32}", browser):
+            raise UserValueError("errors.javBrowser.invalidPairing")
+        with self._lock:
+            now = time.monotonic()
+            self._pending_pair = {key: pair for key, pair in self._pending_pair.items() if pair[1] > now}
+            if action == "pair":
+                token = secrets.token_urlsafe(32)
+                self._pending_pair[browser] = hashlib.sha256(token.encode()).hexdigest(), now + PAIR_LIFETIME
+                return {"token": token}
+            token = body.get("token")
+            if not isinstance(token, str) or not 0 < len(token) <= 256:
+                raise UserValueError("errors.javBrowser.invalidPairing")
+            digest = hashlib.sha256(token.encode()).hexdigest()
+            config = self._config()
+            if action == "confirm":
+                pending = self._pending_pair.get(browser)
+                if not pending or not hmac.compare_digest(pending[0], digest):
+                    raise UserValueError("errors.javBrowser.invalidPairing")
+                self.credentials.save(CREDENTIAL, {**config, "offered_hash_" + browser: digest})
+                del self._pending_pair[browser]
+            elif not self._activate_browser(config, browser, digest):
+                raise UserValueError("errors.javBrowser.invalidPairing")
+            self._wake.set()
+        return self.settings()
+
+    def _activate_browser(self, config: dict, browser: str, digest: str) -> bool:
+        if hmac.compare_digest(config.get("browser_hash_" + browser, ""), digest):
+            return True
+        if not hmac.compare_digest(config.get("offered_hash_" + browser, ""), digest):
+            return False
+        del config["offered_hash_" + browser]
+        self.credentials.save(CREDENTIAL, {**config, "browser_hash_" + browser: digest})
+        return True
+
     def authorized(self, supplied: str) -> bool:
+        if not supplied or len(supplied) > 256:
+            return False
+        digest = hashlib.sha256(supplied.encode()).hexdigest()
         try:
-            expected = self._config().get("token_hash", "")
+            for key, value in self._config().items():
+                if key == "token_hash" or key.startswith("browser_hash_"):
+                    if hmac.compare_digest(value, digest):
+                        return True
+                elif key.startswith("offered_hash_") and hmac.compare_digest(value, digest):
+                    with self._lock:
+                        return self._activate_browser(self._config(), key.removeprefix("offered_hash_"), digest)
+            return False
         except CredentialError:
             return False
-        return bool(expected and supplied and len(supplied) <= 256 and hmac.compare_digest(
-            expected, hashlib.sha256(supplied.encode()).hexdigest()))
 
     def _ready(self, provider: str, *, remote=True):
         if not self.downloads.available:
             raise UserValueError("errors.javBrowser.deviceNotAllowed")
+        if not provider:
+            raise UserValueError("errors.javBrowser.channelNotConfigured")
         if remote:
             catalog = self.downloads.channel_snapshot()
             state = next((row for row in catalog["providers"] if row["key"] == provider), None)
@@ -553,7 +609,7 @@ class JavBrowser:
                     error = errors.get("clouddrive")
                 if error is not None:
                     raise error
-        elif provider in {"115", "pikpak", "qbittorrent"}:
+        elif provider in {"115", "pikpak", "qbittorrent", "transmission", "aria2"}:
             state = self.downloads._provider_state(provider)
         else:
             state = {"target": provider.startswith("clouddrive:"), "configured": bool(
@@ -812,7 +868,7 @@ class JavBrowser:
         part, code = (code if whole != code else ""), whole
         with self._lock:
             config = self._config()
-            if not config.get("token_hash"):
+            if not _browser_hashes(config):
                 raise UserValueError("errors.javBrowser.notEnabled")
             status = self.status(code)
             if status["state"] in ACTIVE | {"owned", "submitted", "ingested"}:
@@ -955,7 +1011,7 @@ class JavBrowser:
 
     def process_one(self) -> bool:
         with self._lock:
-            if self._stop.is_set() or not self.downloads.available or not self._config().get("token_hash"):
+            if self._stop.is_set() or not self.downloads.available or not _browser_hashes(self._config()):
                 return False
             self._requeue_recoverable()
             code = self._next_queued()
@@ -987,7 +1043,7 @@ class JavBrowser:
                 self._search_pause = None
             should_submit = False
             with self._lock:
-                if row["state"] != "searching" or not self._config().get("token_hash"):
+                if row["state"] != "searching" or not _browser_hashes(self._config()):
                     return True
                 elif self._stop.is_set():
                     row["state"] = "queued"
@@ -1139,7 +1195,7 @@ class JavBrowser:
         再加上下一次清扫的时间。
         """
         with self._lock:
-            if self._stop.is_set() or not self.downloads.available or not self._config().get("token_hash"):
+            if self._stop.is_set() or not self.downloads.available or not _browser_hashes(self._config()):
                 return None
             moments = []
             providers = set()

@@ -166,6 +166,27 @@
     }
   },
   "releaseNotes": {
+    "v0-65-0": {
+      "headline": "BT downloads, segmented playback, and duplicate cleanup",
+      "items": {
+        "bt-downloads": {
+          "title": "Send magnets to a BT client",
+          "body": "Connect Transmission or aria2 to track downloads through import and keep files seeding"
+        },
+        "segmented-playback": {
+          "title": "Compatible playback starts sooner",
+          "body": "When the full MP4 isn't ready yet, compatible playback starts in segments"
+        },
+        "keep-duplicate": {
+          "title": "Choose which duplicate to keep",
+          "body": "Pick the file to keep in a duplicate group and move the others to trash"
+        },
+        "macos-background-updates": {
+          "title": "macOS downloads updates in the background",
+          "body": "Updates download in the background and install after you confirm and tasks finish saving"
+        }
+      }
+    },
     "v0-54-0": {
       "headline": "JAV new releases and faster SMB scans",
       "items": {
@@ -1624,7 +1645,7 @@
       "historyExUnsupported": "HistoryEx has no recognizable page visits. 115 download records cannot be used as browsing history. Choose the History file.",
       "historyLocked": "The history file is in use. Quit the browser, then add it.",
       "historyUnreadable": "Could not read the browser history file. Check the profile directory.",
-      "nameAndPathRequired": "Enter a browser name and profile directory",
+      "nameAndPathRequired": "Enter a profile directory or history file path. A custom name can contain up to 80 characters",
       "noHistoryFiles": "No browser history or bookmark files found in the directory",
       "browserMissing": "Browser source does not exist",
       "operationInvalid": "Invalid browser operation"
@@ -1929,7 +1950,7 @@
       "indexerNotObject": "Each indexer setting must be an object",
       "invalidIndexerKey": "Indexer ID is empty or duplicated",
       "invalidRetrySource": "This search source is no longer available",
-      "invalidIndexerName": "Indexer name must be 1 to 80 characters",
+      "invalidIndexerName": "Indexer names can contain up to 80 characters",
       "invalidApiKey": "API key is not valid",
       "invalidSizeRange": "Size range must be between 0 and 1 TiB, and the minimum can't exceed the maximum",
       "invalidGoal": "Quality goal must be HD, Chinese subtitles or uncensored",
@@ -1938,7 +1959,8 @@
       "notTorznab": "Indexer didn't return Torznab XML",
       "invalidCode": "Enter a recognizable code",
       "indexerLimitExceeded": "Too many indexers",
-      "noCodeSearch": "Indexer doesn't declare code search support"
+      "noCodeSearch": "Indexer doesn't declare code search support",
+      "indexersChanged": "Indexer settings have changed. Refresh and try again."
     },
     "scrapingAccess": {
       "browserUnavailable": "This deployment has no supported scraping browser. Configure credentials for supported sources in Sources.",
@@ -2309,8 +2331,9 @@
       "running": "Cleaning up. Wait for this run to finish."
     },
     "javBrowser": {
-      "channelNotConfigured": "Set up a cloud drive account and target directory in download channels first",
-      "chooseAction": "Choose to turn on, renew the token, or turn off",
+      "channelNotConfigured": "Set up a download channel and target directory before starting a download",
+      "chooseAction": "Unsupported browser settings action",
+      "invalidPairing": "This pairing has expired. Connect this browser again.",
       "codeNotRecognized": "No video code recognized. Select the full code on the page, then add it to Peach.",
       "codeProductMismatch": "The code on the page doesn't match the product ID. Check the video details.",
       "codeRequired": "Provide a specific JAV code",
@@ -2403,6 +2426,7 @@
       "dataInsideProgram": "The data directory is inside the program directory, so it can't be replaced automatically",
       "databaseRestoreCheckFailed": "Database restore check failed",
       "databaseUpgradeFailed": "Database update failed",
+      "diskFull": "The disk holding {{path}} is full. The update stopped and its unfinished download was removed; free up space, then update again",
       "expandedTooLarge": "The update package is too large when extracted",
       "inAppUnsupported": "This installation doesn't support in-app updates. Download the new version from the release page.",
       "invalidPath": "The update package contains an invalid path",
@@ -2410,6 +2434,7 @@
       "invalidUpdateDirectory": "The update directory is invalid",
       "missingChecksum": "{{label}} is missing SHA-256 checksum information",
       "newVersionNotReady": "The new version didn't become ready",
+      "notEnoughSpace": "The disk holding {{path}} has {{free}} free; downloading and preparing this update needs about {{needed}}. After you free up space, update manually or let automatic download try again at the next check",
       "notReady": "The update isn't ready yet",
       "notStandalone": "The update package isn't the standalone Windows version",
       "pathConflict": "The update package has duplicate or out-of-bounds paths",
@@ -3209,6 +3234,21 @@
       "addRejected": "qBittorrent did not accept this magnet. Check the resource or the download directory permissions",
       "cancelNoInfohash": "This task has no infohash, so it cannot be canceled",
       "taskFailed": "qBittorrent reported the task as failed ({{state}})"
+    },
+    "downloadRpc": {
+      "rejected": "{{client}} rejected the RPC request. Check authentication and task status.",
+      "unreachable": "Cannot reach the {{client}} RPC service.",
+      "http": "{{client}} RPC returned HTTP {{status}}.",
+      "cloudAccountChanged": "Could not confirm this CloudDrive2 service is using the account associated with its token. Read the connection settings again.",
+      "detectFailed": "Could not read the local downloader configuration. Enter the settings manually.",
+      "invalidReply": "The {{client}} RPC response is missing required fields.",
+      "invalidFiles": "The torrent has no identifiable content root.",
+      "incomplete": "The client reported a failed task or incomplete files.",
+      "noBitTorrent": "This aria2 build does not support BitTorrent.",
+      "wrongTorrent": "The client task has a different torrent hash.",
+      "credentials": "Cannot read local connection settings for {{client}}.",
+      "directory": "Choose or enter the save directory used by the downloader.",
+      "address": "Enter the {{client}} address."
     }
   },
   "jobMessage": {
@@ -3498,6 +3538,8 @@
         "listOffline": "View cloud download tasks and quota",
         "modifyOffline": "Cancel cloud download tasks"
       },
+      "publicNeedsToken": "Connected to CloudDrive2. Enter this service’s API token to read its cloud folders.",
+      "publicUnavailable": "Could not read CloudDrive2 system information from this address.",
       "no115Prefix": "No 115 target directory is set, and none of the prefixes in Push discovery ({{known}}) are on 115. Add the 115 mount root in CloudDrive2 to the Push discovery card, then check again, or enter a target directory directly",
       "noPrefixes": "No 115 target directory is set, and Push discovery has no cloud path prefixes. In the Push discovery card, add the 115 mount root in CloudDrive2 and its library directory, then check again, or enter a target directory directly",
       "noPikpakRootPrefix": "No library directory is chosen for the PikPak root, and Push discovery has no PikPak root prefix to suggest one. Choose it in the list, or add the PikPak mount root in the Push discovery card",
@@ -4159,7 +4201,8 @@
       "cliDescription": "Save a redacted diagnostic bundle for this device without starting the Peach server"
     },
     "folderPicker": {
-      "prompt": "Choose a media directory"
+      "history": "Choose a browser history file",
+      "prompt": "Choose a folder"
     },
     "scan": {
       "summary": "✓ {{location}}: {{files}} files / {{size}} TB / {{seconds}}s; {{sidecars}} companion files not added; {{gone}} gone from the list; {{subtitles}} subtitles ({{orphans}} orphaned); {{junk}} junk files moved to trash, {{junkReview}} to review; {{conflicts}} duplicate path groups to review",
@@ -4754,7 +4797,7 @@
     "downloadPostprocess": {
       "waiting": "Waiting to recognize and organize the full video",
       "noTemplate": "No organize template configured",
-      "keepTorrentFiles": "Keep qBittorrent files in place for seeding",
+      "keepTorrentFiles": "Keep the downloaded files in place for seeding",
       "noVerifiedRename": "{{location}} has no verified rename channel",
       "nothingToOrganize": "Nothing to organize",
       "recognizing": "Recognizing the full video",

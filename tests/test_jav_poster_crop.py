@@ -949,6 +949,10 @@ class BatchScriptTests(unittest.TestCase):
     def setUp(self):
         self.script = batch_script()
         self.root = Path(tempfile.mkdtemp()).resolve()
+        # 脚本开跑前会把书脊识别模型取到数据根的 tools 目录；用例只看取景与边车，不碰真实数据根、不联网。
+        reader = patch("peach.spine_label.default_reader", return_value=None)
+        reader.start()
+        self.addCleanup(reader.stop)
         self.cover = self.root / "ABW-232.jpg"
         sleeve(800, 540, 420).save(self.cover)
         self.before = self.cover.read_bytes()

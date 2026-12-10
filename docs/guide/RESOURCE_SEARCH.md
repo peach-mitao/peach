@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/guide/RESOURCE_SEARCH.md sha256:11111ab36615 -->
+<!-- translated-from: docs/zh-CN/guide/RESOURCE_SEARCH.md sha256:e73aa8138196 -->
 
 # Resource search setup
 
@@ -27,6 +27,8 @@ Open **Settings → Feeds → Torrent search** and add an indexer:
 | Torznab URL | The site's HTTP or HTTPS API URL |
 | API key | The key from the manager, entered separately |
 | Enable | Turn this on for indexers that take part in torrent search |
+
+Leave the name blank to use the hostname. Paths distinguish multiple endpoints on the same host. Clearing a saved API key only removes the key for that indexer.
 
 If the copied URL contains query parameters such as `?apikey=…` or `&t=…`, remove the query part and keep only the scheme, host, port, and path; enter the API key in its own field. The URL can't contain a username, password, query parameters, or a fragment.
 

@@ -5,7 +5,7 @@
     "oauthDeviceUse": "Connected. You can use this plan on this device.",
     "nas": {
       "manage": "Manage NAS subscription",
-      "openHelp": "Open the management page on a Windows PC or Mac with Peach installed. If desktop Peach uses a custom port, replace 8900 in the link with that port.",
+      "openHelp": "Use a loopback URL or enter the HTTPS address of desktop Peach.",
       "webAddress": "Peach URL on the NAS",
       "webAddressHelp": "Enter the HTTPS address you use for Peach on your NAS. Local loopback addresses also support HTTP.",
       "openPair": "Open NAS browser pairing",
@@ -25,7 +25,8 @@
       "authorizeBrowser": "Authorize NAS browser",
       "approveHelp": "Only paste a code you generated yourself on the target NAS settings page. Approval replaces the previous management browser.",
       "approved": "Browser authorized. Return to NAS settings and refresh the connection.",
-      "awaitAuth": "Complete ChatGPT sign-in in the browser that opened."
+      "awaitAuth": "Complete ChatGPT sign-in in the browser that opened.",
+      "desktopAddress": "Desktop Peach address"
     },
     "oauthRefreshTransfer": "Refresh connection",
     "oauthTitle": "ChatGPT plan",
@@ -188,7 +189,7 @@
     "baseUrl": "API base URL",
     "port": "Port",
     "defaultPort": "Default port",
-    "endpointHelp": "Enter a base URL such as http://127.0.0.1:3425/v1. Remote addresses require HTTPS. The port field overrides the URL port.",
+    "endpointHelp": "Enter the full endpoint, such as http://127.0.0.1:3425/v1. Remote endpoints require HTTPS.",
     "magpieKeyHelp": "For Magpie on the same machine, use magpie-peach to attribute usage to Peach.",
     "endpointKey": "Enter the API key for the new endpoint",
     "readModels": "Load models",
@@ -235,7 +236,9 @@
     "verify": "Verify connection",
     "verified": "Verified. The model catalog returned {{model}}.",
     "disconnect": "Remove API key",
-    "saved": "AI service settings saved"
+    "saved": "AI service settings saved",
+    "modelListed": "Read model {{model}} from the catalog.",
+    "recheck": "Check model again"
   },
   "seedSharing": {
     "title": "Public metadata contributions",
@@ -261,7 +264,14 @@
     "names": "Local Chinese name candidates: {{pending}} pending, {{adopted}} included in this release, {{withdrawn}} withdrawn.",
     "refresh": "Refresh status",
     "download": "Download full preview",
-    "status": { "queued": "Waiting to send", "accepted": "Accepted by receiver", "failed": "Send incomplete", "unknown": "Delivery unknown", "blocked": "Sending stopped", "waiting-data": "No metadata to share" }
+    "status": {
+      "queued": "Waiting to send",
+      "accepted": "Accepted by receiver",
+      "failed": "Send incomplete",
+      "unknown": "Delivery unknown",
+      "blocked": "Sending stopped",
+      "waiting-data": "No metadata to share"
+    }
   },
   "accessAddress": {
     "alternateIp": "Alternate IP address",
@@ -286,6 +296,7 @@
   "accessPassword": {
     "confirm": "Confirm access password",
     "current": "Current access password",
+    "currentHelp": "Forgot it? Enter the access token instead. Rotate it under Access token below to copy one.",
     "disableWarning": "After you save, any device that can reach Peach can open the collection directly.",
     "enterCurrent": "Enter the current access password.",
     "legacyHelp": "Peach is using a system-generated access token. Set your own password, or turn off sign-in.",
@@ -350,20 +361,25 @@
   },
   "browserAdd": {
     "loadFailed": "Couldn't load browser add settings",
-    "channel": "Download channel for adding from browser",
-    "channelUnavailable": "The enabled download channel is unavailable. Choose a channel and update the token.",
-    "copyPairing": "Copy pairing info",
+    "channel": "Default download destination",
+    "connect": "Connect this browser",
+    "reconnect": "Reconnect",
+    "connected": "This browser is connected",
+    "localDestination": "Local · {{name}}",
+    "cloudDestination": "Cloud · {{name}}",
+    "target": "Target directory: {{path}}",
+    "pairFailed": "Connection did not finish. Connect this browser again.",
+    "pairCancelled": "Connection canceled.",
+    "readOnly": "Browser pairing is unavailable on read-only instances.",
+    "channelUnavailable": "The previous channel is unavailable. Select another channel or check download settings.",
     "loading": "Loading add-from-browser settings",
-    "needsCloudDrive": "Add a cloud drive that supports cloud download, or set up a local downloader, then fill in the target directory.",
-    "noChannels": "No channels available",
-    "pairingCopied": "Pairing info copied",
-    "pairingHelp": "Paste the pairing info into the Peach URL field in the userscript settings to fill in the URL and token.",
-    "peachUrl": "Peach URL",
-    "token": "Add-from-browser token",
-    "tokenIssued": "Dedicated token generated",
+    "needsCloudDrive": "Set up a cloud drive or local downloader to add downloads from this browser.",
     "turnedOff": "Add from browser turned off",
     "wantOnNoMatch": "Add to Wanted when nothing is found",
-    "wantOnNoMatchHelp": "When adding from the browser finds no downloadable magnet, add the code to Wanted under JAV."
+    "wantOnNoMatchHelp": "When adding from the browser finds no downloadable magnet, add the code to Wanted under JAV.",
+    "lookupHelp": "Connect this browser to look up titles in your library. No download channel is required.",
+    "chooseChannel": "Choose a download channel",
+    "clearChannel": "Clear default channel"
   },
   "certificateTrust": {
     "androidSteps": "After downloading, go to Settings → Security → Encryption & credentials → Install a certificate → CA certificate and choose the downloaded file. Menu names vary by manufacturer.",
@@ -396,7 +412,7 @@
     "apiTokenHelp": "Requires the offline download permission.",
     "checking": "Checking CloudDrive2",
     "cloudDriveUrl": "CloudDrive2 URL",
-    "cloudDriveUrlHelp": "If CloudDrive2 runs on another device, enter its server address.",
+    "cloudDriveUrlHelp": "Peach fills in the address when local CloudDrive2 starts. For another device or a custom port, enter the address.",
     "createDirectory": "Create this directory",
     "createOrPick": "Create this directory first, or enter an existing one.",
     "detectedAddress": "Detected {{address}}; takes effect after you save",
@@ -434,28 +450,39 @@
     "testConnection": "Test connection",
     "title": "Cloud download",
     "tokenPlaceholder": "Generate one in CloudDrive2 under Settings → API tokens",
-    "waitHint": "Downloads past this limit are marked as stalled. Enter 1–{{max}} hours."
+    "waitHint": "Downloads past this limit are marked as stalled. Enter 1–{{max}} hours.",
+    "chooseMappedTarget": "Choose a mapped 115 directory",
+    "localNotFound": "No local CloudDrive2 service was found."
   },
   "localDownload": {
     "title": "Local download",
-    "help": "Use qBittorrent on this device or the local network. Files stay on the downloader’s device. Peach reads them through the directory mapping.",
+    "help": "Files are saved on the downloader’s device. Peach reads completed files through the directory mapping below.",
     "needsAttention": "Local download needs attention",
-    "address": "qBittorrent address",
+    "address": "{{name}} address",
     "addressPlaceholder": "http://192.0.2.10:8085",
-    "username": "qBittorrent username",
-    "password": "qBittorrent password",
-    "passwordPlaceholder": "qBittorrent sign-in password",
+    "username": "{{name}} username",
+    "password": "{{name}} password",
+    "passwordPlaceholder": "{{name}} sign-in password",
     "clearPassword": "Remove the saved password",
     "savePath": "Downloader save path",
     "savePathPlaceholder": "/vol1/media/Peach",
-    "savePathHint": "An absolute path on the qBittorrent machine.",
+    "savePathHint": "An absolute path on the {{name}} machine.",
     "mediaRoot": "Matching library root",
     "mediaRootPlaceholder": "Choose the matching local, SMB, or WebDAV directory in Peach",
     "noLocalRoots": "Add a local, SMB, or WebDAV mapping under \"{{section}}\" first, then come back to choose.",
     "mediaRootHelp": "Peach reads completed downloads through this library root; across machines, mount SMB or WebDAV as a local drive.",
     "version": "Version",
     "checkFailed": "Check failed",
-    "saved": "Local download settings saved"
+    "saved": "Local download settings saved",
+    "client": "BitTorrent client",
+    "rpcSecret": "aria2 RPC secret",
+    "clearSecret": "Remove the saved secret",
+    "detected": "Available fields were filled from the local {{name}} configuration.",
+    "detectedDisabled": "Local {{name}} settings were found. Enable remote control in the client before checking the connection.",
+    "reread": "Read settings again",
+    "credentialRemoved": "Saved credential removed for this account",
+    "notFound": "No local {{name}} configuration found.",
+    "mappingPending": "Select a library before enabling downloads"
   },
   "cloudDriveGuide": {
     "cacheHelp": "Pick a starting cache size based on the cache drive and available memory, then adjust it based on playback.",
@@ -480,6 +507,7 @@
   },
   "cloudProxy": {
     "accountForm": "{{name}} proxy",
+    "passwordRemoved": "Proxy password removed",
     "apiProxy": "API proxy",
     "authentication": "Proxy authentication",
     "clearPassword": "Clear saved password",
@@ -918,7 +946,8 @@
     "title": "Torrent search",
     "torznabUrl": "Torznab URL",
     "torznabUrlLabel": "Indexer {{index}} Torznab URL",
-    "urlPlaceholder": "API URL from your indexer"
+    "urlPlaceholder": "API URL from your indexer",
+    "keyRemoved": "API key removed."
   },
   "interfaceLanguage": {
     "auto": "Auto",
@@ -929,10 +958,8 @@
     "unavailable": "Couldn't read the language from the database. Reopen preferences."
   },
   "javBrowser": {
-    "disable": "Turn off adding from browser",
-    "enable": "Enable and generate token",
-    "title": "Add JAV from browser",
-    "updateChannelToken": "Update channel and token"
+    "disable": "Disconnect all browsers",
+    "title": "Add JAV from browser"
   },
   "libraryColor": {
     "choose": "Choose color",
@@ -1088,6 +1115,7 @@
     "relocate": "Relocate this directory and keep file records",
     "restartingRedirect": "Peach is restarting. You'll be redirected shortly, or",
     "saveAnyway": "Save anyway",
+    "saveAndScan": "Save and scan",
     "scanAfterSave": "Scan and fill in metadata after saving",
     "smbShare": "SMB share",
     "untitled": "Untitled library"
@@ -1462,6 +1490,8 @@
     "title": "Background tasks",
     "precompute": "Prepare pages after startup",
     "precomputeHelp": "Prepares Taste, Review, Junk Review, and Following after startup. In a sample library of about 300 items, the extra work took 0.3 seconds and used about one CPU core briefly.",
+    "playbackCache": "Prepare compatible playback files when idle",
+    "playbackCacheHelp": "Prepare MP4 copies of newly added local videos that can be remuxed. This uses extra disk space. Playback can start in segments while a copy is unavailable.",
     "loudness": "Analyze loudness when idle",
     "loudnessHelp": "Measures newly imported local videos and newly cached full videos from Following. A two-hour sample took 18–19 seconds, used about 1.3 CPU cores on average, and read about 1.9 GB.",
     "windowLabel": "Idle task hours",
@@ -1565,7 +1595,8 @@
     "signIn": "Sign in",
     "signOut": "Sign out",
     "start": "Start",
-    "stopped": "Stopped"
+    "stopped": "Stopped",
+    "endpointNameHint": "Leave blank to use the hostname"
   },
   "sidebarGlow": {
     "colorFamilies": "Color families",
@@ -1627,6 +1658,7 @@
     "password": "SMB password",
     "passwordLabel": "SMB password {{index}}",
     "readable": "The share is readable.",
+    "loginRemoved": "Share login removed",
     "removeAccount": "Clear saved sign-in details for this share",
     "requireEncryption": "Require SMB encryption",
     "subdirectoryLabel": "SMB subdirectory {{index}}",
@@ -1783,6 +1815,7 @@
     "title": "Playback"
   },
   "uninstall": {
+    "appOnly": "Uninstall app only",
     "confirmAppOnly": "Quits Peach and removes the app. Settings, local database, watch history, and cache are kept.",
     "confirmFull": "Quits Peach and removes the app with its settings, local database, watch history, credentials, and cache. Your media files are kept.",
     "full": "Full uninstall",
@@ -1810,7 +1843,7 @@
   },
   "userscriptStatus": {
     "addFromBrowser": "Add from browser",
-    "addingDisabledHelp": "Turn on Add from browser to add videos to Peach directly from supported sites.",
+    "addingDisabledHelp": "Reconnect this browser to resume library lookups.",
     "checkAgain": "Check again",
     "checkResult": "Userscript check · {{result}}",
     "checking": "Checking",
@@ -1819,15 +1852,19 @@
     "install": "Install Peach userscript",
     "installedVersion": "Userscript v",
     "missingHelp": "Make sure the script is enabled and up to date. In Chrome, also turn on Allow User Scripts (or Developer mode) in the Tampermonkey extension details and allow access to this Peach site, then refresh the page.",
-    "pairHelp": "Generate a token, copy the pairing info, then paste and save it in the userscript settings.",
+    "pairHelp": "Connect to look up your Peach library on supported sites.",
     "permissionGuide": "Tampermonkey permission guide",
     "probeFrame": "Peach userscript check",
-    "readyHelp": "Add videos to your Peach collection directly from supported sites.",
+    "readyHelp": "You can look up your Peach library on supported sites.",
     "title": "Peach userscript",
     "unpaired": "Not paired",
     "update": "Update userscript",
     "updateAvailable": "Update available",
-    "updateAvailableHelp": "Userscript v{{version}} is available.",
+    "updateAvailableHelp": "Sleazy has published userscript v{{version}}.",
+    "noPairing": "Direct connection unavailable",
+    "noPairingHelp": "This script cannot connect directly. When Sleazy publishes a version that supports pairing, you can update here.",
+    "installedNoPairing": "The installed userscript does not support direct connection.",
+    "publicUnavailable": "Could not retrieve the public version from Sleazy. Check again to retry.",
     "updateRequired": "Update required",
     "updateRequiredHelp": "Update to v{{version}} or later."
   },

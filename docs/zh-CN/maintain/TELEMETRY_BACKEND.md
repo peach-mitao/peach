@@ -56,7 +56,7 @@ GitHub 发行工作流 `.github/workflows/release.yml` 在顶层 `env` 从仓库
 
 接收端设置：
 
-- 错误项目与研究项目都配置数据清理规则 `[Remove] [Anything] from [$user.geo]`，去掉事件的地理信息。
+- 错误项目与研究项目都打开「不保存 IP 地址」，并配置数据清理规则 `[Remove] [Anything] from [$user.geo.city]`，只保留国家与省份（ADR-0192）。地理信息由连接 IP 推断，关掉 IP 存储照样生成；规则按字段匹配，写成 `$user.geo` 不生效。
 - 客户端不清除已有事件，也不控制邮件；邮件摘要与即时通知在接收端分别设置。
 - 研究快照、错误事件与附件共用组织的事件和附件额度，版本统计与计数日志按日志字节计量。账号套餐和总量以 [Sentry 订阅页](https://sentry.io/settings/)为准。研究附件的大小限制见 [Sentry 附件说明](https://docs.sentry.io/platforms/python/enriching-events/attachments/)。
 

@@ -28,6 +28,14 @@ function action(overrides: Partial<BulkAction<number>> = {}): BulkAction<number>
 }
 
 describe('runBulkAction', () => {
+  it('可撤回的即时标记直接给出撤销入口', async () => {
+    const undo = vi.fn(async () => {});
+    const receipt = vi.fn();
+    expect(await runBulkAction(action({ confirm: () => 'use-undo', run: async () => undo }), [1], { receipt })).toBe(true);
+    expect(dialog()).toBeNull();
+    expect(receipt.mock.calls[0]?.[1]).toEqual({ undo });
+  });
+
   it('能撤回的弹窗写「可撤销」，回执带上 run 交回的撤销', async () => {
     const undo = vi.fn(async () => {});
     const receipt = vi.fn();

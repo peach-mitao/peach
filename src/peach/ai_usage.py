@@ -13,6 +13,7 @@ import httpx
 
 from . import ai_credentials
 from .follow_secrets import CredentialError
+from .migrations import readonly_uri
 
 _DAYS = 30
 _REPORTS = {
@@ -82,7 +83,7 @@ def summary(state_root: Path, *, include_oauth: bool, days: int = _DAYS, oauth_o
     end = today.isoformat()
     start = (today - timedelta(days=days - 1)).isoformat()
     if path.exists():
-        with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as conn:
+        with closing(sqlite3.connect(readonly_uri(path.resolve()), uri=True)) as conn:
             conn.row_factory = sqlite3.Row
             params = (start, end, include_oauth, oauth_only)
             rows = [dict(row) for row in conn.execute("""

@@ -177,7 +177,7 @@ from contextlib import closing
 import sqlite3
 import sys
 from peach.config import DATABASE_PATH, MIGRATIONS_DIR
-from peach.migrations import plan
+from peach.migrations import plan, readonly_uri
 
 migrations, pending = plan(DATABASE_PATH, MIGRATIONS_DIR)
 assert not pending
@@ -189,7 +189,7 @@ if previous_count < len(migrations):
     assert len(plan(backups[0], MIGRATIONS_DIR)[1]) == len(migrations) - previous_count
     paths.append(backups[0])
 for path in paths:
-    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as connection:
+    with closing(sqlite3.connect(readonly_uri(path), uri=True)) as connection:
         assert connection.execute("PRAGMA quick_check").fetchone()[0] == "ok"
         assert connection.execute("SELECT name FROM asset WHERE id=?", (int(sys.argv[2]),)).fetchone() == ("fixture.mp4",)
 """, str(previous_migrations), str(asset))

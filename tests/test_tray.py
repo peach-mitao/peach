@@ -1830,6 +1830,81 @@ class ServiceLaunchEvidenceTests(unittest.TestCase):
         self.assertTrue(any("reason: manual service restart" in line for line in logs.output), logs.output)
 
 
+class CrashedChildBackoffTests(unittest.TestCase):
+    """子进程没通过健康检查就退出时，补拉逐次推迟。
+
+    端口被占、没有权限这类故障让 `peach serve` 一启动就退出；健康监测每 2–10 s 补拉一次，
+    每个新进程都会上报一遍启动诊断。
+    """
+
+    SPEC = ServiceSpec("http", "http://local/healthz", ("peach", "serve"), True)
+
+    def setUp(self):
+        self.now = 1000.0
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.processes = []
+
+        def popen(*_args, **_kwargs):
+            process = Mock(pid=100 + len(self.processes))
+            process.poll.return_value = 1
+            self.processes.append(process)
+            return process
+
+        self.get = Mock(side_effect=httpx.ConnectError("refused"))
+        self.manager = ServiceManager((self.SPEC,), popen=popen, log_dir=Path(directory.name),
+                                      health_get=self.get)
+        for patcher in (patch("peach.tray.time.monotonic", side_effect=lambda: self.now),
+                        patch("peach.tray.assign_to_job"),
+                        patch("peach.tray.create_kill_on_close_job")):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def tick(self, seconds):
+        self.now += seconds
+        self.manager.start_missing(reason="health monitor found the service unresponsive")
+        return len(self.processes)
+
+    def test_the_first_crash_relaunches_at_once_then_delays_double_up_to_the_cap(self):
+        self.manager.start_missing(reason="tray startup")
+        self.assertEqual(self.tick(1), 2)
+        with self.assertLogs("peach.tray", "INFO") as logs:
+            self.assertEqual(self.tick(1), 2)
+        self.assertIn("http service exited with code 1 before passing a health check, 2 times in a row; "
+                      "next launch in 5 s", logs.output[0])
+        self.assertEqual(self.tick(4.9), 2)
+        self.assertEqual(self.tick(0.1), 3)
+        self.assertEqual(self.tick(1), 3)
+        self.assertEqual(self.tick(9.9), 3)
+        self.assertEqual(self.tick(0.1), 4)
+        delays = []
+        for _ in range(8):
+            self.tick(1)
+            waited = 0.0
+            while len(self.processes) == len(delays) + 4:
+                waited += 5.0
+                self.tick(5.0)
+            delays.append(waited)
+        self.assertEqual(delays, [20.0, 40.0, 80.0, 160.0, 300.0, 300.0, 300.0, 300.0])
+
+    def test_passing_a_health_check_or_a_manual_stop_clears_the_streak(self):
+        self.manager.start_missing(reason="tray startup")
+        self.tick(1)
+        self.assertEqual(self.tick(1), 2)
+        self.manager.stop_owned()
+        self.assertEqual(self.tick(1), 3)
+        self.assertEqual(self.tick(1), 4)
+        self.assertEqual(self.tick(1), 4)
+        self.get.side_effect = None
+        self.get.return_value = Response()
+        self.processes[-1].poll.return_value = None
+        self.assertTrue(self.manager.healthy(self.SPEC))
+        self.processes[-1].poll.return_value = 1
+        self.get.side_effect = httpx.ConnectError("refused")
+        self.assertEqual(self.tick(1), 5)
+        self.assertEqual(self.tick(1), 6)
+
+
 class TrayLogFileTests(unittest.TestCase):
     def test_the_file_keeps_tray_events_and_drops_per_probe_http_noise(self):
         """健康检查十秒一轮，httpx 的 INFO 进文件的话一天一万多行，真正的启停记录被淹掉。"""

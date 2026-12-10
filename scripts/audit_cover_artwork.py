@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import argparse
-import csv
 import json
 import shutil
 import sys
@@ -18,6 +17,7 @@ from peach.community_catalog import origin_of
 from peach.fsutil import atomic_write_text
 from peach.interface_text import dev as t
 from peach.library_processing import _official_evidence
+from peach.review_csv import write_rows
 
 
 def read(path):
@@ -128,10 +128,7 @@ def main():
         if index % 100 == 0:
             print(f'{index}/{len(covers)}', flush=True)
     if rows:
-        with (args.report / 'covers.csv').open('w', newline='', encoding='utf-8-sig') as output:
-            writer = csv.DictWriter(output, fieldnames=list(rows[0]))
-            writer.writeheader()
-            writer.writerows(rows)
+        write_rows(args.report / 'covers.csv', list(rows[0]), rows)
     summary = dict(total=len(covers), decoded=len(rows), errors=errors,
                    origins=dict(Counter(row['origin'] for row in rows)),
                    reasons=dict(Counter(reason for row in rows for reason in row['reasons'].split(';') if reason)),

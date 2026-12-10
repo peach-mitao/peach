@@ -159,6 +159,22 @@ class AccessTests(unittest.IsolatedAsyncioTestCase):
         self.client.cookies.clear()
         self.assertEqual((await self.client.get("/private")).status_code, 200)
 
+    async def test_forgotten_password_signs_in_with_token_and_sets_a_new_one(self):
+        policy = access.save(self.path, "correct-password")
+        self.assertEqual((await self.login("internal-test-tokeX")).status_code, 401)
+        accepted = await self.login("internal-test-token")
+        self.assertEqual(accepted.status_code, 303)
+        cookie = self.client.cookies.get(access.COOKIE)
+        self.assertTrue(access.valid_session(access.load(self.path), cookie))
+        self.assertFalse(access.valid_session(access.load(self.path), cookie, require_password=True),
+                         "口令登录不算密码登录")
+        self.assertEqual((await self.client.get("/private")).status_code, 200)
+        body = {"revision": policy["revision"], "action": "set", "password": "new-password",
+                "confirmation": "new-password", "current_password": "internal-test-token"}
+        response = await self.client.post("/api/configuration/access", json=body)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertTrue(access.verify(access.load(self.path), "new-password"))
+
     async def test_management_rejects_foreign_origin_remote_peer_and_stale_revision(self):
         policy = access.save(self.path, "")
         body = {"revision": policy["revision"], "action": "set", "password": "correct-password", "confirmation": "correct-password"}
@@ -624,7 +640,9 @@ class DockerFirstAccessTests(ConfigurationPageCase):
         self.assertEqual((await desk.get("/private")).status_code, 200)
         stranger = self.device(peer=("192.0.2.30", 1))
         self.assertEqual((await stranger.get("/private")).status_code, 401)
-        self.assertEqual(self.mode(await stranger.get("/login")), "password")
+        login = await stranger.get("/login")
+        self.assertEqual(self.mode(login), "password")
+        self.assertIn('data-docker="true"', login.text, "忘记密码的说明要给 Docker 的口令查法")
         again = await self.submit(stranger, mode="open")
         self.assertEqual(again.status_code, 409)
         self.assertEqual(access.load(self.path)["revision"], policy["revision"])

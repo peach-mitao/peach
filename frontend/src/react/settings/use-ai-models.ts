@@ -9,7 +9,7 @@ export type AIEffort = 'default' | 'none' | 'low' | 'medium' | 'high' | 'xhigh' 
 export interface ModelChoices { efforts: AIEffort[]; default_efforts: Record<AITask, AIEffort>; effort_reported?: boolean }
 export interface AIModel extends ModelChoices { id: string; label: string; vision?: boolean }
 export interface AIModelCatalog { models: AIModel[]; loading: boolean; error: string }
-export interface AIApiTarget { base_url: string; port: string; protocol?: 'openai' | 'anthropic' }
+export interface AIApiTarget { base_url: string; protocol?: 'openai' | 'anthropic' }
 export const AI_CONNECTIONS_KEY = ['ai-library-connections'];
 export const aiSearchModelsKey = (provider: string) => ['ai-search-models', provider];
 

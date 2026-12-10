@@ -639,17 +639,28 @@ class RemoteReportingTests(unittest.TestCase):
         self.assertEqual(events, [])
         self.assertEqual([count['tags']['occurrence_count'] for count in counts], ['2'])
 
-    def test_frequency_shutdown_submits_pending_counts_and_stops_timer(self):
+    def test_frequency_shutdown_keeps_counts_until_due_and_stops_timer(self):
+        """反复起不来的服务每次退出都会走到这里：计数落盘，到间隔才提交。"""
+        from peach import diagnostic_frequency as frequency
+        now = datetime(2026, 10, 18, 12, tzinfo=timezone.utc)
         reporting.save({"usage": True, "errors": True})
         client = mock.Mock()
-        with mock.patch.object(reporting, '_new_client', return_value=client):
+        with mock.patch.object(reporting, '_new_client', return_value=client), \
+                mock.patch.object(frequency, '_now', return_value=now) as clock:
             for _ in range(3):
                 reporting.capture('unhandled-main', ValueError('private'))
             reporting._shutdown()
-        self.assertEqual(client.capture_event.call_count, 1)
+            self.assertEqual(client.capture_event.call_count, 1)
+            self.assertEqual(self._counts(client), [])
+            self.assertIsNone(reporting._frequency_timer)
+            self.assertFalse(reporting._frequency_configs)
+            state = json.loads(frequency._path(self.config).read_text(encoding="utf-8"))
+            [row] = state["records"].values()
+            self.assertEqual((row["total"], row["submitted"]), (3, 0))
+
+            clock.return_value = now + timedelta(seconds=frequency.INTERVAL)
+            reporting.flush_counts()
         self.assertEqual([count['occurrence_count'] for count in self._counts(client)], [3])
-        self.assertIsNone(reporting._frequency_timer)
-        self.assertFalse(reporting._frequency_configs)
 
     def test_frequency_background_failure_does_not_break_startup(self):
         reporting.save({"usage": True, "errors": True})

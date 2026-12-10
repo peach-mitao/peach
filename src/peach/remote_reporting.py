@@ -692,11 +692,15 @@ def close():
 
 
 def _shutdown():
+    """退出时把进程内累计并入聚合文件，只提交已到期的计数日志。
+
+    不提前提交：起不来的服务每次退出都提前发一批，补拉越密发得越多。
+    """
     try:
         with _lock:
             configs = list(_frequency_configs.values())
         for config in configs:
-            flush_counts(config, force=True)
+            flush_counts(config)
         with _lock:
             client = _client
         if client is not None:

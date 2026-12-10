@@ -23,12 +23,18 @@ export function bufferedAhead(video: HTMLVideoElement): number {
 
 /* 缓冲前沿：当前播放位置所在那段缓冲的末端。看的是前沿而不是缓冲区总长——播放时浏览器会驱逐
    播过的部分，总长几乎恒定，拿它当下载量会得出「一直是 0」。 */
-function bufferedFrontier(video: HTMLVideoElement): number {
-  const at = video.currentTime || 0;
-  for (let i = 0; i < video.buffered.length; i++) {
-    if (video.buffered.start(i) <= at + .25 && video.buffered.end(i) >= at) return video.buffered.end(i);
+export function bufferedFrontier(video: HTMLVideoElement): number | null {
+  /* 每读一次 `video.buffered` 都是一份新快照，换源或驱逐时段数会在两次读之间变少，按旧下标取会抛
+     IndexSizeError。先取一份快照再遍历；这一轮读不到就答 null，调用方跳过这一轮。 */
+  const ranges = video.buffered, at = video.currentTime || 0;
+  try {
+    for (let i = 0; i < ranges.length; i++) {
+      if (ranges.start(i) <= at + .25 && ranges.end(i) >= at) return ranges.end(i);
+    }
+    return ranges.length ? ranges.end(ranges.length - 1) : 0;
+  } catch {
+    return null;
   }
-  return video.buffered.length ? video.buffered.end(video.buffered.length - 1) : 0;
 }
 
 const BUFFER_METER_WINDOW_MS = 3000;
@@ -56,7 +62,9 @@ export function createBufferMeter(bitrate: number): BufferMeter {
     bytes() { return this.bitrate > 0 ? advanced * this.bitrate / 8 : 0 },
     sample(video) {
       if (!video) return bits;
-      const at = performance.now(), frontier = bufferedFrontier(video), ct = video.currentTime || 0;
+      const frontier = bufferedFrontier(video);
+      if (frontier === null) return bits;
+      const at = performance.now(), ct = video.currentTime || 0;
       if (last) {
         const gap = (at - last.at) / 1000;
         /* seek 会把前沿整段挪走，那不是这一秒下载了几十分钟；判据是播放位置自己跳了。 */

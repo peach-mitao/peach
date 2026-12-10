@@ -375,7 +375,7 @@ class TastePreferenceTests(unittest.TestCase):
             db.execute("INSERT INTO visits VALUES(1,1,13344473600000000,0)")
             db.commit()
         with patch("peach.taste_history.discover_history_sources", return_value=[]):
-            configure_browser(self.store, "add", {"name": "Aside", "path": str(path.parent.parent)})
+            configure_browser(self.store, "add", {"path": str(path.parent.parent)})
             sources = enabled_history_sources(self.store)
             self.assertEqual([(source.browser, source.profile) for source in sources], [("aside", "Default")])
             first = refresh_history(sources, self.store, host="test")

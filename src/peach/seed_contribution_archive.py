@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .seed_contributions import MAX_BYTES, MAX_RAW_BYTES, Snapshot, claim_key, parse_snapshot
 from .seed_catalog import Fact, Pack, load
+from .migrations import readonly_uri
 
 
 class Decision(BaseModel):
@@ -66,7 +67,7 @@ def import_snapshot(archive, attachment, *, instance, received_at):
 def summary(archive):
     path = Path(archive) / 'contributions.sqlite3'
     groups = {}
-    with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)) as con:
+    with closing(sqlite3.connect(readonly_uri(path), uri=True)) as con:
         # 每个安装只取最新周，重复周快照不增加票数；安装数并非人数。
         rows = con.execute('SELECT instance,payload FROM snapshot s WHERE period='
                            '(SELECT max(period) FROM snapshot WHERE instance=s.instance)')

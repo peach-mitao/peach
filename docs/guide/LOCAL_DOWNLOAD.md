@@ -1,18 +1,34 @@
-<!-- translated-from: docs/zh-CN/guide/LOCAL_DOWNLOAD.md sha256:2179b908de9b -->
+<!-- translated-from: docs/zh-CN/guide/LOCAL_DOWNLOAD.md sha256:65d2ed27601c -->
 
-# Local download: send magnet links to qBittorrent
+# Local download: send magnet links to a BitTorrent client
 
 **English** · [简体中文](../zh-CN/guide/LOCAL_DOWNLOAD.md)
 
-This document is for people who want to send magnet links found through resource search to their own qBittorrent, and have finished downloads added to the library automatically. To send magnet links to 115 or PikPak for cloud download, see [CloudDrive setup and tuning](CLOUDDRIVE.md#cloud-download-send-magnet-links-to-the-cloud-drive-for-offline-download).
+This document is for people who want to send magnet links found through resource search to their own BitTorrent client, and have finished downloads added to the library automatically. To send magnet links to 115 or PikPak for cloud download, see [CloudDrive setup and tuning](CLOUDDRIVE.md#cloud-download-send-magnet-links-to-the-cloud-drive-for-offline-download).
 
-Files land on the machine that runs qBittorrent (qB below) and don't pass through Peach. After a download finishes, Peach finds the file and registers it in two steps:
+The BT client saves the files on its machine. Peach uses the directory mapping to register completed downloads in the library.
 
 ```text
-qBittorrent content path -> matching library directory -> video record in the Peach database
+Downloaded content path -> matching library directory -> video record in the Peach database
 ```
 
 Peach and the downloader can run on the same machine or on different machines. Across machines, Peach reads the download directory through an SMB share or a WebDAV directory mapped to a local drive letter; see [Across machines](#across-machines-smb-or-webdav-drive-letter).
+
+## Client settings
+
+Select the BitTorrent client under Local download. You can configure several clients, then choose the default destination under Add JAV from browser. Each client has its own directory mapping and credentials.
+
+Opening download settings refreshes standard local client configurations, including clients installed after Peach. Switching to a remembered service and account restores its saved settings. Read settings again refreshes the local client or requests the default download folder from the remote API. Enable Web UI or RPC in the client and enter the password or RPC secret if required. For a client installed on another machine, a portable installation with a custom profile, or a container with a separate configuration directory, enter the settings manually. Saving the form enables the download channel.
+
+| Client | Example address | Authentication and connection |
+| --- | --- | --- |
+| qBittorrent | `http://127.0.0.1:8085` | Enable the Web UI. Enter credentials if the Web API requests them. |
+| Transmission | `http://127.0.0.1:9091` | Enable remote access. Enter the credentials required by the daemon. Peach uses `/transmission/rpc`. |
+| aria2 | `http://127.0.0.1:6800` | Enable RPC and BitTorrent. Enter the RPC secret when configured. Peach uses `/jsonrpc`. |
+
+Enter the scheme, host and port. After selecting the matching library root, use Test connection to read the version and fill an empty save path from the client. Save to make the channel available. Files stay in place for seeding. Cancelling a task retains its files.
+
+The examples below use qBittorrent to illustrate directory mapping and configuration.
 
 ## Prerequisites
 
@@ -82,7 +98,7 @@ Failures are shown by cause, for example "Settings or sign-in problem", "The clo
 - Import and post-processing keep the qB file's original path and don't apply the renaming or moving in the library's organize template, so seeding isn't interrupted. Canceling deletes only the qB task, not downloaded or incomplete files.
 - A file is imported only when qB reports it complete and is no longer moving or checking it. After Peach confirms completion, removing the torrent doesn't affect the import. If the task is deleted before that, Peach reports that the task was deleted and doesn't guess from leftover files that the download finished.
 - Don't turn on qB's automatic torrent management, and don't let categories move tasks to a different save directory; otherwise the mapping won't match.
-- The built-in "Download" app on fnOS has no public, stable REST API. This page applies only to qBittorrent from the app center or qB in Docker.
+- The built-in "Download" app on fnOS has no public, stable REST API. Use a supported standalone BitTorrent client.
 - If qB uses self-signed HTTPS, it needs a valid certificate; plain HTTP on the LAN is simpler.
 
 ## Troubleshooting

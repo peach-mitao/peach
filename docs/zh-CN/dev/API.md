@@ -164,6 +164,9 @@
 | GET | `/api/jav-browser/updates` | 运行版本、发行版与脚本版本快照 |
 | POST | `/api/jav-browser/errors` | 写入脚本的请求失败记录 |
 | GET、POST | `/api/configuration/jav-browser` | 本机配对设置（本机管理） |
+| GET | `/api/configuration/jav-browser/release` | 查询 Sleazy 公开版本。远端不可用或返回无效时，`version` 为 null |
+
+配置接口的 `destination` 操作保存 `provider`，空值表示只查馆藏。浏览器连接使用 `pair`、`confirm`、`activate` 三步，均要求本机管理权限和可写实例。第一步接受 32 位十六进制浏览器标识，返回两分钟内有效的交接令牌。脚本确认地址后，设置页提交令牌进行确认，再通知脚本保存。脚本保存完成或首次使用新令牌时，该浏览器的旧凭据才被替换。其他浏览器和老版本的配对继续有效。GET 不返回令牌。
 
 - **加入**：只校验本机配置并保存队列，网盘能力探测与提交在后台进行，状态查询不等远端提交。状态里可选的 `download` 只投影任务状态、标签、当前阶段 `phase`、下载进度、整理状态与更新时间；下载进度取后台最近一次网盘对账，阶段取任务里程碑。连接异常时保留最近一次确认的阶段，没要求整理的显示跳过。
 - **自动重试**：等待期间状态带 `retry_at`（ISO-8601 UTC）、`retry_attempt`、`retry_limit`，任务仍算进行中；用尽后带 `retry_exhausted: true`，保留失败与手动入口。重试规则见 [浏览器添加 JAV](../guide/JAV_BROWSER.md)。
@@ -225,11 +228,17 @@
 | GET | `/api/configuration/storage` | 存储状态 |
 | POST | `/api/configuration/storage/measure`、`…/clean`、`…/policy` | 统计占用、按类别清理、保存容量保护 |
 | GET | `/api/configuration/storage/external-cache` | 只读 CloudDrive 缓存目录 |
+| GET | `/api/setup/mount-dependencies`、`/api/configuration/mount-dependencies` | 首次设置或媒体库页面重新读取本机挂载软件的安装状态。 |
+| GET | `/api/configuration/downloads/clouddrive/local` | 主设备匿名探测两个本机端口，返回应答的 CloudDrive2 地址。均未应答时地址为空。 |
 | POST | `/api/configuration/storage/relocate` | 迁移数据目录 |
 | GET、POST | `/api/configuration/ledger-backups`、`…/backup`、`…/restore` | 数据库备份与恢复 |
 | GET、POST | `/api/configuration/downloads/qbittorrent/check` | 检查 qBittorrent 连接 |
+| POST | `/api/configuration/downloads/cloud/save` | 仅保存云下载卡片的字段并检查网盘配置。 |
+| POST | `/api/configuration/downloads/local/{client}/detect` | 在主设备本机通过已认证的同源请求读取 qBittorrent、Transmission 或 aria2 的标准配置。返回 `found`、`address`、`username`、`save_path`、`rpc_enabled`。 |
+| POST | `/api/configuration/downloads/local/{client}/{action}` | 保存或检查当前 BT 客户端。传 `profile` 可按地址和账号取已记住的非敏感设置，`forget` 移除当前目标和账号的 BT 凭据。 |
 | GET、POST | `/api/configuration/cloud-proxies` | CloudDrive 账号的 API 与数据代理 |
 | POST | `/api/configuration/smb/test` | 测试 SMB 共享 |
+| POST | `/api/configuration/smb/remove-login` | 清除指定共享的已保存账号和密码，保留加密要求 |
 | GET、POST | `/api/configuration/community-sharing` | 社区共享的参与状态 |
 | GET | `/api/configuration/updates` | 更新检查结果 |
 | POST | `/api/configuration/docker-update` | Docker 一键更新 |

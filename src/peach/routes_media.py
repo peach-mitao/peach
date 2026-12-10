@@ -485,15 +485,15 @@ def stream_plan(request: Request, id: int, session: str = "", mode: str = "", de
     capabilities = parse_decode(decode)
     conversion = _needs_conversion(state, id, source_path, session, capabilities, stat=source_stat)
     reason = plan.reason
-    if conversion and state.transcode_service.remuxes(
-            source_path, session=session, registry=state.stream_sessions, decode=capabilities, stat=source_stat):
-        # 视频浏览器解得了，只差音轨、`hev1` 标签或容器（`.ts` 一类）：`/stream` 整片换封装，不重编码视频。
+    if (conversion and state.transcode_service.has_cached_remux(id, source_stat)
+            and state.transcode_service.remuxes(source_path, session=session, registry=state.stream_sessions,
+                                                decode=capabilities, stat=source_stat)):
         conversion, reason = False, "remux"
     original_trial = conversion and state.transcode_service.original_playable(
         source_path, session=session, registry=state.stream_sessions, decode=capabilities, stat=source_stat)
     original_mime = "video/x-matroska" if source_path.suffix.lower() == ".mkv" else "video/mp4"
     resolved = (_hls_plan(state, id, session, conversion, located=(asset, source_path, source_stat))
-                if conversion or plan.protocol == "hls" else None)
+                if reason != "remux" and (conversion or plan.protocol == "hls") else None)
     if resolved and session:
         state.hls_session_plans.put(session, id, resolved)
         result = {
@@ -522,7 +522,7 @@ def stream_plan(request: Request, id: int, session: str = "", mode: str = "", de
     result = {
         "id": id,
         "protocol": "range",
-        "mime_type": plan.mime_type,
+        "mime_type": "video/mp4" if reason == "remux" else plan.mime_type,
         "duration": asset.duration,
         "src": source,
         "reason": reason,

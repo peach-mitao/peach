@@ -163,7 +163,7 @@ export interface AutomaticUpdateState {
 }
 
 /** 媒体库中可用的直连渠道与 CloudDrive2 路径渠道。 */
-export type DownloadProviderKey = '115' | 'pikpak' | 'qbittorrent' | `clouddrive:${string}:${string}`;
+export type DownloadProviderKey = '115' | 'pikpak' | 'qbittorrent' | 'transmission' | 'aria2' | `clouddrive:${string}:${string}`;
 
 export interface DownloadConfig {
   clouddrive_address: string;
@@ -201,6 +201,8 @@ export interface DownloadSettingsState {
   /** 可作为本地下载目标的媒体根；`root` 是账本路径，`label` 是媒体库名。 */
   local_roots: { root: string; label: string }[];
   /** 本地 qBittorrent 设置；密码只报存没存过。 */
+  local_client_detection?: boolean;
+  local_clients?: Partial<Record<'transmission' | 'aria2', DownloadSettingsState['qbittorrent']>>;
   qbittorrent: {
     address: string; save_path: string; media_root: string; username: string; password_set: boolean;
   };
@@ -242,6 +244,7 @@ export interface DownloadCheckReport {
   quota: { total: number; used: number; left: number } | null;
   /** 115 目标目录留空时按推送发现推的目录；`exists` 为假时 CloudDrive2 里还没有它。 */
   suggested_target: { path: string; exists: boolean } | null;
+  target_choices?: string[];
   /** 未选择 PikPak 对应目录时，按推送发现的配置建议数据库路径前缀；无法确定时为空串。 */
   suggested_pikpak_root: string;
   problems: string[];

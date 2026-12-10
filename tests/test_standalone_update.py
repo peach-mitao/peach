@@ -773,6 +773,52 @@ class StandaloneUpdateTests(unittest.TestCase):
                 for folder in (self.root / "dist", output, target):
                     shutil.rmtree(folder)
 
+    def test_space_estimate_counts_downloads_the_staged_program_and_the_helper_copy(self):
+        target = self.root / "installed"
+        (target / "_internal").mkdir(parents=True)
+        (target / "tools").mkdir()
+        (target / "Peach.exe").write_bytes(b"x" * 100)
+        (target / "_internal/python.dll").write_bytes(b"x" * 1000)
+        (target / "tools/ffmpeg.exe").write_bytes(b"x" * 5000)
+        release = {"asset_size": 300, "delta": {"size": 50}}
+        # 暂存程序按整个现装目录算，助手只复制 Peach.exe 与 _internal。
+        self.assertEqual(update.required_space(release, target), 300 + 50 + 6100 + 1100 + update.SPACE_MARGIN)
+
+    def test_insufficient_space_stops_before_any_download_and_names_the_disk(self):
+        source, output, manifest, target, archive, release = self.release_fixture()
+        usage = shutil.disk_usage(self.root)._replace(free=1 << 20)
+        with patch.object(update.shutil, "disk_usage", return_value=usage):
+            state, requests = self.prepare_fixture(target, output, release)
+        self.assertEqual(state["state"], "error", state)
+        self.assertEqual(state["message_code"], "errors.standaloneUpdate.notEnoughSpace")
+        self.assertEqual(state["message_params"]["path"], str(target.parent))
+        self.assertEqual(state["message_params"]["free"], "1 MB")
+        self.assertEqual(requests, [])
+        self.assertEqual(list(target.parent.glob(f".{target.name}-update-*")), [])
+        self.assertEqual((target / "Peach.exe").read_bytes(), b"old application")
+
+    def test_disk_full_while_downloading_removes_the_unfinished_transaction(self):
+        import errno
+        source, output, manifest, target, archive, release = self.release_fixture()
+        with patch.object(update, "_preferred_package",
+                          side_effect=OSError(errno.ENOSPC, "No space left on device")):
+            state, _requests = self.prepare_fixture(target, output, release)
+        self.assertEqual(state["state"], "error", state)
+        self.assertEqual(state["message_code"], "errors.standaloneUpdate.diskFull")
+        self.assertEqual(state["message_params"]["path"], str(target.parent))
+        self.assertEqual(list(target.parent.glob(f".{target.name}-update-*")), [])
+        self.assertEqual((target / "Peach.exe").read_bytes(), b"old application")
+
+    def test_windows_disk_full_codes_count_as_a_full_disk(self):
+        import errno
+        for code in (39, 112):
+            error = OSError(errno.EIO, "disk full")
+            error.winerror = code
+            self.assertTrue(update.disk_full(error))
+        self.assertTrue(update.disk_full(OSError(errno.ENOSPC, "No space left on device")))
+        self.assertFalse(update.disk_full(OSError(errno.EACCES, "denied")))
+        self.assertFalse(update.disk_full(ValueError("not an OS error")))
+
     def test_supported_older_clients_can_install_this_release(self):
         """旧版本标签里的更新代码原样读这一版的发布条目与更新包（ADR-0120）。"""
         from scripts import update_compat

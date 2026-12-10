@@ -4,7 +4,6 @@ import type { FormEvent } from 'react';
 import { DeleteIcon } from '../components/action-icons';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/base/buttons/button';
-import { Checkbox } from '@/components/base/checkbox/checkbox';
 import { Input } from '@/components/base/input/input';
 import { Switch } from '@/components/base/switch/switch';
 import { apiGet, apiSend } from '../../api';
@@ -20,7 +19,7 @@ import { useFieldValidation } from './field-validation';
 const URL = '/api/configuration/indexers';
 interface Indexer {
   key: string; name: string; url: string; enabled: boolean; api_key_set: boolean;
-  api_key?: string; clear_api_key?: boolean;
+  api_key?: string;
 }
 interface State { indexers: Indexer[]; max_indexers: number }
 type IndexerField = 'name' | 'url' | 'api_key';
@@ -29,7 +28,7 @@ const fieldKey = (row: Indexer, field: IndexerField) => `${row.key}-${field}`;
 
 function indexerError(field: IndexerField, raw: string) {
   const value = raw.trim();
-  if (field === 'name') return !value || value.length > 80 ? serverLabel('errors.resourceSearch.invalidIndexerName', '') : '';
+  if (field === 'name') return value.length > 80 ? serverLabel('errors.resourceSearch.invalidIndexerName', '') : '';
   if (field === 'api_key') return value.length > 512 || /\s/.test(value)
     ? serverLabel('errors.resourceSearch.invalidApiKey', '') : '';
   if (value.length <= 2048 && /^https?:\/\/[^/?#@\\\s]+/i.test(value) && !/[?#\\\s]/.test(value)) {
@@ -58,9 +57,9 @@ function hostOf(url: string): string {
 
 function IndexerSummary({ row, index }: { row: Indexer; index: number }) {
   const facts = [row.url ? hostOf(row.url) : t('settings:indexers.noUrl'), row.enabled ? t('settings:shared.enabled') : t('settings:shared.disabled'),
-    row.api_key_set && !row.clear_api_key ? t('settings:indexers.apiKeySaved') : row.api_key ? t('settings:indexers.apiKeyUnsaved') : t('settings:indexers.noApiKey')];
+    row.api_key_set ? t('settings:indexers.apiKeySaved') : row.api_key ? t('settings:indexers.apiKeyUnsaved') : t('settings:indexers.noApiKey')];
   return <span className="flex min-w-0 items-baseline gap-3">
-    <span className="shrink-0 text-text-primary">{row.name || t('settings:indexers.defaultName', { index: index + 1 })}</span>
+    <span className="shrink-0 text-text-primary">{row.name || hostOf(row.url) || t('settings:indexers.defaultName', { index: index + 1 })}</span>
     <span className="truncate text-body-2-regular text-text-secondary">{facts.join(' · ')}</span>
   </span>;
 }
@@ -124,17 +123,19 @@ function IndexerForm({ initial, receipt }: { initial: State; receipt(message: st
               summary={<IndexerSummary row={row} index={index} />}>
               <div className="flex min-w-0 flex-col gap-4">
                 <Input label={t('settings:shared.name')} aria-label={t('settings:indexers.nameLabel', { index: index + 1 })} maxLength={80}
-                  isDisabled={Boolean(action.busy)} {...input(row, 'name')} />
+                  placeholder={row.url ? hostOf(row.url) : t('settings:shared.endpointNameHint')} isDisabled={Boolean(action.busy)} {...input(row, 'name')} />
                 <Input label={t('settings:indexers.torznabUrl')} aria-label={t('settings:indexers.torznabUrlLabel', { index: index + 1 })} type="url"
                   autoComplete="off" placeholder={t('settings:indexers.urlPlaceholder')} isDisabled={Boolean(action.busy)} {...input(row, 'url')} />
                 <div className="flex min-w-0 flex-col gap-2">
                   <Input label="API key" aria-label={t('settings:indexers.apiKeyLabel', { index: index + 1 })} type="password" autoComplete="new-password"
                     placeholder={row.api_key_set ? t('settings:shared.savedLeaveBlank') : undefined}
                     isDisabled={Boolean(action.busy)} {...input(row, 'api_key')} />
-                  {row.api_key_set ? <Checkbox isSelected={Boolean(row.clear_api_key)}
-                    isDisabled={Boolean(action.busy)} onChange={(clear_api_key) => update(row.key, { clear_api_key })}>
+                  {row.api_key_set ? <Button className="self-start" type="button" variant="secondary" size="small"
+                    disabled={Boolean(action.busy)} onClick={() => void action.run('removeKey',
+                      signal => apiSend(URL, { action:'remove_api_key', key:row.key }, 'POST', signal),
+                      () => { update(row.key, { api_key_set:false }); receipt(t('settings:indexers.keyRemoved')); })}>
                     {t('settings:indexers.clearApiKey')}
-                  </Checkbox> : null}
+                  </Button> : null}
                 </div>
                 <div className="flex min-h-10 items-center justify-between gap-3">
                   <Switch isSelected={row.enabled} isDisabled={Boolean(action.busy)}

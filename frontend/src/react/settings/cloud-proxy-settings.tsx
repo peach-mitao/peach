@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
 import { Select, SelectItem } from '../components/select';
-import { Checkbox } from '@/components/base/checkbox/checkbox';
+import { confirmModal } from '@peach/legacy/ui';
 import { LinkButton } from '@/components/base/buttons/link-button';
 import { apiGet, apiSend } from '../../api';
 import { serverLabel } from '../../core/server-text';
@@ -20,7 +20,7 @@ export const CLOUD_PROXIES_URL = '/api/configuration/cloud-proxies';
 type Mode = 'direct' | 'system' | 'http' | 'socks5' | 'unknown';
 interface ProxyValue {
   mode: Mode; host: string; port: number; username: string; password_set: boolean;
-  password?: string; clear_password?: boolean;
+  password?: string;
 }
 interface Account {
   id: string; name: string; cloud: string; path: string; revision: string; writable: boolean;
@@ -110,6 +110,7 @@ function ProxyAccount({ initial, receipt, onDirty, onSaved, onSaving }: {
   initial: Account; receipt(message: string): void; onDirty(): void; onSaved(account: Account): void; onSaving(saving: boolean): void;
 }) {
   const [account, setAccount] = useState(initial);
+  const stored = useRef(initial);
   const [changed, setChanged] = useState<ProxyKind[]>([]);
   const [ports, setPorts] = useState<Partial<Record<ProxyKind, string>>>({});
   const validation = useFieldValidation<ProxyField>();
@@ -121,6 +122,22 @@ function ProxyAccount({ initial, receipt, onDirty, onSaved, onSaving }: {
     onDirty();
   };
   const port = (kind: ProxyKind) => ports[kind] ?? String(account[kind].port || '');
+  const removePassword = (kind: ProxyKind, label: string) => void confirmModal({
+    title: t('settings:cloudProxy.clearPassword'), confirmLabel: t('settings:cloudProxy.clearPassword'),
+    body: [name, label, stored.current[kind].host].join(' · '), danger: true,
+    onConfirm: async () => {
+      onSaving(true);
+      try {
+        const result = await apiSend<Account>(CLOUD_PROXIES_URL, {
+          id: account.id, revision: stored.current.revision, remove_password: kind,
+        });
+        stored.current = result;
+        setAccount(current => ({ ...current, revision: result.revision,
+          [kind]: { ...current[kind], password_set: false } }));
+        receipt(t('settings:cloudProxy.passwordRemoved'));
+      } finally { onSaving(false) }
+    },
+  });
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const errors: Partial<Record<ProxyField, string>> = {};
@@ -147,6 +164,7 @@ function ProxyAccount({ initial, receipt, onDirty, onSaved, onSaving }: {
     {(['data', 'api'] as const).map(kind => <ProxyEditor key={kind} kind={kind}
       label={t(kind === 'data' ? 'settings:cloudProxy.dataProxy' : 'settings:cloudProxy.apiProxy')}
       value={account[kind]} port={port(kind)} validation={validation} disabled={!account.writable || Boolean(action.busy)}
+      onRemovePassword={label => removePassword(kind, label)}
       onChange={value => edit(kind, value)} onPortChange={raw => { setPorts(current => ({ ...current, [kind]: raw })); edit(kind, account[kind]); }} />)}
     {!account.writable ? <Help>{t('settings:cloudProxy.needsWritePermission')}</Help> : null}
     {action.error ? <Note tone="error" title={t('settings:shared.notSaved')}>{action.error}</Note> : null}
@@ -154,10 +172,10 @@ function ProxyAccount({ initial, receipt, onDirty, onSaved, onSaving }: {
   </form>;
 }
 
-function ProxyEditor({ kind, label, value, port, disabled, validation, onChange, onPortChange }: {
+function ProxyEditor({ kind, label, value, port, disabled, validation, onChange, onPortChange, onRemovePassword }: {
   kind: ProxyKind; port: string; validation: ReturnType<typeof useFieldValidation<ProxyField>>;
   label: string; value: ProxyValue; disabled: boolean; onChange(value: ProxyValue): void;
-  onPortChange(raw: string): void;
+  onPortChange(raw: string): void; onRemovePassword(label: string): void;
 }) {
   const proxy = customProxy(value);
   const host = `${kind}-host` as const;
@@ -189,8 +207,8 @@ function ProxyEditor({ kind, label, value, port, disabled, validation, onChange,
         <Input label={t('settings:cloudProxy.username', { label })} value={value.username} autoComplete="off" isDisabled={disabled} onChange={username => onChange({ ...value, username })} />
         <Input label={t('settings:cloudProxy.password', { label })} type="password" value={value.password || ''} autoComplete="new-password" isDisabled={disabled}
           placeholder={value.password_set ? t('settings:shared.savedLeaveBlank') : t('settings:shared.optional')} onChange={password => onChange({ ...value, password })} />
-        {value.password_set ? <Checkbox isSelected={Boolean(value.clear_password)} isDisabled={disabled}
-          onChange={clear_password => onChange({ ...value, clear_password })}>{t('settings:cloudProxy.clearPassword')}</Checkbox> : null}
+        {value.password_set ? <Button size="small" variant="secondary" disabled={disabled}
+          onClick={() => onRemovePassword(label)}>{t('settings:cloudProxy.clearPassword')}</Button> : null}
       </Disclosure>
     </> : null}
   </div>;

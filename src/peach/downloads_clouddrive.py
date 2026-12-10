@@ -112,22 +112,40 @@ def open_channel(address: str) -> grpc.Channel:
             if secure else grpc.insecure_channel(target))
 
 
-def answers(address: str, *, timeout: float = PROBE_TIMEOUT) -> bool:
-    """不带令牌调 `GetSystemInfo`，正常应答才算这个地址上有 CloudDrive2。"""
+def public_info(address: str, *, timeout: float = PROBE_TIMEOUT):
+    """不带令牌读取系统就绪状态及服务公开的登录账号。"""
     request_type, response_type = _METHODS["GetSystemInfo"]
     with open_channel(address) as channel:
         stub = channel.unary_unary(
             SERVICE + "GetSystemInfo", request_serializer=request_type.SerializeToString,
             response_deserializer=response_type.FromString)
         try:
-            stub(request_type(), timeout=timeout)
+            return stub(request_type(), timeout=timeout)
         except grpc.RpcError:
-            return False
-    return True
+            return None
 
 
-def discover(addresses: tuple[str, ...] = LOCAL_ADDRESSES) -> str:
-    """按顺序试，返回第一个应答的地址；都不应答时报错并原样列出试过的地址。"""
+def verify_account(address, owner):
+    if owner:
+        info = public_info(address)
+        if not info or info.UserName != owner:
+            raise DownloadError("config", "errors.downloadRpc.cloudAccountChanged")
+
+
+def answers(address: str, *, timeout: float = PROBE_TIMEOUT) -> bool:
+    return public_info(address, timeout=timeout) is not None
+
+
+def local_address(addresses: tuple[str, ...] = LOCAL_ADDRESSES, *, preferred: str = "") -> str:
+    """只用匿名系统信息请求找本机服务，可在安装或启动后再次调用。"""
+    if preferred:
+        from .listening import is_loopback
+        try:
+            preferred = clean_address(preferred)
+            if is_loopback(urlsplit(preferred).hostname or ""):
+                addresses = tuple(dict.fromkeys((preferred, *addresses)))
+        except ValueError:
+            pass
     for address in addresses:
         try:
             normalized = clean_address(address)
@@ -135,6 +153,13 @@ def discover(addresses: tuple[str, ...] = LOCAL_ADDRESSES) -> str:
             continue
         if normalized and answers(normalized):
             return normalized
+    return ""
+
+
+def discover(addresses: tuple[str, ...] = LOCAL_ADDRESSES) -> str:
+    address = local_address(addresses)
+    if address:
+        return address
     raise DownloadError("network", "errors.downloadsClouddrive.noLocalAnswer", {"tried": list(addresses)})
 
 
@@ -507,7 +532,7 @@ def empty_report(address: str, problems: list[str] | None = None) -> dict:
     """
     problems = list(problems or ())
     return {"ok": not problems, "address": address, "permissions": [], "missing": [], "missing_codes": [],
-            "root": "", "folder": None, "quota": None, "suggested_target": None, "suggested_pikpak_root": "",
+            "root": "", "folder": None, "quota": None, "suggested_target": None, "target_choices": [], "suggested_pikpak_root": "",
             "problems": problems, "problem_codes": problem_codes(problems)}
 
 
@@ -619,16 +644,24 @@ def _suggest_target(report: dict, client: CloudDriveClient, probe: _PrefixProbe,
                     hints: Hints) -> str:
     """推一个 115 目标目录。目录存在才返回它，接着查离线与配额；不存在只报建议值。"""
     declared = _roots(hints, "115")
-    hits = sorted(probe.of_cloud(CLOUDS_115),
-                  key=lambda hit: (hit[0].root.casefold() not in declared, len(hit[0].prefix)))
+    hits = probe.of_cloud(CLOUDS_115)
     if not hits:
         known = [entry.prefix for entry in probe.prefixes]
         add_problem(report, Problem("labels.downloadsClouddrive.no115Prefix", {"known": known}) if known
                     else Problem("labels.downloadsClouddrive.noPrefixes"))
         return ""
-    candidate = f"{hits[0][0].prefix}/{SUGGESTED_FOLDER}"
-    if token_path(client.root, candidate) is None:
-        candidate = within_token_root(client.root, hits[0][0].prefix)
+    mapped = [hit for hit in hits if hit[0].root.casefold() in declared]
+    candidates = []
+    for entry, _ in mapped or hits:
+        candidate = f"{entry.prefix}/{SUGGESTED_FOLDER}"
+        if token_path(client.root, candidate) is None:
+            candidate = within_token_root(client.root, entry.prefix)
+        if candidate not in candidates:
+            candidates.append(candidate)
+    if len(candidates) != 1:
+        report["target_choices"] = candidates
+        return ""
+    candidate = candidates[0]
     found = client.find(candidate)
     exists = found is not None and found.isDirectory
     report["suggested_target"] = {"path": candidate, "exists": exists}
@@ -640,10 +673,13 @@ def _suggest_pikpak_root(report: dict, probe: _PrefixProbe, hints: Hints) -> Non
     declared = _roots(hints, "pikpak")
     if not declared:
         return
+    matches = set()
     for entry, found in probe.of_cloud(CLOUDS_PIKPAK):
         cloud_path = found.CloudAPI.path if found.CloudAPI.HasField("path") else ""
         at_root = found.isCloudRoot or (bool(cloud_path) and normalise_prefix(cloud_path) == entry.prefix)
         if at_root and entry.root.casefold() in declared:
-            report["suggested_pikpak_root"] = declared[entry.root.casefold()]
-            return
-    add_problem(report, Problem("labels.downloadsClouddrive.noPikpakRootPrefix"))
+            matches.add(declared[entry.root.casefold()])
+    if len(matches) == 1:
+        report["suggested_pikpak_root"] = matches.pop()
+    elif not matches:
+        add_problem(report, Problem("labels.downloadsClouddrive.noPikpakRootPrefix"))

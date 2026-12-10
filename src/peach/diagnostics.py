@@ -15,6 +15,7 @@ from contextlib import closing
 from . import __version__, access, distribution, interface_text, listening, settings_file
 from .ffmpeg import FFmpegResolver, binary_diagnostics
 from .health import inspect_database
+from .migrations import readonly_uri
 from .mount_reachability import MountReachability, PROBE_TIMEOUT
 
 #: 诊断项的显示名、原因与修法都是 `labels.diagnostics` 下的 code（ADR-0159）。
@@ -212,7 +213,7 @@ def port_status(host, port):
 
 def recent_failure(path):
     try:
-        with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=1)) as connection:
+        with closing(sqlite3.connect(readonly_uri(path.resolve()), uri=True, timeout=1)) as connection:
             connection.execute("PRAGMA query_only=ON")
             row = connection.execute("SELECT id,finished_at FROM task_run WHERE status='failed' "
                                      "ORDER BY finished_at DESC,id DESC LIMIT 1").fetchone()

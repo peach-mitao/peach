@@ -3,7 +3,8 @@
  * 画哪一种由服务端判定后经 `data-mode` 交进来，页面不自己猜：没有这个键是有访问策略的部署，框里填
  * 访问密码；`legacy` 是还没有访问策略的非 Docker 部署，框里填自动生成的访问口令，下面一句说用
  * `peach token` 查看；`setup` 是 Docker 还没有访问策略、来源是本机或局域网，换成访问设置；`denied`
- * 是同样情况但来源不满足，先说去哪里打开，再给访问口令登录（ADR-0149）。
+ * 是同样情况但来源不满足，先说去哪里打开，再给访问口令登录（ADR-0149）。有访问密码时，框下折叠一段
+ * 「忘记访问密码」：同一个框也收访问口令，登录后在配置页重设，`data-docker` 决定给哪条查看命令。
  *
  * 表单是原生提交：`POST /login` 收 `token`、`next`，勾选「保持登录」时多带 `days=30`，会话 cookie 由它的
  * 303 设下，页面不经脚本发请求。口令不对（401）、尝试太多（429）、保持登录时间不合法（400）时服务端
@@ -58,21 +59,31 @@ function LoginForm({ data }: { data: PageData }) {
         <div className="flex min-w-0 flex-col gap-2">
           <Input id="login-token" label={token ? t('shell:login.accessToken') : t('shell:shared.accessPassword')} name="token" type="password" maxLength={256}
             autoComplete="current-password" autoFocus={data.mode !== 'denied'} isRequired
-            {...(token ? { value } : {})} isInvalid={reason ? true : undefined}
-            onChange={next => { if (token) setValue(next); setReason(''); }}
+            value={value} isInvalid={reason ? true : undefined}
+            onChange={next => { setValue(next); setReason(''); }}
             hint={reason ? <span role="alert">{reason}</span> : token ? t(data.mode === 'denied' ? 'shell:login.tokenHintDocker' : 'shell:login.tokenHintLocal') : undefined} />
+          <input type="file" hidden ref={picker} onChange={event => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = '';
+            void readToken(file);
+          }} />
           {token ? <>
-            <input type="file" hidden ref={picker} onChange={event => {
-              const file = event.currentTarget.files?.[0];
-              event.currentTarget.value = '';
-              void readToken(file);
-            }} />
             <div><Button type="button" size="small" variant="secondary" onClick={() => picker.current?.click()}>
               {t('shell:login.chooseTokenFile')}</Button></div>
             <details><summary className="cursor-pointer text-body-2-regular text-text-secondary">{t('shell:login.terminalHelp')}</summary>
               <div className="mt-2"><CommandBlock command={data.mode === 'denied' ? 'docker compose exec peach peach token' : 'peach token'} /></div>
             </details>
-          </> : null}
+          </> : (
+            <details><summary className="cursor-pointer text-body-2-regular text-text-secondary">{t('shell:login.forgotPassword')}</summary>
+              <div className="mt-2 flex flex-col gap-2">
+                <p className="text-body-2-regular text-text-secondary">
+                  {t(data.docker === 'true' ? 'shell:login.forgotPasswordHelpDocker' : 'shell:login.forgotPasswordHelpLocal')}</p>
+                <div><Button type="button" size="small" variant="secondary" onClick={() => picker.current?.click()}>
+                  {t('shell:login.chooseTokenFile')}</Button></div>
+                <CommandBlock command={data.docker === 'true' ? 'docker compose exec peach peach token' : 'peach token'} />
+              </div>
+            </details>
+          )}
         </div>
         <input type="hidden" name="next" value={data.next || '/'} />
         <Checkbox name="days" value="30" defaultSelected>{t('shell:login.staySignedIn')}</Checkbox>

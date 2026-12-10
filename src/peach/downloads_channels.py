@@ -8,10 +8,12 @@ from pathlib import PureWindowsPath
 
 from google.protobuf.empty_pb2 import Empty
 
+from . import download_profiles
 from .downloads import (
-    CLOUDDRIVE_CREDENTIAL, PIKPAK_CREDENTIAL, QBITTORRENT_CREDENTIAL, DownloadError, Problem,
+    PIKPAK_CREDENTIAL, QBITTORRENT_CREDENTIAL, LOCAL_PROVIDER_LABELS, DownloadError, Problem,
 )
-from .downloads_clouddrive import CloudDriveClient, PROBE_TIMEOUT, legacy_cloud_path, token_path, within_token_root
+from .downloads_clouddrive import CloudDriveClient, PROBE_TIMEOUT, legacy_cloud_path, token_path, verify_account, within_token_root
+from .downloads_rpc_settings import RPC_PROVIDERS, read_client
 from .media_sources import SOURCES
 from .clouddrive_proxy import media_remote_path
 from .push_discovery import normalise_prefix
@@ -40,7 +42,11 @@ class LibraryChannels:
         self._lock = threading.Lock()
         self._cached = None
 
-    def __call__(self):
+    def local_snapshot(self):
+        """储存 BT 设置时只重算本地状态，不为响应联系网盘。"""
+        return self.__call__(probe=False)
+
+    def __call__(self, *, probe=True):
         service = self.service
         config = service.config
         roots = {root_key(root): (location, root)
@@ -50,11 +56,12 @@ class LibraryChannels:
         names = {root_key(root): name for root, name in self.names().items()}
         problems = []
         try:
-            cloud = service.credentials.load(CLOUDDRIVE_CREDENTIAL)
+            cloud = download_profiles.active(service.credentials, "clouddrive2", config.clouddrive_address)
         except CredentialError:
             cloud = None
             problems.append(Problem("labels.downloadsChannels.clouddriveTokenUnreadable"))
-        token = str(cloud.values.get("token", "")) if cloud else ""
+        token = str(cloud.get("token", "")) if cloud else ""
+        owner = str(cloud.get("username", "")) if cloud else ""
         try:
             pikpak = service.credentials.describe(PIKPAK_CREDENTIAL)
         except CredentialError:
@@ -66,21 +73,36 @@ class LibraryChannels:
         except CredentialError:
             qb = None
         qb_values = dict(qb.values) if qb else {}
-        qb_secret = (str(qb_values.get("username", "")) + "\0" + str(qb_values.get("password", ""))).encode()
-        fingerprint = (repr(config.payload()), repr(roots), repr(prefixes), repr(names),
+        qb_secret = (str(qb_values.get("username", "")) + "\0" + str(qb_values.get("password", "")) + "\0" + str(qb_values.get("anonymous", ""))).encode()
+        local_clients = {}
+        for key in RPC_PROVIDERS:
+            try:
+                values = read_client(service.credentials, key)
+            except DownloadError as error:
+                problems.append(Problem.of(error))
+                continue
+            if values.get("address") and values.get("save_path") and values.get("media_root"):
+                local_clients[key] = (values["media_root"], values["save_path"])
+        fingerprint = (tuple(local_clients.items()), repr(config.payload()), repr(roots), repr(prefixes), repr(names),
                        repr(getattr(service.landing, "mounts", {})), logged_in,
-                       hashlib.sha256(token.encode()).digest(),
+                       hashlib.sha256(token.encode()).digest(), owner,
                        hashlib.sha256(qb_secret).digest(), tuple(problems))
         with self._lock:
             now = self.clock()
             if self._cached and self._cached[0] == fingerprint and now - self._cached[1] < 30:
                 return self._cached[2]
-            result = self._discover(config, roots, prefixes, names, token, logged_in)
+            result = self._discover(config, roots, prefixes, names, token if probe else "", logged_in, owner)
+            if not probe and self._cached:
+                result["providers"].extend(row for row in self._cached[2]["providers"] if row.get("kind") != "local"
+                                           and row["key"] != "pikpak")
+            for key, (root, path) in local_clients.items():
+                result["providers"].append(self._row(key, "local", root, path, names, kind="local", local_root=path))
             result["problems"] = list(dict.fromkeys((*problems, *result["problems"])))
-            self._cached = fingerprint, now, result
+            if probe:
+                self._cached = fingerprint, now, result
             return result
 
-    def _discover(self, config, roots, prefixes, names, token, logged_in):
+    def _discover(self, config, roots, prefixes, names, token, logged_in, owner=""):
         rows, problems = [], []
         channel_errors = {}
         direct_root = roots.get(root_key(config.pikpak_root)) if config.pikpak_root else None
@@ -89,6 +111,7 @@ class LibraryChannels:
         if roots and config.clouddrive_address and token:
             phase = 'connect'
             try:
+                verify_account(config.clouddrive_address, owner)
                 with self.client(config.clouddrive_address, token, timeout=PROBE_TIMEOUT) as client:
                     phase = 'token_permissions'
                     info = client.token_info()
@@ -167,12 +190,11 @@ class LibraryChannels:
                 and config.qbittorrent_media_root):
             return None
         try:
-            values = self.service.credentials.load(QBITTORRENT_CREDENTIAL)
+            values = download_profiles.active(self.service.credentials, "qbittorrent", config.qbittorrent_address)
         except CredentialError:
             problems.append(Problem("labels.downloadsChannels.qbittorrentCredentialsUnreadable"))
             return None
-        values = dict(values.values) if values else {}
-        if not str(values.get("username", "")) or not str(values.get("password", "")):
+        if not values.get("anonymous") and not (values.get("username") and values.get("password")):
             problems.append(Problem("labels.downloadsChannels.qbittorrentCredentialsMissing"))
             return None
         return True
@@ -220,8 +242,8 @@ class LibraryChannels:
              kind="cloud", local_root=""):
         from . import media_identity, settings_file
         name = names.get(root_key(root)) or PureWindowsPath(root).name or root
-        if key == "qbittorrent":
-            label = f"{name} · qBittorrent"
+        if key in LOCAL_PROVIDER_LABELS:
+            label = f"{name} · {LOCAL_PROVIDER_LABELS[key]}"
         else:
             label = name if name == SOURCES[source].name else f"{name} · {SOURCES[source].name}"
         return {"key": key, "source": source, "label": label, "configured": True,

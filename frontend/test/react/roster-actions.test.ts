@@ -24,6 +24,7 @@ describe('名册资料批量删除', () => {
     const action = rosterActions('performers', false).find((entry) => entry.key === 'delete')!;
     const items = [{ entity_id: 1, k: '资料甲', n: 2 }, { id: 2, k: '资料乙', n: 1 }];
     const confirmation = await action.confirm(items);
+    if (confirmation === 'use-undo') throw new Error('Deletion requires confirmation');
     expect(confirmation.items).toEqual(['资料甲', '资料乙']);
     expect(confirmation.body).toContain('3');
     expect(confirmation.choices?.map(choice => choice.key)).toEqual(['profile', 'trash', 'purge']);

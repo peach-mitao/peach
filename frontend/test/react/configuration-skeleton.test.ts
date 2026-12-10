@@ -40,6 +40,21 @@ describe('来源凭据骨架', () => {
     for (const row of required) expect(fields).toEqual(expect.arrayContaining(row.fields!));
   });
 
+  it('只在该来源上次可用浏览器登录时折起手动表单，兼容旧记录', () => {
+    const provider = CREDENTIAL_PROVIDERS.find(row => row.requirement === 'required' && row.browser_login)!;
+    const sourceRow = () => [...draw('来源与订阅').querySelectorAll('b')]
+      .find(name => name.textContent === provider.label)!.parentElement!.parentElement!;
+    rememberShape('credentials', { done: [] });
+    const manual = sourceRow();
+    expect(manual.querySelectorAll('.ui-configuration-skeleton-input')).toHaveLength(provider.fields!.length);
+    expect(manual.textContent).not.toContain('在浏览器登录并连接');
+    rememberShape('credentials', { done: [], browserLogin: [provider.provider] });
+    const browser = sourceRow();
+    expect(browser.querySelector('button')?.textContent).toContain('在浏览器登录并连接');
+    expect(browser.textContent).toContain('手动提供登录凭据');
+    expect(browser.querySelectorAll('.ui-configuration-skeleton-input')).toHaveLength(0);
+  });
+
   it('上次记下已配好的来源收起，其余照登记', () => {
     const [first] = CREDENTIAL_PROVIDERS.filter(row => row.requirement === 'required');
     rememberShape('credentials', { done: [first!.provider] });
@@ -111,11 +126,11 @@ describe('整页配置记下的结构', () => {
     access: { mode: 'password', revision: 'r' },
     tunnel: { enabled: false, state: 'stopped', url: '', error: '', available: true, mode: 'named', hostname: '', token_set: false, named_available: true },
     peach_proxy: { mode: 'proxy', proxy_saved: true, needs_selection: false },
-    downloads: { media_sources: ['local', 'pikpak'], pikpak_roots: ['/'], pikpak: { logged_in: true }, pikpak_browser: { available: false } },
+    downloads: { config: { clouddrive_address: '' }, media_sources: ['local', 'pikpak'], pikpak_roots: ['/'], pikpak: { logged_in: true }, pikpak_browser: { available: false } },
   } as unknown as ConfigurationData;
 
   it('从配置算出几块、哪种表单，不含任何值', () => {
-    expect(downloadsShape(data)).toEqual({ cloud: true, has115: false, pikpak: true, pikpakRoots: true, pikpakLoggedIn: true, browserLogin: false, localDownload: true });
+    expect(downloadsShape(data)).toEqual({ cloud: true, has115: false, pikpak: true, pikpakRoots: true, pikpakLoggedIn: true, browserLogin: false, localDownload: true, localFolderPicker: false });
     expect(networkShape(data)).toEqual({ port: false, addresses: 0, networkEditable: false, lan: false,
       proxyAddress: true, access: 'password', tunnelNamed: true, tunnelNamedMode: true, tunnelNote: false, apiToken: false });
     expect(maintenanceShape(data)).toMatchObject({ facts: ['版本', 'FFmpeg'], reporting: false, uninstall: false, storageRows: 0 });

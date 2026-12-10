@@ -25,5 +25,6 @@
   {"name": "area:tooling", "color": "bfd4f2", "description": "Tests, builds, CI and developer tooling / 测试、构建、持续集成与开发工具"},
   {"name": "status:needs-info", "color": "d876e3", "description": "Missing information; see maintainer questions / 缺少定位所需信息；见维护者具体问题"},
   {"name": "status:needs-verification", "color": "fbca04", "description": "Fix released; awaiting verification / 修复版本已发布，等待目标环境验证"},
-  {"name": "status:needs-template", "color": "e4e669", "description": "Missing template sections; closed until filled in / 未按模板填写，已自动关闭；补齐章节后重开"}
+  {"name": "status:needs-template", "color": "e4e669", "description": "Missing template sections; closed until filled in / 未按模板填写，已自动关闭；补齐章节后重开"},
+  {"name": "status:keep-open", "color": "0e8a16", "description": "Not closed automatically; maintainers follow up / 不自动关闭；维护者人工跟进"}
 ]

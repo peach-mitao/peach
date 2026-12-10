@@ -10,7 +10,8 @@ from pathlib import PurePosixPath, PureWindowsPath
 from google.protobuf.empty_pb2 import Empty
 
 from . import downloads_clouddrive_pb2 as pb
-from .downloads import CLOUDDRIVE_CREDENTIAL, DownloadError, DownloadSettings
+from .download_profiles import active as endpoint_values
+from .downloads import DownloadError, DownloadSettings
 from .downloads_clouddrive import CloudDriveClient
 from .follow_secrets import CredentialError, CredentialStore
 from .push_discovery import PushDiscoverySettings
@@ -30,8 +31,11 @@ def client_for(config, *, timeout=3):
     if not address:
         raise UserValueError("errors.clouddriveProxy.notConfigured")
     try:
-        credential = CredentialStore(config.directory('secrets')).load(CLOUDDRIVE_CREDENTIAL)
-        token = credential.require('token')[0] if credential else ''
+        values = endpoint_values(CredentialStore(config.directory('secrets')), 'clouddrive2', address)
+        token = values.get('token', '')
+        if token:
+            from .downloads_clouddrive import verify_account
+            verify_account(address, values.get('username'))
     except CredentialError:
         raise UserValueError("errors.clouddriveProxy.tokenUnreadable") from None
     return CloudDriveClient(address, token, timeout=timeout)
@@ -113,6 +117,8 @@ def _apply(target, value):
         raise UserValueError("errors.clouddriveProxy.clearPasswordNotBoolean")
     target.proxyType = MODES[mode]
     if mode in ('http', 'socks5'):
+        if (target.host, target.port, target.username) != (host, port, username):
+            target.ClearField('password')
         target.host, target.port, target.username = host, port, username
         if password:
             target.password = password
@@ -121,7 +127,9 @@ def _apply(target, value):
 
 
 def save(config, body):
-    if not isinstance(body, dict) or not any(key in body for key in ('api', 'data')):
+    remove = body.get('remove_password') if isinstance(body, dict) else None
+    edits = isinstance(body, dict) and any(key in body for key in ('api', 'data'))
+    if (not edits and remove not in ('api', 'data')) or (edits and remove is not None):
         raise UserValueError("errors.clouddriveProxy.chooseSettings")
     with _WRITE_LOCK, client_for(config) as client:
         permissions, apis = _accounts(client)
@@ -138,7 +146,9 @@ def save(config, body):
         if not hmac.compare_digest(str(body.get('revision', '')), _revision(client, api, current)):
             raise ProxyConflict("errors.clouddriveProxy.configChanged")
         for key, field in (('api', 'apiProxy'), ('data', 'dataProxy')):
-            if key in body:
+            if remove == key:
+                getattr(current, field).ClearField('password')
+            elif key in body:
                 _apply(getattr(current, field), body[key])
         client.call('SetCloudAPIConfig', pb.SetCloudAPIConfigRequest(
             cloudName=api.name, userName=api.userName, config=current), 'saveProxy')

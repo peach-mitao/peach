@@ -119,9 +119,9 @@ function ConfigurationGroups(
     || networkKeys.some(key => data.section_errors?.[key]));
   const downloads = data.downloads;
   const groups: Group[] = [
-    { id: 'library', title: CONFIGURATION_SECTIONS.library, body: () => <>
+    { id: 'library', title: CONFIGURATION_SECTIONS.library, body: active => <>
       {issues(['media_sources', 'library_count', 'mount_dependencies'])}
-      <MediaSettings {...group} />
+      <MediaSettings {...group} active={active} />
     </> },
     { id: 'sources', title: CONFIGURATION_SECTIONS.subscriptions, body: active => <SourceSettings {...group} active={active} issues={issues(['entry_links'])} /> },
     { id: 'ai', title: CONFIGURATION_SECTIONS.ai, body: active => <AILibrarySettings active={active} receipt={receipt} /> },

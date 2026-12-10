@@ -440,7 +440,7 @@ class FastApiContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.client.get(endpoint)).status_code, 401)
         endpoint += "?t=secret"
         initial = await self.client.get(endpoint)
-        default = {"precompute": False, "loudness_idle": False, "previews_idle": False,
+        default = {"precompute": False, "loudness_idle": False, "playback_cache_idle": False, "previews_idle": False,
                    "timeline_idle": False, "images_idle": False, "precompute_idle": False, "window": None}
         self.assertEqual(initial.json(), default)
         malformed = await self.client.post(endpoint, json={"precompute": "true"})
@@ -467,9 +467,10 @@ class FastApiContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.app.state.loudness_queue.first()[0], "1")
         window = {"start": "22:00", "end": "06:00"}
         changed = await self.client.post(endpoint, json={
-            "window": window, "previews_idle": True, "timeline_idle": True,
+            "window": window, "playback_cache_idle": True, "previews_idle": True, "timeline_idle": True,
         })
-        selected = {**default, "precompute": True, "window": window, "previews_idle": True, "timeline_idle": True}
+        selected = {**default, "precompute": True, "window": window, "playback_cache_idle": True,
+                    "previews_idle": True, "timeline_idle": True}
         self.assertEqual(changed.json(), selected)
         for bad_window in ({"start": "25:00", "end": "06:00"}, {"start": "06:00", "end": "06:00"}, {}, []):
             self.assertEqual((await self.client.post(endpoint, json={
@@ -568,12 +569,13 @@ class FastApiContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.client.get('/api/client-updates?t=secret')).json()['ledger_migration'], {'state': 'idle'})
 
     async def test_userscript_update_snapshot_uses_scoped_token_without_a_movie_code(self):
-        with patch.object(self.app.state.jav_browser, 'authorized', side_effect=lambda token: token == 'script-token'):
+        with patch.object(self.app.state.jav_browser, 'authorized', side_effect=lambda token: token == 'script-token'), \
+                patch('peach.routes_jav_browser.public_userscript_version', return_value='0.7.23'):
             denied = await self.client.get('/api/jav-browser/updates?t=secret')
             self.assertEqual(denied.status_code, 401)
             accepted = await self.client.get('/api/jav-browser/updates', headers={'Authorization':'Bearer script-token'})
         self.assertEqual(accepted.status_code, 200)
-        self.assertIn('userscript', accepted.json())
+        self.assertEqual(accepted.json()['userscript']['version'], '0.7.23')
         self.assertIn('no-store', accepted.headers['cache-control'])
 
     async def test_retry_activates_stopped_workers_before_dispatching_repairs(self):
@@ -4101,7 +4103,7 @@ class FastApiContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(playlist.text.count("#EXTINF:"), 3)
 
     async def test_browser_reported_hevc_decoding_plays_the_original(self):
-        """浏览器报能解 HEVC：计划回 Range，`/stream` 地址带上同一份能力；只差音轨时标成换封装。"""
+        """HEVC 能直放时走 Range；需要转换音轨时先分段，有可用整片缓存后走 Range。"""
         from peach.ffmpeg import BinaryChoice
         from peach.transcodes import _MediaProfile
         service = self.app.state.transcode_service
@@ -4112,16 +4114,22 @@ class FastApiContractTests(unittest.IsolatedAsyncioTestCase):
                     patch.object(service, "_probe",
                                  return_value=_MediaProfile("hevc", "yuv420p", audio, 13.5, codec_tag="hvc1")):
                 service._native_profiles.clear()
-                plan = (await self.client.get(
-                    "/api/stream-plan?id=1&session=s&decode=hevc,hevc10,bogus&t=secret")).json()
+                request = "/api/stream-plan?id=1&session=s&decode=hevc,hevc10,bogus&t=secret"
+                plan = (await self.client.get(request)).json()
+                if audio == "ac3":
+                    self.assertEqual(plan["protocol"], "hls")
+                    cached = service._cache_target(1, self.media_file.stat(), 0, copy=True)
+                    cached.parent.mkdir(parents=True, exist_ok=True)
+                    cached.write_bytes(b"cached MP4")
+                    plan = (await self.client.get(request)).json()
                 self.assertEqual((plan["protocol"], plan["reason"]), ("range", reason))
                 self.assertEqual(plan["src"], "/stream?id=1&session=s&decode=hevc,hevc10")
                 service._native_profiles.clear()
                 plain = (await self.client.get("/api/stream-plan?id=1&session=s&t=secret")).json()
                 self.assertEqual(plain["protocol"], "hls")
 
-    async def test_transport_stream_with_h264_is_remuxed_without_reporting_capabilities(self):
-        """`.ts` 里是 H.264：不报解码能力也走整片换封装（Range），HEVC 没报能力仍走转码分片。"""
+    async def test_transport_stream_uses_segments_until_a_decodable_copy_is_cached(self):
+        """TS 可以分段起播，整片缓存只交给能解相应视频编码的浏览器。"""
         ts = self.media_root / "recording.ts"
         ts.write_bytes(b"ts-source")
         con = sqlite3.connect(self.db)
@@ -4141,10 +4149,19 @@ class FastApiContractTests(unittest.IsolatedAsyncioTestCase):
                     patch.object(service.resolver, "ffprobe", return_value=BinaryChoice(Path("ffprobe"), "test")), \
                     patch.object(service, "_probe", return_value=_MediaProfile(codec, "yuv420p", "aac", 13.5)):
                 service._native_profiles.clear()
-                plan = (await self.client.get("/api/stream-plan?id=4&session=s&t=secret")).json()
+                request = "/api/stream-plan?id=4&session=s&t=secret"
+                cached = service._cache_target(4, ts.stat(), 0, copy=True)
+                cached.unlink(missing_ok=True)
+                cold = (await self.client.get(request)).json()
+                self.assertEqual(cold["protocol"], "hls")
+                cached.parent.mkdir(parents=True, exist_ok=True)
+                cached.write_bytes(b"cached MP4")
+                plan = (await self.client.get(request)).json()
                 self.assertEqual(plan["protocol"], protocol)
                 if reason:
-                    self.assertEqual((plan["reason"], plan["src"]), (reason, "/stream?id=4&session=s"))
+                    self.assertEqual((plan["reason"], plan["mime_type"]), (reason, "video/mp4"))
+                    streamed = await self.client.get(plan["src"] + "&t=secret", headers={"Range": "bytes=0-5"})
+                    self.assertEqual((streamed.status_code, streamed.content), (206, b"cached"))
 
     async def test_unprobeable_file_without_duration_gets_range_and_a_404_playlist(self):
         """moov 缺失的文件 ffprobe 读不出、账本也没时长：计划回 Range，播放列表回 404，不是 500。"""
@@ -5078,11 +5095,12 @@ PUBLIC_ROUTES = {
     # 登录页自己。要口令才能打开输入口令的那一页，就没有人能登录了。
     ("GET", "/login"),
     ("POST", "/login"),
-    # 首次运行页的读题与提交。这台机器那时还没有口令可验；两条共用
+    # 首次运行页的读题、挂载软件状态与提交。这台机器还没有口令可验；这些入口共用
     # `routes_pages._setup_guard`：已配置过就 404、非回环调用方 403、独立包的非回环
     # 主机名 403；提交再看 Origin（403）与设置文件已存在（409）。配置完成后读题也是 404，
     # 平台、打包形态与挂载软件这些运行事实不外露。
     ("GET", "/api/setup/questions"),
+    ("GET", "/api/setup/mount-dependencies"),
     ("POST", "/api/setup"),
     ("POST", "/api/setup/restore"),
     # Docker 首次访问设置的提交（ADR-0149）。这时还没有访问策略，没有密码可验；只在 Docker 且

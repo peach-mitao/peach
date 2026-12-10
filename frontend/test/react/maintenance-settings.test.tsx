@@ -335,15 +335,14 @@ describe('检查更新', () => {
   });
 });
 
-it('卸载默认保留数据，勾选完全卸载后确认文案点名要删的东西，受理后锁住', async () => {
+it('卸载确认列出两种范围，按住对应操作后只提交所选范围', async () => {
   const modal = vi.spyOn(legacyUi, 'confirmModal');
   const fetcher = fetchMock(200, { message: 'Peach 将在几秒后退出并卸载。' });
   vi.stubGlobal('fetch', fetcher);
   const host = await mount(<UninstallSettings uninstall={uninstall} receipt={vi.fn()} />);
   const area = host.querySelector('#uninstallPeach')!;
   expect(area.textContent).toContain('原始媒体文件保留');
-  const full = area.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-  expect(full.checked).toBe(false);
+  expect(area.querySelector('input[type="checkbox"]')).toBeNull();
   const toggle = buttonNamed('数据目录', area)!;
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
   await click(toggle);
@@ -353,13 +352,12 @@ it('卸载默认保留数据，勾选完全卸载后确认文案点名要删的�
   expect([...paths.querySelectorAll('button[aria-label="查看文件位置"]')]).toHaveLength(2);
   await click(buttonNamed('卸载 Peach', area));
   expect(modal.mock.calls[0]?.[0]).toMatchObject({ title: '卸载 Peach', danger: true, confirmLabel: '卸载 Peach' });
-  expect(String(modal.mock.calls[0]?.[0].body)).toContain('设置、本地数据库、观看记录与缓存保留');
+  const options = modal.mock.calls[0]![0];
+  expect(options.choices?.map(choice => [choice.key, choice.holdToConfirm])).toEqual([['app', true], ['full', true]]);
+  expect(options.choices?.[0]?.description).toContain('观看记录与缓存保留');
+  expect(options.choices?.[1]?.description).toContain('凭据和缓存');
   expect(fetcher).not.toHaveBeenCalled();
-  await click(full);
-  await click(buttonNamed('卸载 Peach', area));
-  const options = modal.mock.calls[1]![0];
-  expect(String(options.body)).toContain('凭据和缓存');
-  await act(async () => { await options.onConfirm?.(); });
+  await act(async () => { await options.choices?.[1]?.onConfirm(); });
   expect(sentBody(fetcher)).toEqual({ delete_data: true, confirmation: 'uninstall-peach' });
   expect(area.querySelector('[role="status"]')?.textContent).toBe('Peach 将在几秒后退出并卸载。');
   expect(buttonNamed('卸载 Peach', area)?.disabled).toBe(true);

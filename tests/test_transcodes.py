@@ -456,13 +456,16 @@ class TranscodeServiceTests(unittest.TestCase):
                     self.assertEqual(video, "libx264")
                     self.assertFalse(name.endswith("-copy.mp4"), name)
 
-    def test_transport_stream_with_decodable_video_is_remuxed_not_reencoded(self):
+    def test_containers_with_decodable_video_reuse_a_remux_cache(self):
         """`.ts` 一类只是容器浏览器不认：探到解得了的视频就整片换封装，产物走 `-copy` 缓存。"""
         cases = (
             # (后缀, 视频编码, 像素格式, decode, 换封装)
             (".ts", "h264", "yuv420p", frozenset(), True),
             (".m2ts", "h264", "yuv420p", frozenset(), True),
             (".mts", "hevc", "yuv420p", frozenset({"hevc"}), True),
+            (".mkv", "h264", "yuv420p", frozenset(), True),
+            (".avi", "h264", "yuv420p", frozenset(), True),
+            (".mov", "hevc", "yuv420p10le", frozenset({"hevc", "hevc10"}), True),
             (".ts", "hevc", "yuv420p", frozenset(), False),
             (".ts", "mpeg2video", "yuv420p", frozenset({"hevc"}), False),
         )
@@ -488,9 +491,55 @@ class TranscodeServiceTests(unittest.TestCase):
                 if remux:
                     self.assertEqual(len(encodes), 1)
                     self.assertEqual(encodes[0][encodes[0].index("-c:a") + 1], "copy")
+                    self.assertTrue(service.has_cached_remux(5, source.stat()))
+                    source.write_bytes(b"changed source")
+                    self.assertFalse(service.has_cached_remux(5, source.stat()))
 
-    def test_sessionless_transport_stream_probes_but_never_remuxes(self):
-        """悬停预览打不带会话的 `/stream`：`.ts` 只跑只读探测，缺缓存就拒绝，不起换封装。"""
+    def test_foreground_playback_interrupts_idle_remux_and_discards_the_partial_copy(self):
+        from unittest.mock import Mock
+        from peach.transcodes import _MediaProfile
+        from peach.web_idle_work import _IdleRemuxSession
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            source = root / "movie.mkv"
+            source.write_bytes(b"video")
+            service = TranscodeService(_Resolver(root / "ffmpeg.exe", root / "ffprobe.exe"), root / "cache")
+            idle = threading.Event()
+            idle.set()
+            process = Mock(returncode=None)
+
+            def start(command, **_kwargs):
+                Path(command[-1]).write_bytes(b"partial")
+                idle.clear()
+                process.communicate.side_effect = [subprocess.TimeoutExpired(command, 0.5), (b"", b"")]
+                return process
+
+            with patch.object(service, "_probe", return_value=_MediaProfile("h264", "yuv420p", "aac")), \
+                    patch("peach.transcodes.subprocess.Popen", side_effect=start):
+                with self.assertRaises(TranscodeCancelled):
+                    service.browser_path(5, source, session="idle-remux", registry=_IdleRemuxSession(idle.is_set),
+                                         remux_only=True)
+            process.kill.assert_called_once_with()
+            self.assertFalse(list(service.cache_root.iterdir()))
+
+    def test_idle_remux_failure_leaves_no_cache_and_never_reencodes_video(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            source = root / "movie.mkv"
+            source.write_bytes(b"source")
+            service = TranscodeService(_Resolver(root / "ffmpeg.exe", root / "ffprobe.exe"), root / "cache")
+            commands = []
+            streams = [{"codec_type": "video", "codec_name": "h264", "pix_fmt": "yuv420p"}]
+            with patch("peach.transcodes.subprocess.Popen", side_effect=_media_process(commands, streams, fail=lambda _: True)):
+                with self.assertRaises(TranscodeUnavailable):
+                    service.browser_path(5, source, remux_only=True)
+            encodes = [command for command in commands if "-c:v" in command]
+            self.assertEqual([command[command.index("-c:v") + 1] for command in encodes], ["copy"])
+            self.assertFalse(list(service.cache_root.iterdir()))
+
+    def test_sessionless_transport_stream_skips_media_reads_on_a_cold_cache(self):
+        """悬停预览缺缓存时只取文件状态，跳过媒体探测和转换。"""
         from peach.transcodes import TranscodeNeedsSession
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
@@ -503,7 +552,7 @@ class TranscodeServiceTests(unittest.TestCase):
             with patch("peach.transcodes.subprocess.Popen", side_effect=_media_process(commands, streams)):
                 with self.assertRaises(TranscodeNeedsSession):
                     service.browser_path(5, source, convert=False)
-            self.assertEqual([Path(command[0]).stem for command in commands], ["ffprobe"])
+            self.assertEqual(commands, [])
             self.assertFalse((root / "cache").exists() and any((root / "cache").iterdir()))
 
     def test_decode_parameter_keeps_only_known_capabilities(self):

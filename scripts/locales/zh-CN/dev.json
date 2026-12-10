@@ -548,6 +548,18 @@
     "noticeHelp": "输出关闭时的说明",
     "noticeIdsHelp": "issue 评论列表文件；逐行输出要折叠的提示评论"
   },
+  "issue_lifecycle": {
+    "description": "Issue 的到期关闭与发版处理：expire 关闭到期且作者未回复的待验证、待补信息 issue；release 处理本次发版提交里 Completes 行标记完成的 issue。GitHub 写操作经 gh api 完成，--dry-run 只打印动作。",
+    "repoHelp": "目标仓库，默认取 GH_REPO",
+    "dryRunHelp": "只打印将要执行的动作，不写 GitHub",
+    "expireHelp": "关闭到期且作者未回复的 status:needs-verification、status:needs-info issue",
+    "releaseHelp": "按本次与上一个已发布版本之间提交里的 Completes 行处理 issue",
+    "tagHelp": "已发布版本的标签，如 v0.64.0",
+    "verificationExpired": "修复已在已发布版本中，满 21 天未收到反馈，先关闭。仍能复现请在这里回复。",
+    "infoExpired": "所需信息满 30 天未补充，先关闭。补齐信息后请在这里回复。",
+    "releasedMaintainer": "已在 [{{tag}}]({{url}}) 发布。",
+    "releasedExternal": "修复已在 [{{tag}}]({{url}}) 发布，请升级后确认问题是否解决。满 21 天未收到反馈会自动关闭。"
+  },
   "update_compat": {
     "description": "发布前核对：仍在支持范围内的旧版独立包，用它们自己的更新代码能不能装上这一版。\n\n旧客户端的更新代码装在用户机器上，改不了；能改的只有这一版发出去的发布条目与更新包。\n所以拿每个旧版本标签里的 `release_updates` 与 `update_packages` 原样去读这一版：选得中新版本，\n选中应用更新包时读得了它的工具清单，清单里旧版不认得的工具都是运行时自己能补齐的\n（`update_packages.SELF_PROVISIONED`）。有一个旧版本过不了就拒绝发布（ADR-0120）。\n\n本机测试用打包代码合成的制品跑这道核对，构建作业用真实制品再跑一遍。\n",
     "noClientTags": "没有可核对的旧版本标签（{{oldest}} 起）；检出须带发布标签",

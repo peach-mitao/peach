@@ -60,6 +60,16 @@ ICON_MEANINGS = {
 GENERIC_ICONS = frozenset({"sparkle"})
 
 NOTICES: dict[str, dict] = {
+    "0.65.0": {
+        "level": "notice",
+        "features": [
+            {"id": "bt-downloads", "refs": ["#556"], "icon": "download", "route": "/settings/downloads"},
+            {"id": "segmented-playback", "refs": ["#1005"], "icon": "speed"},
+            {"id": "keep-duplicate", "refs": ["#135"], "icon": "library", "route": "/duplicates"},
+            {"id": "macos-background-updates", "refs": ["#1013"], "icon": "refresh",
+             "platforms": ["macos+standalone"]},
+        ],
+    },
     "0.64.0": {
         "level": "notice",
         "features": [

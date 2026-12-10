@@ -9,6 +9,8 @@ Peach 与 qBittorrent 可以在不同机器。这里只负责提交与查询，�
 """
 from __future__ import annotations
 
+import re
+
 import httpx
 
 from . import interface_text
@@ -92,8 +94,6 @@ class QbittorrentClient:
             raise DownloadError("config", error.code, error.params) from None
         if not self.address:
             raise DownloadError("config", "errors.downloadsQbittorrent.addressMissing")
-        if not username or not password:
-            raise DownloadError("config", "errors.downloadsQbittorrent.credentialsMissing")
         self.username, self.password = username, password
         self.transport, self.timeout = transport, timeout
         self._http: httpx.Client | None = None
@@ -105,7 +105,8 @@ class QbittorrentClient:
             follow_redirects=False, trust_env=False,
             headers={"Referer": self.address, "Origin": self.address})
         try:
-            self._login()
+            if self.password:
+                self._login()
         except BaseException:
             self._http.close()
             self._http = None
@@ -129,6 +130,8 @@ class QbittorrentClient:
         except httpx.HTTPError as error:
             raise DownloadError("network", "errors.downloadsQbittorrent.unreachable",
                                 {"action": _action_label(action), "details": str(error)}) from None
+        if response.status_code in (401, 403) and not self.password:
+            raise DownloadError("config", "errors.downloadsQbittorrent.credentialsMissing")
         if response.status_code == 403:
             raise DownloadError("config", "errors.downloadsQbittorrent.forbidden",
                                 {"action": _action_label(action)})
@@ -258,14 +261,14 @@ def check(address: str, username: str, password: str, *,
     if not report["address"]:
         _add_problem(report, Problem("labels.downloadsQbittorrent.addressMissing"))
         return report
-    if not username or not password:
-        _add_problem(report, Problem("labels.downloadsQbittorrent.credentialsMissing"))
-        return report
     try:
         with QbittorrentClient(address, username, password, transport=transport) as client:
             report["address"] = client.address
             report["version"] = client.version()
             report["webapi_version"] = client.webapi_version()
+            if not password and not re.fullmatch(r"\d+(?:\.\d+)+", report["webapi_version"]):
+                raise DownloadError("config", "errors.downloadsQbittorrent.apiNotFound",
+                                    {"action": _action_label("readWebapiVersion")})
             try:
                 report["save_path"] = str(client.preferences().get("save_path") or "")
             except DownloadError as error:

@@ -88,9 +88,10 @@ describe('首次运行页', { skip: origin && media && dataRoot ? false : '只�
       await page.getByRole('button', { name: '选择数据目录' }).waitFor({ state: 'visible' });
       assert.deepEqual((await layout(page)).offenders, []);
 
-      await page.getByRole('button', { name: '继续', exact: true }).click();
-      await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '媒体目录 1');
-      assert.equal(await folder.getAttribute('aria-invalid'), 'true');
+      await page.getByRole('button', { name: '稍后添加', exact: true }).click();
+      await page.getByRole('heading', { name: '在哪里使用 Peach？' }).waitFor();
+      await page.getByRole('button', { name: '返回', exact: true }).click();
+      await folder.waitFor({ state: 'visible' });
       await folder.fill(join(media, 'missing'));
       const selectedData = join(dataRoot, 'custom-data');
       await page.locator('#f-data_root').fill(selectedData);

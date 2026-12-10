@@ -149,9 +149,9 @@ class ProjectBoardTests(unittest.TestCase):
         self.assertEqual(self.script.decision(waiting, {}, [{"merged": True}], None)["Status"], "Needs triage")
 
     def test_reference_lines_exclude_other_repositories_and_casual_mentions(self):
-        body = "参考 #64 的讨论\nRefs #65, peach-mitao/peach#66, other/repo#67\nCloses #68"
+        body = "参考 #64 的讨论\nRefs #65, peach-mitao/peach#66, other/repo#67\nCloses #68\nCompletes #69"
         self.assertEqual(self.script.references(body, "peach-mitao/peach"),
-                         {f"peach-mitao/peach#{number}" for number in (65, 66, 68)})
+                         {f"peach-mitao/peach#{number}" for number in (65, 66, 68, 69)})
 
     def test_transferred_issue_keeps_old_references_without_number_collision(self):
         main, planning = "peach-mitao/peach", "peach-mitao/peach-roadmap"

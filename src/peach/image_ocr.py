@@ -8,6 +8,8 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import threading
+import time
 
 from .project_root import PROJECT_ROOT
 from .user_messages import UserFacingError
@@ -23,11 +25,23 @@ MODEL_SPECS = (
 )
 
 
-class OcrUnavailable(UserFacingError, RuntimeError):
-    """引擎、语言或识别结果未取得。"""
+# 引擎整体不可用的结论在进程内保留这么久；装上语言包或识别环境后，最迟这么久会重试。
+RETRY_SECONDS = 3600
+_unavailable: dict[tuple[str, str], tuple[float, str]] = {}
+_unavailable_lock = threading.Lock()
 
-    def __init__(self, reason):
+
+class OcrUnavailable(UserFacingError, RuntimeError):
+    """引擎、语言或识别结果未取得。
+
+    `engine` 表示本机识别引擎整体不可用，区别于单张图读不出；`repeated` 表示沿用本进程
+    已判定的不可用结论，这次没有启动引擎。"""
+
+    def __init__(self, reason, *, engine=False, repeated=False):
         super().__init__('errors.junkVisual.ocrUnavailable', {'reason': str(reason)})
+        self.reason = str(reason)
+        self.engine = engine
+        self.repeated = repeated
 
 
 class ImageReader:
@@ -39,6 +53,24 @@ class ImageReader:
         self.parameters = None
 
     def read(self, paths: list[Path]) -> list[str]:
+        """引擎整体不可用时，同一进程在重试间隔内直接沿用结论，不再为每张图启动引擎。"""
+        key = (self.platform, str(self.tools_root))
+        with _unavailable_lock:
+            known = _unavailable.get(key)
+        if known is not None and time.monotonic() - known[0] < RETRY_SECONDS:
+            raise OcrUnavailable(known[1], engine=True, repeated=True)
+        try:
+            texts = self._read(paths)
+        except OcrUnavailable as error:
+            if error.engine:
+                with _unavailable_lock:
+                    _unavailable[key] = (time.monotonic(), error.reason)
+            raise
+        with _unavailable_lock:
+            _unavailable.pop(key, None)
+        return texts
+
+    def _read(self, paths):
         try:
             if self.platform == 'win32':
                 return self._windows(paths)
@@ -53,22 +85,30 @@ class ImageReader:
     def _portable(self, paths):
         from .avatar_watermark import ensure_model
         from .ocr_runtime import python
-        if self.parameters is None:
-            root = self.tools_root / 'rapidocr'
-            parameters = {'Global.model_root_dir': str(root)}
-            for kind, relative, sha256 in MODEL_SPECS:
-                model = ensure_model(root / Path(relative).name, url=MODEL_ROOT + relative, sha256=sha256)
-                parameters[f'{kind}.model_path'] = str(model)
-            self.parameters = parameters
-        return self._process([str(python(self.tools_root)), '-X', 'utf8',
+        try:
+            if self.parameters is None:
+                root = self.tools_root / 'rapidocr'
+                parameters = {'Global.model_root_dir': str(root)}
+                for kind, relative, sha256 in MODEL_SPECS:
+                    model = ensure_model(root / Path(relative).name, url=MODEL_ROOT + relative, sha256=sha256)
+                    parameters[f'{kind}.model_path'] = str(model)
+                self.parameters = parameters
+            executable = python(self.tools_root)
+        except (OSError, RuntimeError, ValueError) as error:
+            # 模型或独立 Python 环境准备不出来，本机暂时没有识别能力。
+            raise OcrUnavailable(error, engine=True) from error
+        return self._process([str(executable), '-X', 'utf8',
                               str(PROJECT_ROOT / 'resources/ocr/worker.py')], paths,
                              {'parameters': self.parameters})
 
     @staticmethod
     def _macos(paths):
-        import objc
-        from Foundation import NSDictionary, NSURL
-        import Vision
+        try:
+            import objc
+            from Foundation import NSDictionary, NSURL
+            import Vision
+        except ImportError as error:
+            raise OcrUnavailable(error, engine=True) from error
         texts = []
         for path in paths:
             with objc.autorelease_pool():
@@ -88,7 +128,7 @@ class ImageReader:
     def _windows(self, paths):
         executable = shutil.which('powershell.exe')
         if executable is None:
-            raise OcrUnavailable('Windows PowerShell unavailable')
+            raise OcrUnavailable('Windows PowerShell unavailable', engine=True)
         helper = PROJECT_ROOT / 'resources/ocr/windows.ps1'
         # 执行策略只对运行随包助手的这一个 PowerShell 进程生效。
         return self._process([executable, '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
@@ -104,12 +144,13 @@ class ImageReader:
                      capture_output=True, timeout=120,
                      creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
         if result.returncode:
+            # 助手逐张图捕获读图错误，非零退出只发生在引擎、语言或脚本本身不可用时。
             # PowerShell 可能在助手把输出切到 UTF-8 之前就拒绝加载脚本。
             try:
                 reason = result.stderr.decode('utf-8-sig')
             except UnicodeDecodeError:
                 reason = result.stderr.decode(stderr_encoding, 'replace')
-            raise OcrUnavailable(reason.strip())
+            raise OcrUnavailable(reason.strip(), engine=True)
         try:
             entries = json.loads(result.stdout.decode('utf-8-sig'))
         except (ValueError, UnicodeError) as error:

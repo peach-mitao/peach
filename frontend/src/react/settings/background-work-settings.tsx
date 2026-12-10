@@ -19,6 +19,7 @@ const URL = '/api/configuration/background-work';
 const KEY = ['background-work-settings'];
 const TASKS = {
   loudness_idle: 'loudness',
+  playback_cache_idle: 'playbackCache',
   previews_idle: 'previews',
   timeline_idle: 'timeline',
   images_idle: 'images',

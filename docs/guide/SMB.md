@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/guide/SMB.md sha256:93332882b6e1 -->
+<!-- translated-from: docs/zh-CN/guide/SMB.md sha256:7a49b8d0de0b -->
 
 # SMB media sources
 
@@ -19,7 +19,7 @@ Peach reads and writes network shares directly over SMB 2/3, with the permission
 Account and password:
 
 - The password isn't shown back. Leave it empty to keep the saved password; when you change the account, enter the matching password.
-- Select "Clear saved sign-in details for this share" and save to delete the account saved on this computer.
+- Choose **Clear saved sign-in details for this share** and confirm to remove its stored username and password. Other folder edits and the encryption setting are preserved.
 - The account is stored in `secrets/follow/smb-<directory-id>.json` in the data directory. It isn't stored in the database and doesn't appear in the data the Settings page returns. This file isn't an encrypted vault, so restrict access to the data directory.
 
 ## What Peach can and can't do

@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from peach import interface_text, link_status, web_links   # noqa: E402
 from peach.jobs import BackgroundJob   # noqa: E402
+from peach.migrations import readonly_uri   # noqa: E402
 
 from support.ledger import fresh_ledger   # noqa: E402
 
@@ -37,7 +38,7 @@ class FakeContract:
     @contextmanager
     def read_connection(self):
         connection = sqlite3.connect(
-            self.db_path.resolve().as_uri() + "?mode=ro", uri=True)
+            readonly_uri(self.db_path.resolve()), uri=True)
         connection.row_factory = sqlite3.Row
         try:
             yield connection

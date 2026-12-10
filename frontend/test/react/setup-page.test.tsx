@@ -356,21 +356,30 @@ describe('Peach 代理', () => {
 });
 
 describe('媒体库', () => {
-  it('稍后添加媒体库收起目录并跳过扫描，取消勾选保留已填路径', async () => {
+  it('目录为空时稍后添加直接进入访问设置，完成后跳过扫描', async () => {
     const { host, sent } = await open({ access_enabled: false }, { [SETUP_URL]: {
       status: 200, body: done({ skip_media: true, scan_requested: false }),
     } });
-    await type(paths(host)[0], 'E:\\Films');
-    await click(radio(host, '稍后添加媒体库'));
-    expect(paths(host)).toHaveLength(0);
-    expect(host.textContent).not.toContain('完成设置后扫描');
+    await click(buttonNamed('开始设置', host));
+    expect(buttonNamed('继续', host)).toBeNull();
+    await click(buttonNamed('稍后添加', host));
+    expect(host.querySelector('h1')?.textContent).toBe('在哪里使用 Peach？');
+    await click(buttonNamed('继续', host));
     expect(host.querySelector('[aria-labelledby="setup-summary-title"]')?.textContent).toContain('稍后添加');
-    await click(radio(host, '稍后添加媒体库'));
-    expect(paths(host)[0]?.value).toBe('E:\\Films');
-    await click(radio(host, '稍后添加媒体库'));
-    await submitForm(host);
+    await click(buttonNamed('完成设置', host)); await settle();
     expect(sent(SETUP_URL)).toMatchObject({ media_dir: [], skip_media: true, scan_now: false });
     expect(host.textContent).toContain('可在「媒体库与入库」添加媒体目录并开始扫描。');
+  });
+
+  it('跳过已填目录后返回，仍可沿用原路径并启用首次扫描', async () => {
+    const { host, sent } = await open({ access_enabled: false }, { [SETUP_URL]: { status: 200, body: done() } });
+    await click(buttonNamed('开始设置', host));
+    await type(paths(host)[0], 'E:\\Films');
+    await click(buttonNamed('稍后添加', host));
+    await click(buttonNamed('返回', host));
+    expect(paths(host)[0]?.value).toBe('E:\\Films');
+    await submitForm(host);
+    expect(sent(SETUP_URL)).toMatchObject({ media_dir: [{ path: 'E:\\Films' }], skip_media: false, scan_now: true });
   });
 
   it('媒体库图标与来源色随同库的全部目录保存', async () => {

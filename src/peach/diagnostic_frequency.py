@@ -294,7 +294,7 @@ def _next_due(state, now):
 
 
 def flush(config, revision, emit, log, *, force=False):
-    """并入进程内累计、补传额度不足时推迟的首次事件，并按间隔提交计数日志；退出时可提前提交。
+    """并入进程内累计、补传额度不足时推迟的首次事件，并按间隔提交计数日志；`force` 不等间隔。
 
     返回下一次需要 `flush` 的时刻（UNIX 秒）；没有聚合文件时返回 None。
     """

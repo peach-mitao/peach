@@ -1,4 +1,5 @@
 import { playUiSound } from './sounds';
+import { closePopover, openPopover } from './popover';
 
 interface OpenedMenu { mount: Element; menu: HTMLElement; toggle: HTMLElement; setOpen: (next: boolean) => void }
 
@@ -132,7 +133,7 @@ export function wireAnchoredMenu(
     if(disposed)return;
     if(next){
       if(openedMenu&&openedMenu.mount!==mount)openedMenu.setOpen(false);
-      open=true;presentMenu(menu);if(inTopLayer&&!menu.matches(':popover-open'))menu.showPopover();position();
+      open=true;presentMenu(menu);if(inTopLayer)openPopover(menu);position();
       window.addEventListener('resize',position);
       viewport?.addEventListener('resize',position);
       viewport?.addEventListener('scroll',position);
@@ -142,7 +143,7 @@ export function wireAnchoredMenu(
       stopPositioning();
       window.removeEventListener('scroll',closeFromViewport,true);
       dismissMenu(menu,()=>{menu.style.left='';menu.style.top='';menu.style.maxHeight='';if(viewport)menu.style.maxWidth='';
-        if(inTopLayer&&menu.matches(':popover-open'))menu.hidePopover()});
+        if(inTopLayer)closePopover(menu)});
     }
     toggle.setAttribute('aria-expanded',String(next));
     openedMenu=next?{mount,menu,toggle,setOpen}:(openedMenu&&openedMenu.mount===mount?null:openedMenu)};
@@ -160,7 +161,7 @@ export function wireAnchoredMenu(
     window.removeEventListener('scroll',closeFromViewport,true);
     if(openedMenu?.menu===menu)openedMenu=null;
     leavingMenus.delete(menu);menu.classList.remove('leaving');menu.hidden=true;
-    if(inTopLayer&&menu.matches(':popover-open'))menu.hidePopover();
+    if(inTopLayer)closePopover(menu);
     menu.style.left='';menu.style.top='';menu.style.maxHeight='';if(viewport)menu.style.maxWidth='';
     toggle.setAttribute('aria-expanded','false');
   };

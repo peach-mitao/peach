@@ -29,9 +29,10 @@ try {
           assert.equal(parsed.searchParams.get('source_url'), url);
           // 脚本只按地址识别，页面上的品番字段不随请求提交。
           assert.equal(parsed.searchParams.get('code'), null);
-          requests.push(request.url);
           const response = await fetch(origin + parsed.pathname + parsed.search);
-          return { status: response.status, responseText: await response.text() };
+          const responseText = await response.text();
+          requests.push({ status: response.status, body: JSON.parse(responseText) });
+          return { status: response.status, responseText };
         });
         await page.addInitScript(() => {
           // 这里只核对服务端识别契约，向自动化选择器开放界面。
@@ -39,25 +40,30 @@ try {
           Element.prototype.attachShadow = function (options) {
             return attach.call(this, { ...options, mode: 'open' });
           };
+          const values = new Map([
+            ['peach.jav.base', 'https://peach-contract.example.invalid'],
+            ['peach.jav.token', 'isolated-test-token'],
+          ]);
           Object.assign(window, {
-            GM_getValue: key => key === 'peach.jav.base' ? 'https://peach-contract.example.invalid' : 'isolated-test-token',
-            GM_setValue: () => {}, GM_registerMenuCommand: () => {},
-            // 共享进度的任务列表按不提供该接口的 Peach 应答，这里只核对识别接口。
-            GM_xmlhttpRequest: request => new URL(request.url).pathname === '/api/jav-browser/active'
-              ? setTimeout(() => request.onload({ status: 404, responseText: '{}' }), 0)
-              : window.peachContract({ method: request.method, url: request.url })
-                .then(response => request.onload(response), () => request.onerror()),
+            GM_getValue: (key, fallback) => values.has(key) ? values.get(key) : fallback,
+            GM_setValue: (key, value) => values.set(key, value),
+            GM_registerMenuCommand: () => {},
+            // 独立的更新、人物与任务进度请求由夹具应答；只把作品识别交给临时 Peach。
+            GM_xmlhttpRequest: request => new URL(request.url).pathname === '/api/jav-browser/identify'
+              ? window.peachContract({ method: request.method, url: request.url })
+                .then(response => request.onload(response), () => request.onerror())
+              : setTimeout(() => request.onload({ status: 404, responseText: '{}' }), 0),
           });
         });
         await page.goto(url);
         await page.addScriptTag({ content: script });
-        await page.waitForFunction(expected => {
-          const root = document.getElementById('peach-jav-action')?.shadowRoot;
-          return root?.querySelector('.bar strong')?.textContent === expected
-            && root.querySelector('[data-action="add"]')?.getAttribute('aria-busy') === 'false'
-            && root.querySelector('p')?.textContent === '可以加入 Peach 馆藏';
-        }, code, { timeout: 15000 });
-        assert.equal(requests.length, 1);
+        const panel = page.locator('#peach-jav-action');
+        await panel.getByText(code, { exact: true }).waitFor({ timeout: 15000 });
+        const add = panel.getByRole('button', { name: '加入 Peach 馆藏', exact: true });
+        await add.waitFor({ timeout: 15000 });
+        assert.ok(await add.isEnabled());
+        assert.deepEqual(requests.map(({ status, body }) => [status, body.ok, body.code, body.state]),
+          [[200, true, code, 'idle']]);
         assert.deepEqual(problems, []);
       } finally { await context.close(); }
     }

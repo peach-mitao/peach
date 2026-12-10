@@ -8,6 +8,7 @@ import sqlite3
 
 from filelock import FileLock
 from .fsutil import atomic_write_text
+from .migrations import readonly_uri
 from .update_tasks import state_for
 
 LOGGER = logging.getLogger(__name__)
@@ -76,7 +77,7 @@ def pending(db):
         with _lock(path):
             legacy = _read(db)
     queued = set()
-    with closing(sqlite3.connect(Path(db).resolve().as_uri()+'?mode=ro', uri=True)) as connection:
+    with closing(sqlite3.connect(readonly_uri(Path(db).resolve()), uri=True)) as connection:
         # 尚未升级的只读副本仍能显示旧版检查点。
         if connection.execute("SELECT 1 FROM sqlite_schema WHERE name='scan_pending_asset'").fetchone():
             queued = {row[0] for row in connection.execute(
@@ -89,7 +90,7 @@ def pending(db):
 def _active_videos(db, wanted):
     result = []
     if wanted:
-        with closing(sqlite3.connect(Path(db).resolve().as_uri()+'?mode=ro',uri=True)) as connection:
+        with closing(sqlite3.connect(readonly_uri(Path(db).resolve()), uri=True)) as connection:
             for offset in range(0,len(wanted),900):
                 batch = wanted[offset:offset+900]
                 result.extend(row[0] for row in connection.execute(

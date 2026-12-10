@@ -18,6 +18,7 @@ from PIL import Image
 from . import artifact_rules
 from .image_ocr import ImageReader, OcrUnavailable
 from .junk_words import VISUAL_PROMO_BRAND, VISUAL_PROMO_TERM
+from .migrations import readonly_uri
 from .platform import translate_ledger_path
 
 # 识别模型或判断规则变化时递增，使旧派生结果重新计算。
@@ -74,7 +75,7 @@ def read(database, asset_id=None, *, verdict=None) -> dict[int, dict]:
     else:
         query += " WHERE verdict IN ('candidate','intro_only')"
     try:
-        with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True)) as connection:
+        with closing(sqlite3.connect(readonly_uri(path.resolve()), uri=True)) as connection:
             results = {}
             for asset_id, payload in connection.execute(query, values):
                 entry = json.loads(payload)

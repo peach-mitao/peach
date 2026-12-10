@@ -25,6 +25,7 @@ sys.path.append(str(Path(__file__).resolve().parent))
 
 from peach.http import HttpRequest, HttpxTransport, body_text   # noqa: E402
 from peach.interface_text import dev as t   # noqa: E402
+from peach.migrations import readonly_uri   # noqa: E402
 from peach.review_csv import read_rows, write_rows
 from peach.scripting import USER_AGENT
 from peach.social_links import NON_HANDLES, handle
@@ -177,7 +178,7 @@ def parse_args():
 def input_rows(args) -> list[dict]:
     """从只读账本或官网清单取得本轮范围。"""
     if args.db:
-        with sqlite3.connect(args.db.resolve().as_uri() + "?mode=ro", uri=True) as connection:
+        with sqlite3.connect(readonly_uri(args.db.resolve()), uri=True) as connection:
             return ledger_sites(connection)
     return [row for row in read_rows(args.input) if (row.get("site") or "").strip()]
 

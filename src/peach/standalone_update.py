@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from contextlib import closing
+import errno
 import hashlib
 import json
 import logging
@@ -23,6 +24,7 @@ from filelock import FileLock, Timeout
 from . import (__version__, desktop_installer, distribution, release_signing, release_updates,
                settings_file, update_delta, update_packages)
 from .fsutil import atomic_write_text
+from .migrations import readonly_uri
 from .windows_update import replace_with_retry
 from . import update_tasks
 from .user_messages import (UserFacingError, UserRuntimeError, UserTimeoutError, UserValueError, message_fields,
@@ -36,6 +38,8 @@ TRANSACTION_ID = re.compile(r"[0-9a-f]{32}")
 KEEP_BACKUPS = 2
 MAX_ARCHIVE = 512 * 1024 * 1024
 MAX_EXPANDED = 2 * 1024 * 1024 * 1024
+#: 空间估算之外的余量：新版可能比现装的大，缺的工具包按需补下，文件系统也有簇浪费。
+SPACE_MARGIN = 512 * 1024 * 1024
 
 
 def state_path() -> Path:
@@ -93,6 +97,52 @@ def _failure(error: BaseException) -> dict:
     if isinstance(error, UserFacingError):
         return message_fields(error.code, error.params)
     return {"message": str(error)}
+
+
+def disk_full(error: BaseException) -> bool:
+    """磁盘写满：POSIX 的 ENOSPC，Windows 的 ERROR_HANDLE_DISK_FULL（39）与 ERROR_DISK_FULL（112）。"""
+    return isinstance(error, OSError) and (error.errno == errno.ENOSPC
+                                           or getattr(error, "winerror", None) in (39, 112))
+
+
+def _tree_size(root: Path) -> int:
+    total = 0
+    for directory, _names, files in os.walk(root):
+        for name in files:
+            try:
+                total += (Path(directory) / name).lstat().st_size
+            except OSError:
+                continue
+    return total
+
+
+def required_space(release: dict, target: Path) -> int:
+    """更新事务在程序所在卷上的峰值占用（字节）。
+
+    事务目录建在程序目录旁，下载的程序包（增量包用不了时还要再下更新包）、展开的暂存程序和
+    更新助手副本同时存在。更新包复用现装工具，暂存程序最终和现装目录一样大；助手只复制
+    `Peach.exe` 与 `_internal`。旧程序挪进事务的 `backup` 是同卷改名，不占新空间。
+    """
+    delta = release.get("delta") if isinstance(release.get("delta"), dict) else {}
+    download = sum(size for size in (release.get("asset_size"), delta.get("size"))
+                   if type(size) is int and size > 0)
+    helper = _tree_size(target / "_internal")
+    try:
+        helper += (target / "Peach.exe").stat().st_size
+    except OSError:
+        pass
+    return download + _tree_size(target) + helper + SPACE_MARGIN
+
+
+def ensure_space(release: dict, target: Path | None = None) -> None:
+    """程序所在卷放不下这次更新时不开始下载，提示还差多少、在哪个盘。"""
+    from .data_storage import format_size
+    target = Path(sys.executable).resolve().parent if target is None else target
+    needed = required_space(release, target)
+    free = shutil.disk_usage(target.parent).free
+    if free < needed:
+        raise UserValueError("errors.standaloneUpdate.notEnoughSpace",
+                             {"path": str(target.parent), "free": format_size(free), "needed": format_size(needed)})
 
 
 def installation_pending() -> bool:
@@ -333,6 +383,7 @@ def prepare(data: dict, lock: FileLock) -> None:
         target = Path(sys.executable).resolve().parent
         if state_path().resolve().is_relative_to(target):
             raise UserValueError("errors.standaloneUpdate.dataInsideProgram")
+        ensure_space(release, target)
         transaction = target.parent / f".{target.name}-update-{data['id']}"
         transaction.mkdir()
         version = release["latest_version"]
@@ -361,7 +412,13 @@ def prepare(data: dict, lock: FileLock) -> None:
         write(data, stage=str(stage), helper=str(helper), state="ready", progress=100,
               **message_fields("jobMessage.standaloneUpdate.ready"))
     except Exception as exc:
-        write(data, state="error", progress=0, **_failure(exc))
+        failure = _failure(exc)
+        if disk_full(exc) and data.get("transaction"):
+            # 写满时这次没下完的包和暂存只会继续占着空间；事务还没就绪，删掉不影响现装版本。
+            transaction = Path(data["transaction"])
+            shutil.rmtree(transaction, ignore_errors=True)
+            failure = message_fields("errors.standaloneUpdate.diskFull", {"path": str(transaction.parent)})
+        write(data, state="error", progress=0, **failure)
     finally:
         lock.release()
 
@@ -577,7 +634,7 @@ def restore_database(data: dict) -> None:
     backup = config.directory("state") / "update-backups" / data["id"] / "ledger.db"
     if not backup.is_file():
         return
-    with closing(sqlite3.connect(backup.as_uri() + "?mode=ro", uri=True)) as source, closing(sqlite3.connect(database)) as destination:
+    with closing(sqlite3.connect(readonly_uri(backup), uri=True)) as source, closing(sqlite3.connect(database)) as destination:
         source.backup(destination)
         if destination.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
             raise UserRuntimeError("errors.standaloneUpdate.databaseRestoreCheckFailed")

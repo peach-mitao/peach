@@ -191,7 +191,7 @@ export function PushDiscoveryForm({ initial, receipt }: {
             </div>
             <div>
               <Button variant="secondary"
-                onClick={() => setRows((list) => [...list, { prefix: '', root: roots[0] ?? '' }])}>
+                onClick={() => setRows((list) => [...list, { prefix: '', root: roots.length === 1 ? roots[0]! : '' }])}>
                 {t('settings:pushDiscovery.addPrefix')}
               </Button>
             </div>

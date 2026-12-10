@@ -76,7 +76,7 @@ def references(body, repository, allowed=None):
     """只接受独立的关联行，不把正文中随手提到的编号当成交付。"""
     found, allowed = set(), {name.casefold(): name for name in (allowed or [repository])}
     for line in body.splitlines():
-        if not re.match(r"^\s*(?:refs?|closes?|fix(?:es)?|resolves?)\s*[:：]?\s+", line, re.I):
+        if not re.match(r"^\s*(?:refs?|completes|closes?|fix(?:es)?|resolves?)\s*[:：]?\s+", line, re.I):
             continue
         matches = re.findall(r"(?:(\w[\w.-]*/[\w.-]+))?#(\d+)", line)
         matches += re.findall(r"https://github\.com/([\w.-]+/[\w.-]+)/issues/(\d+)", line)

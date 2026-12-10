@@ -15,10 +15,10 @@ const buttons = readdirSync(dir)
   .flatMap((name) => [...readFileSync(resolve(dir, name), 'utf8').matchAll(/<Button\b([\s\S]*?)<\/Button>/g)]
     .map(([, tag = '']) => ({ name, tag, label: shown(tag.slice(tag.lastIndexOf('>') + 1).trim()) })));
 
-it('保存键一律叫「保存配置」', () => {
+it('只保存配置的按钮使用统一文案，触发额外任务的按钮点明动作', () => {
   const saves = buttons.filter((button) => button.label.startsWith('保存'));
   expect(saves.length).toBeGreaterThan(0);
-  expect(saves.filter((button) => button.label !== '保存配置').map((button) => `${button.name}: ${button.label}`)).toEqual([]);
+  expect(saves.filter((button) => button.label !== '保存配置' && !(button.name === 'media-settings.tsx' && button.label === '保存并扫描' && button.tag.includes('value="scan"'))).map((button) => `${button.name}: ${button.label}`)).toEqual([]);
 });
 
 it('保存配置使用主按钮', () => {

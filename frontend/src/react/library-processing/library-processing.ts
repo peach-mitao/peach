@@ -247,7 +247,7 @@ export function restartEffectText(state: LibraryProcessingData, scanAfterSave: b
     : state.status === 'paused' ? t('manage:scanFetch.restartPaused')
     : t('manage:scanFetch.restartRunning');
   const queued = scanAfterSave
-    ? t('manage:scanFetch.restartQueuedScan', { option: quoted(t('settings:mediaLibraries.scanAfterSave')) }) : '';
+    ? t('manage:scanFetch.restartQueuedScan', { option: quoted(t('settings:mediaLibraries.saveAndScan')) }) : '';
   return [t('manage:scanFetch.restartLead'), effect, queued].filter(Boolean).join(t('shell:format.sentenceGap'));
 }
 

@@ -1,4 +1,5 @@
 import { scrollMovesAnchor } from '@peach/legacy/ui';
+import { closePopover, openPopover, popoverOpen } from './ui-kit/popover';
 
 const normalized = (value: string) => value.replace(/\s+/g, ' ').trim();
 
@@ -76,7 +77,7 @@ export function initBoardTooltip() {
     clearTimeout(exitTimer);
     if (editingTip()) return;
     clearTimeout(timer);
-    if (tip.matches(':popover-open')) tip.hidePopover(); tip.hidden = true;
+    closePopover(tip); tip.hidden = true;
     tip.removeAttribute('data-copy-key');
     if (target) {
       if (!target.hasAttribute('title')) target.title = title;
@@ -101,7 +102,7 @@ export function initBoardTooltip() {
       const copyKey = next.getAttribute('data-tooltip-copy-key');
       if (copyKey) tip.setAttribute('data-copy-key', copyKey);
       else tip.removeAttribute('data-copy-key');
-      tip.hidden = false; tip.showPopover(); place(next);
+      tip.hidden = false; openPopover(tip); place(next);
       warmGroup = group;
       next.setAttribute('aria-describedby', [described, tip.id].filter(Boolean).join(' '));
     }, delay);
@@ -150,7 +151,7 @@ export function initBoardTooltip() {
     if (!target || !scrollMovesAnchor(event, target)) return;
     const rect = anchorRect(target);
     if (target.matches(':focus-visible') && rect && rect.bottom > 0 && rect.top < innerHeight) {
-      if (tip.matches(':popover-open')) place(target);
+      if (popoverOpen(tip)) place(target);
     } else hide();
   }, true);
   window.addEventListener('resize', hide);

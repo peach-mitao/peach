@@ -4,6 +4,14 @@ import json
 import sys
 
 
+def read(engine, path):
+    """单张图读不出只记在这一项，非零退出留给引擎本身不可用。"""
+    try:
+        return {'path': path, 'text': ' '.join(engine(path).txts or ()), 'error': ''}
+    except Exception as error:
+        return {'path': path, 'text': '', 'error': f'{type(error).__name__}: {error}'}
+
+
 def main():
     with redirect_stdout(sys.stderr):
         from rapidocr import RapidOCR
@@ -13,8 +21,7 @@ def main():
         else:
             request = json.load(sys.stdin)
             engine = RapidOCR(params=request['parameters'])
-            result = [{'path': path, 'text': ' '.join(engine(path).txts or ()), 'error': ''}
-                      for path in request['paths']]
+            result = [read(engine, path) for path in request['paths']]
     print(json.dumps(result, ensure_ascii=False))
 
 

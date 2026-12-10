@@ -374,7 +374,7 @@ def _idle_media_worker(state, config, resolver, stop):
         state.loudness_queue, contract, config, state.media_engine, resolver, CapacityGuard(config),
         idle=state.playback_loudness.background_ready, writable=lambda: _writer(state.sync),
         stopping=stopping, aggregates=OPTIONAL_AGGREGATES, photo=state.photo_service,
-        cover=state.cover_small_thumb_service, avatar=state.entity_thumb_service,
+        cover=state.cover_small_thumb_service, avatar=state.entity_thumb_service, transcodes=state.transcode_service,
     )
     return IdleLoudness(state.loudness_queue, state.playback_loudness, locate, available, other_work=derived)
 

@@ -29,7 +29,7 @@ from . import distribution
 from .appid import BUNDLE_PREFIX
 from .user_messages import UserFacingError
 
-__all__ = ["PickerBusy", "PickerUnavailable", "command", "pick_application", "pick_folder"]
+__all__ = ["PickerBusy", "PickerUnavailable", "command", "pick_application", "pick_folder", "pick_history_file"]
 
 
 class PickerUnavailable(UserFacingError, RuntimeError):
@@ -65,14 +65,15 @@ function run() {
     const env = $.NSProcessInfo.processInfo.environment;
     const value = key => ObjC.unwrap(env.objectForKey(key));
     const application = value("PEACH_PICK_APPLICATION") === "1";
+    const history = value("PEACH_PICK_HISTORY") === "1";
     const initial = value("PEACH_PICK_INITIAL");
     const app = $.NSApplication.sharedApplication;
     app.setActivationPolicy($.NSApplicationActivationPolicyAccessory);
 
     const panel = $.NSOpenPanel.openPanel;
     panel.setMessage(value("PEACH_PICK_PROMPT"));
-    panel.setCanChooseFiles(application);
-    panel.setCanChooseDirectories(!application);
+    panel.setCanChooseFiles(application || history);
+    panel.setCanChooseDirectories(!application && !history);
     if (application) {
         panel.setAllowedFileTypes(["app"]);
         panel.setDirectoryURL($.NSURL.fileURLWithPathIsDirectory("/Applications", true));
@@ -168,13 +169,14 @@ namespace PeachPick {
         System.Threading.Thread.Sleep(50);
       }
     }
-    public static string Pick(string title, string initial, bool application) {
+    public static string Pick(string title, string initial, bool application, bool history) {
       var previousDpi = SetThreadDpiAwarenessContext(new IntPtr(-4));
       try {
       var dialog = (IFileOpenDialog)new FileOpenDialogRCW();
-      if (application) {
+      if (application || history) {
         dialog.SetOptions(0x8 | 0x40 | 0x800 | 0x1000);
-        var filter = new FileTypeFilter { Name = "*.exe", Pattern = "*.exe" };
+        var filter = application ? new FileTypeFilter { Name = "*.exe", Pattern = "*.exe" }
+          : new FileTypeFilter { Name = "History", Pattern = "History;HistoryEx;places.sqlite;History.db;Bookmarks" };
         dialog.SetFileTypes(1, ref filter);
       } else {
         dialog.SetOptions(0x8 | 0x20 | 0x40);
@@ -210,7 +212,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @'
 @INTEROP@
 '@
-$picked = [PeachPick.Picker]::Pick('@PROMPT@', $env:PEACH_PICK_INITIAL, @APPLICATION@)
+$picked = [PeachPick.Picker]::Pick('@PROMPT@', $env:PEACH_PICK_INITIAL, @APPLICATION@, @HISTORY@)
 if ($picked) { [Console]::Out.Write($picked) }
 """.replace("@INTEROP@", _WINDOWS_INTEROP.strip())
 
@@ -224,13 +226,13 @@ def _windows_powershell() -> str:
 
 
 def command(initial: str | None, platform: str = sys.platform, *,
-            application: bool = False) -> tuple[list[str], dict[str, str]]:
+            application: bool = False, history: bool = False) -> tuple[list[str], dict[str, str]]:
     """这个平台弹对话框的命令行，以及要附加的环境变量。"""
-    title = prompt("labels.routesMedia.choosePlayer" if application else PROMPT_CODE)
+    title = prompt("labels.routesMedia.choosePlayer" if application else "labels.folderPicker.history" if history else PROMPT_CODE)
     if platform == "win32":
         # 标题放进 PowerShell 单引号字符串：单引号写两次。
         script = _WINDOWS_SCRIPT.replace("@PROMPT@", title.replace("'", "''")).replace(
-            "@APPLICATION@", "$true" if application else "$false")
+            "@APPLICATION@", "$true" if application else "$false").replace("@HISTORY@", "$true" if history else "$false")
         if application:
             initial = os.environ.get("ProgramFiles")
         encoded = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
@@ -251,8 +253,12 @@ def pick_application() -> str | None:
     return _pick(None, sys.platform, subprocess.run, application=True)
 
 
-def _pick_macos(initial: str | None, application: bool, errors: str, run) -> str | None:
-    title = prompt("labels.routesMedia.choosePlayer" if application else PROMPT_CODE)
+def pick_history_file(initial: str | None = None) -> str | None:
+    return _pick(initial, sys.platform, subprocess.run, application=False, history=True)
+
+
+def _pick_macos(initial: str | None, application: bool, errors: str, run, history: bool = False) -> str | None:
+    title = prompt("labels.routesMedia.choosePlayer" if application else "labels.folderPicker.history" if history else PROMPT_CODE)
     with tempfile.TemporaryDirectory(prefix="peach-picker-") as directory:
         root = Path(directory)
         bundle = root / "Peach Picker.app"
@@ -273,6 +279,7 @@ def _pick_macos(initial: str | None, application: bool, errors: str, run) -> str
             **os.environ,
             "PEACH_PICK_PROMPT": title,
             "PEACH_PICK_APPLICATION": "1" if application else "0",
+            "PEACH_PICK_HISTORY": "1" if history else "0",
             "PEACH_PICK_INITIAL": initial if initial and os.path.isdir(initial) else "",
             "PEACH_PICK_OUTPUT": str(output),
         }
@@ -290,7 +297,7 @@ def _pick_macos(initial: str | None, application: bool, errors: str, run) -> str
     raise PickerUnavailable(f"{errors}.failed")
 
 
-def _pick(initial: str | None, platform: str, run, *, application: bool) -> str | None:
+def _pick(initial: str | None, platform: str, run, *, application: bool, history: bool = False) -> str | None:
     errors = "errors.applicationPicker" if application else "errors.folderPicker"
     if distribution.docker() or os.environ.get('PEACH_HEADLESS_MANAGED') == '1':
         raise PickerUnsupported(f"{errors}.headless")
@@ -299,10 +306,10 @@ def _pick(initial: str | None, platform: str, run, *, application: bool) -> str 
     try:
         if platform == "darwin":
             try:
-                return _pick_macos(initial, application, errors, run)
+                return _pick_macos(initial, application, errors, run, history)
             except (subprocess.SubprocessError, ValueError, plistlib.InvalidFileException) as exc:
                 raise PickerUnavailable(f"{errors}.failed") from exc
-        argv, extra = command(initial, platform, application=application)
+        argv, extra = command(initial, platform, application=application, history=history)
         try:
             result = run(argv, capture_output=True, env={**os.environ, **extra}, timeout=DIALOG_TIMEOUT_SECONDS,
                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))

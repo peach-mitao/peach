@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/guide/AI.md sha256:aaca7b3c715f -->
+<!-- translated-from: docs/zh-CN/guide/AI.md sha256:c748d067b47a -->
 
 # AI features: connect a service and use the AI Assistant
 
@@ -45,7 +45,7 @@ You can connect several services at once. Set which service and model each task 
 
 To change the key later, enter the new key and save. Leaving the field empty keeps the saved key. Click "Remove API key" to delete the key saved for this connection.
 
-"API endpoint" defaults to "Official endpoint". If the provider offers a compatible endpoint, choose "Custom endpoint", enter the "API base URL", and fill in "Port" if needed (the port field overrides the URL port). The address must meet these requirements:
+"API endpoint" defaults to "Official endpoint". If the provider offers a compatible endpoint, choose "Custom endpoint", enter the complete "API base URL", including its port and path. The address must meet these requirements:
 
 - Remote addresses must use HTTPS. Only loopback addresses can use HTTP.
 - A domain name must resolve to public addresses. For a service on your LAN, enter its private IP address directly.
@@ -59,9 +59,9 @@ OpenAI's "API endpoint" also has a "Magpie" option. [Magpie](https://github.com/
 If a service isn't in the table above but offers an OpenAI- or Anthropic-compatible API:
 
 1. Under "Connections", click "Add provider".
-2. Enter a "Provider name", and in "API protocol" choose "OpenAI Chat Completions" or "Anthropic Messages".
-3. Enter the "API base URL", "Port", and API key, click "Load models", then choose from "Model". If the provider doesn't offer a model catalog, click "Enter model ID manually" and enter the full model ID the provider gives you.
-4. Click "Verify connection", then "Save settings".
+2. Leave "Provider name" blank to use the hostname, or enter a name. In "API protocol", choose "OpenAI Chat Completions" or "Anthropic Messages".
+3. Enter the full "API base URL" and API key, click "Load models", then choose from "Model". If the provider doesn't offer a model catalog, click "Enter model ID manually" and enter the full model ID the provider gives you.
+4. Select a model from the catalog and click "Save settings". To request the catalog again, click "Check model again".
 
 You can add several custom providers. Each one keeps its own address and key. After you change the address or protocol, enter the API key for that connection again. To stop using one, click "Remove provider".
 

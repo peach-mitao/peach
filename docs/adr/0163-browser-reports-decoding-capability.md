@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/adr/0163-browser-reports-decoding-capability.md sha256:fb180cd92d6b -->
+<!-- translated-from: docs/zh-CN/adr/0163-browser-reports-decoding-capability.md sha256:5bc68fa4195f -->
 
 # ADR-0163: The browser reports its decoding capability, and the server direct-plays, remuxes, or transcodes accordingly
 
@@ -6,6 +6,7 @@
 
 - Status: Accepted
 - Date: 2026-11-15
+- Revised by: [ADR-0189](0189-segmented-playback-on-cold-remux-cache.md) changes cold-cache startup in decision 2.
 - Revises: [ADR-0016](0016-remote-mp4-default-range-hls-opt-in.md) (points 3 and 4, "no server-side codec probing, no transcoding for HEVC", are superseded; the on-demand HLS mode still applies)
 
 ## Context

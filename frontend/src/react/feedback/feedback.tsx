@@ -33,6 +33,7 @@ import {
   type FeedbackImage,
 } from './capture';
 import { FeedbackImageEditor } from './image-editor';
+import { closePopover, openPopover } from '../../ui-kit/popover';
 import './feedback.css';
 
 type Session = {
@@ -647,8 +648,8 @@ function Feedback() {
     const layer = launcherLayer.current;
     if (!layer || session || !layer.isConnected) return;
     // The launcher stays in the active dialog's focus scope and escapes its clipped scroll surface.
-    layer.showPopover?.();
-    return () => { if (layer.matches(':popover-open')) layer.hidePopover(); };
+    openPopover(layer);
+    return () => closePopover(layer);
   }, [enabled, session, target]);
   useEffect(() => {
     let frame = 0;

@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/adr/0157-diagnostic-instances-and-research-receipts.md sha256:93ecd3b33519 -->
+<!-- translated-from: docs/zh-CN/adr/0157-diagnostic-instances-and-research-receipts.md sha256:8f2ebdc3c6a6 -->
 
 # ADR-0157: Random diagnostic instances and research snapshot receipts
 
@@ -7,6 +7,7 @@
 - Status: Accepted
 - Date: 2026-11-11
 - Related: ADR-0110, ADR-0132, and issue #592
+- Revised by: [ADR-0192](0192-diagnostic-geo-kept-to-subdivision.md) ("remove `user.geo`" no longer applies: only the city is removed, and the country and province are kept)
 
 ## Context
 

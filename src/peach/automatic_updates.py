@@ -15,7 +15,7 @@ from filelock import FileLock, Timeout
 
 from . import distribution, interface_text, release_updates, sparkle_update, standalone_update
 from .fsutil import atomic_write_text
-from .user_messages import UserValueError
+from .user_messages import UserFacingError, UserValueError
 
 LOGGER = logging.getLogger(__name__)
 #: 另一个服务正持锁检查时，隔这么久再看它写下的检查时间。
@@ -26,6 +26,8 @@ WALL_CLOCK_RECHECK = 3600.0
 STARTUP_DELAY_SECONDS = 60.0
 #: 关停时最多等在途的一轮检查这么久，让它放下文件锁；网络卡住时不再等。
 STOP_JOIN_SECONDS = 5.0
+#: 数据目录所在盘写满、连检查记录都存不下时，隔这么久再试。
+DISK_FULL_RETRY_SECONDS = 3600.0
 
 
 class AutomaticUpdates:
@@ -146,9 +148,13 @@ class AutomaticUpdates:
                     job = standalone_update.public()
                     if job["state"] not in standalone_update.ACTIVE | {"ready"}:
                         try:
+                            # 空间不够就不开始下载；提示留在记录里，下一次到期检查时再算。
+                            standalone_update.ensure_space(result)
                             standalone_update.start()
                         except (ValueError, Timeout) as exc:
-                            self.write(dict(data, error=str(exc)))
+                            coded = ({"error_code": exc.code, "error_params": exc.params}
+                                     if isinstance(exc, UserFacingError) else {})
+                            self.write(dict(data, error=str(exc), **coded))
                 return data["interval_hours"] * 3600.0
         except Timeout:
             return LOCK_RETRY_SECONDS
@@ -160,6 +166,14 @@ class AutomaticUpdates:
             self._wake.clear()
             try:
                 delay = self.tick()
+            except OSError as exc:
+                if not standalone_update.disk_full(exc):
+                    LOGGER.exception("Automatic update check failed")
+                    delay = LOCK_RETRY_SECONDS
+                else:
+                    # 磁盘写满是本机环境，不是代码故障：只留警告，过一阵再试。
+                    LOGGER.warning("Automatic update check skipped: disk full (%s)", exc)
+                    delay = DISK_FULL_RETRY_SECONDS
             except Exception:
                 LOGGER.exception("Automatic update check failed")
                 delay = LOCK_RETRY_SECONDS

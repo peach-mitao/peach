@@ -19,8 +19,12 @@ describe('馆藏卡片与列表', () => {
       await page.emulateMedia({ colorScheme: 'light' });
       await stubHomeDiscoveries(page, releases);
       await page.route('**/api/feeds/discovery', route => {
-        writes.push(route.request().postDataJSON());
-        return route.fulfill({ json: { ok: true, affected: 1 } });
+        const body = route.request().postDataJSON();
+        writes.push(body);
+        const read = body.action === 'read';
+        const changed = releases.filter(item => body.ids.includes(item.id) && item.read !== read);
+        for (const item of changed) item.read = read;
+        return route.fulfill({ json: { ok: true, affected: changed.length, changed_ids: changed.map(item => item.id) } });
       });
     });
     const { page } = opened;
@@ -75,11 +79,14 @@ describe('馆藏卡片与列表', () => {
       });
       assert.deepEqual(visuals, { checkVisible: true, ringOutside: true, followsTheme: true });
       await dock.getByRole('button', { name: '标为已看过' }).click();
-      const confirmation = page.locator('[data-confirm-modal]');
-      await confirmation.getByRole('button', { name: '标为已看过', exact: true }).click();
-      await confirmation.waitFor({ state: 'detached' });
+      await cover.and(page.locator('.isread')).waitFor();
       await dock.waitFor({ state: 'hidden' });
-      assert.deepEqual(writes, [{ action: 'read', ids: [87102] }]);
+      await page.getByRole('button', { name: '撤销', exact: true }).click();
+      await cover.and(page.locator(':not(.isread)')).waitFor();
+      assert.deepEqual(writes, [
+        { action: 'read', ids: [87102], only_new: false },
+        { action: 'unread', ids: [87102], only_new: false },
+      ]);
       await cover.locator('.feednewopen').focus();
       await page.keyboard.press('Space');
       await page.locator('#feedNew [data-feed-id="87102"][data-feed-selected]').waitFor();

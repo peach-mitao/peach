@@ -87,12 +87,15 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(report["save_path"], TARGET)
         self.assertNotIn("test-only-password", str(report))
 
-    def test_check_without_credentials_does_not_call_qbittorrent(self):
+    def test_anonymous_check_reads_the_version_before_asking_for_credentials(self):
         handler = _Handler()
         report = check("http://192.0.2.10:8085", "", "", transport=httpx.MockTransport(handler))
+        self.assertTrue(report["ok"])
+        self.assertEqual(handler.calls("/api/v2/auth/login"), [])
+        denied = httpx.MockTransport(lambda _: httpx.Response(403))
+        report = check("http://192.0.2.10:8085", "", "", transport=denied)
         self.assertFalse(report["ok"])
         self.assertIn("用户名和密码", report["problems"][0])
-        self.assertEqual(handler.requests, [])
 
 
 class ProviderTests(unittest.TestCase):

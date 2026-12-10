@@ -13,6 +13,8 @@ from .media import MediaNotFound, MediaUnavailable
 from .media_processing_policy import metadata_only
 from .playback_loudness import local_video
 from .previews import PreviewUnavailable
+from .streaming import StreamSessionRegistry
+from .transcodes import TranscodeCancelled, TranscodeCapacityDenied, TranscodeUnavailable
 from .update_tasks import is_pausing
 from .web_state import path_version
 
@@ -20,9 +22,18 @@ from .web_state import path_version
 LOGGER = logging.getLogger(__name__)
 
 
+class _IdleRemuxSession(StreamSessionRegistry):
+    def __init__(self, active):
+        super().__init__()
+        self.active = active
+
+    def is_cancelled(self, session: str) -> bool:
+        return not self.active()
+
+
 class IdleWork:
     def __init__(self, queue, contract, config, engine, resolver, guard, *, idle, writable,
-                 stopping, aggregates, photo, cover, avatar):
+                 stopping, aggregates, photo, cover, avatar, transcodes):
         self.queue = queue
         self.contract = contract
         self.config = config
@@ -33,6 +44,7 @@ class IdleWork:
         self.writable = writable
         self.stopping = stopping
         self.aggregates = aggregates
+        self.transcodes = transcodes
         self.photo = photo
         self.cover = cover
         self.avatar = avatar
@@ -43,7 +55,7 @@ class IdleWork:
     def _allowed(self, flag: str) -> bool:
         if self.stopping() or not self.idle() or is_pausing(self.contract.db_path):
             return False
-        if flag in {"previews_idle", "timeline_idle"} and metadata_only(self.contract.follow_state_root):
+        if flag in {"previews_idle", "timeline_idle", "playback_cache_idle"} and metadata_only(self.contract.follow_state_root):
             return False
         prefs = self.queue.preferences()
         return prefs[flag] and window_open(prefs["window"])
@@ -56,7 +68,7 @@ class IdleWork:
         if not self.processing.ready() or self.stopping() or not self.idle() or is_pausing(self.contract.db_path):
             return
         if metadata_only(self.contract.follow_state_root) or self.resolver.ffmpeg() is None:
-            kinds -= {"preview", "timeline"}
+            kinds -= {"preview", "timeline", "remux"}
         if not self.writable():
             kinds.discard("preview")
         if self._manual_timeline_running():
@@ -116,17 +128,18 @@ class IdleWork:
                     self.guard.check()
 
                 checkpoint()
-                if kind in {"preview", "timeline"}:
-                    self._video(kind, int(identity), checkpoint)
+                if kind in {"preview", "timeline", "remux"}:
+                    self._video(kind, int(identity), checkpoint, active)
                 else:
                     self._image(kind, identity)
-        except (DiskSpaceDenied, ProcessingBusy, InterruptedError):
+        except (DiskSpaceDenied, ProcessingBusy, InterruptedError, TranscodeCapacityDenied, TranscodeCancelled):
             return
-        except (MediaNotFound, MediaUnavailable, PreviewUnavailable, OSError, ValueError, subprocess.SubprocessError):
+        except (MediaNotFound, MediaUnavailable, PreviewUnavailable, TranscodeUnavailable,
+                OSError, ValueError, subprocess.SubprocessError):
             LOGGER.warning("Idle processing failed for %s", kind, exc_info=True)
         self.queue.complete(entry)
 
-    def _video(self, kind, asset_id, checkpoint):
+    def _video(self, kind, asset_id, checkpoint, active):
         if metadata_only(self.contract.follow_state_root):
             raise InterruptedError
         with self.contract.database.read_connection() as connection:
@@ -139,7 +152,16 @@ class IdleWork:
         located = local_video(self.engine, asset_id)
         if located is None:
             return
-        path, _stat = located
+        path, stat = located
+        if kind == "remux":
+            if self.transcodes.has_cached_remux(asset_id, stat):
+                return
+            session = _IdleRemuxSession(active)
+            decode = frozenset({"hevc", "hevc10"})
+            if self.transcodes.remuxes(path, session="idle-remux", registry=session, stat=stat, decode=decode):
+                self.transcodes.browser_path(asset_id, path, session="idle-remux", registry=session,
+                                             stat=stat, decode=decode, remux_only=True)
+            return
         if kind == "preview":
             if self.writable() and "preview" in _library_stages(self.config)(row["path"]):
                 _generate_preview(self.config, dict(row), self.contract.database, self.resolver, progress=checkpoint)

@@ -1265,6 +1265,14 @@ class AILibraryTests(unittest.TestCase):
             web_ai_library.configure(self.state, {"provider": "deepseek", "model": "deepseek-flash", "base_url": ""})
         self.assertEqual(raised.exception.code, "api.aiLibrary.endpointKey")
 
+    def test_custom_provider_name_defaults_to_the_full_endpoint_host(self):
+        body = {"provider": "custom", "protocol": "openai", "base_url": "https://gateway.example:9443/v1",
+                "api_key": "test-gateway-key", "model": "sample"}
+        web_ai_library.configure(self.state, body)
+        result = web_ai_library.configure(self.state, {**body, "base_url": "https://gateway.example:9443/other"})
+        labels = {item["label"] for item in result["providers"] if item.get("custom")}
+        self.assertEqual(labels, {"gateway.example:9443", "gateway.example:9443/other"})
+
     def test_standalone_providers_keep_their_own_catalogs_models_and_usage(self):
         base = {"provider": "custom", "protocol": "anthropic", "base_url": "https://gateway.example/v1",
                 "port": "9443", "api_key": "example-gateway-key", "model": "gateway/compact"}

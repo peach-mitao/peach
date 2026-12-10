@@ -146,6 +146,10 @@ it('JavDB 的网站外链和浏览器连接并排保留', async () => {
   expect(link?.textContent?.trim()).toBe('在 JavDB 登录');
   expect(link?.target).toBe('_blank');
   expect(buttonNamed('在浏览器登录并连接', host)).not.toBeNull();
+  const manual = buttonNamed('手动提供登录凭据', host);
+  expect(manual).not.toBeNull();
+  await click(manual);
+  expect(password(host)).not.toBeNull();
 });
 
 it('走本机浏览器的来源只说明验证怎么过，不画 Cookie 输入', async () => {

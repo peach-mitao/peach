@@ -283,3 +283,10 @@ class SettingsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "配置读不出来") as error:
             self.settings.public()
         self.assertNotIn(ROW["api_key"], str(error.exception))
+
+    def test_unnamed_indexers_share_a_host_and_clear_only_one_saved_key(self):
+        rows = [{**ROW, "name": ""}, {**ROW, "key": "two", "name": "", "url": "http://indexer.test/other"}]
+        saved = self.settings.save({"indexers": rows})["indexers"]
+        self.assertEqual([row["name"] for row in saved], ["indexer.test", "indexer.test/other"])
+        self.settings.save({"action": "remove_api_key", "key": "two"})
+        self.assertEqual([row["api_key"] for row in self.settings.load()], [ROW["api_key"], ""])

@@ -13,6 +13,7 @@ from pathlib import Path
 if str(Path(__file__).resolve().parents[1] / "src") not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from peach.interface_text import dev as t  # noqa: E402
+from peach.migrations import readonly_uri  # noqa: E402
 
 FACTS = {
     'asset': ('id', 'location', 'path', 'name', 'medium', 'code', 'catalog_title',
@@ -26,7 +27,7 @@ SOURCE_IMAGE_FOLDERS = {'avatars', 'covers', 'posters', 'logos', 'studio-logos',
 
 
 def readonly(path: Path) -> sqlite3.Connection:
-    return sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True)
+    return sqlite3.connect(readonly_uri(path.resolve()), uri=True)
 
 
 def source_rows(connection, table: str, columns: tuple[str, ...], ids: list[int]) -> list[tuple]:

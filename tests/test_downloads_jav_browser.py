@@ -431,6 +431,69 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(len(self.queue_backups()), 1)
         self.assertIn("dropped 51 ", logs.output[0])
 
+    def test_pair_without_download_channel_checks_library_and_rejects_new_downloads(self):
+        self.configure("disable")
+        self.downloads.channel_catalog = lambda: {"providers": [], "problems": []}
+        response = self.configure("enable", "")
+        self.assertEqual(response.status_code, 200, response.text)
+        paired = response.json()
+        self.assertTrue(paired["enabled"])
+        self.assertEqual(paired["active_provider"], "")
+        self.script_headers["Authorization"] = "Bearer " + paired["token"]
+        with self.app.state.web_contract.database.write_transaction() as connection:
+            connection.execute("INSERT INTO asset(path,name,location,medium,code) VALUES(?,?,?,?,?)",
+                               ("R:\\Media\\ABC-123.mp4", "ABC-123.mp4", "local", "video", "ABC-123"))
+        self.assertEqual(self.status().json()["state"], "owned")
+        rejected = self.add("XYZ-456", manual=True, source_url="")
+        self.assertEqual(rejected.status_code, 400, rejected.text)
+        self.assertEqual(rejected.json()["message_code"], "errors.javBrowser.channelNotConfigured")
+        self.assertNotIn("XYZ-456", self.service.rows)
+        self.service.search.assert_not_called()
+        self.remote.submit.assert_not_called()
+
+    def test_reconnecting_one_browser_keeps_other_browsers_and_legacy_pairs(self):
+        browser, other = "1" * 32, "2" * 32
+
+        def step(action, device, token=None):
+            body = {"action": action, "browser": device}
+            if token:
+                body["token"] = token
+            return self.service.configure(body)
+
+        one, two = (step("pair", device)["token"] for device in (browser, other))
+        for device, token in ((browser, one), (other, two)):
+            self.assertFalse(self.service.authorized(token))
+            step("confirm", device, token)
+            step("activate", device, token)
+        replacement = step("pair", browser)["token"]
+        step("confirm", browser, replacement)
+        self.assertTrue(self.service.authorized(one))
+        self.assertTrue(self.service.authorized(two))
+        restarted = JavBrowser(self.service.contract, search=self.service.search)
+        self.assertTrue(restarted.authorized(replacement))
+        self.assertFalse(restarted.authorized(one))
+        self.assertTrue(restarted.authorized(two))
+        self.assertTrue(restarted.authorized(self.token))
+        self.assertEqual(self.configure("destination", "").status_code, 200)
+        self.assertEqual(self.configure("destination", "115").status_code, 200)
+        for token in (self.token, two, replacement):
+            self.assertTrue(self.service.authorized(token))
+        self.configure("disable")
+        self.assertFalse(any(self.service.authorized(token) for token in (self.token, two, replacement)))
+
+    def test_expired_pairing_does_not_replace_an_existing_credential(self):
+        browser = "3" * 32
+        path = "/api/configuration/jav-browser"
+        with patch("peach.jav_browser.time", Mock(monotonic=lambda: 100)):
+            pending = self.client.post(path, headers=self.headers, json={"action": "pair", "browser": browser})
+        token = pending.json()["token"]
+        with patch("peach.jav_browser.time", Mock(monotonic=lambda: 221)):
+            expired = self.client.post(path, headers=self.headers, json={"action": "confirm", "browser": browser, "token": token})
+        self.assertEqual(expired.status_code, 400, expired.text)
+        self.assertEqual(expired.json()["message_code"], "errors.javBrowser.invalidPairing")
+        self.assertFalse(self.service.authorized(token))
+        self.assertTrue(self.service.authorized(self.token))
+
     def test_owned_video_is_not_queued_or_searched(self):
         with self.app.state.web_contract.database.write_transaction() as connection:
             connection.execute("INSERT INTO asset(path,name,location,medium,code) VALUES(?,?,?,?,?)",
@@ -1577,21 +1640,34 @@ class BrowserTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 identify_source("https://publisher.example/unrelated/ssis00519")
 
-    def test_installer_is_available_without_an_admin_token(self):
-        response = self.client.get("/integrations/peach-jav.user.js")
-        self.assertEqual(response.status_code, 200)
-        self.assertTrue(response.text.startswith("// ==UserScript=="))
-        self.assertIn("application/javascript", response.headers["content-type"])
-        self.assertNotIn(self.token, response.text)
-        self.assertNotIn("__PEACH_JAV_SITES__", response.text)
-        self.assertNotIn("__PEACH_JAV_MATCHES__", response.text)
-        for host in ("javdb.com", "javbus.com", "javlibrary.com", "dmm.co.jp"):
-            self.assertIn(f"// @match        https://{host}/*", response.text)
+    def test_installer_opens_the_public_sleazy_release_without_an_admin_token(self):
+        response = self.client.get("/integrations/peach-jav.user.js", follow_redirects=False)
+        self.assertEqual(response.status_code, 307)
         directory = PROJECT_ROOT / "web" / "integrations"
         release = json.loads((directory / "jav-userscript-release.json").read_text(encoding="utf-8"))
-        self.assertEqual(hashlib.sha256(response.content).hexdigest(), release["files"]["peach-jav.user.js"])
+        self.assertEqual(response.headers["location"], release["install_url"])
+        self.assertTrue(release["install_url"].startswith("https://update.sleazyfork.org/scripts/600821/"))
+        self.assertNotIn(self.token, response.headers["location"])
+        self.assertEqual(hashlib.sha256((directory / "peach-jav.user.js").read_bytes()).hexdigest(),
+                         release["files"]["peach-jav.user.js"])
         self.assertEqual(hashlib.sha256((directory / "jav-sites.json").read_bytes()).hexdigest(),
                          release["files"]["jav-sites.json"])
+
+    def test_public_release_reads_sleazy_and_reports_an_unavailable_version(self):
+        import httpx
+        from peach.client_updates import SLEAZY_METADATA
+        path = "/api/configuration/jav-browser/release"
+        for payload, expected in [({"id": 600821, "version": "0.7.23"}, "0.7.23"),
+                                  ({"id": 17, "version": "1.2.3"}, None), ({}, None), (None, None)]:
+            def remote(request, payload=payload):
+                self.assertEqual(str(request.url), SLEAZY_METADATA)
+                self.assertNotIn("authorization", request.headers)
+                if payload is None:
+                    raise httpx.ConnectError("offline", request=request)
+                return httpx.Response(200, json=payload)
+            with self.subTest(payload=payload), patch("peach.client_updates.http_client", return_value=httpx.Client(
+                    transport=httpx.MockTransport(remote))):
+                self.assertEqual(self.client.get(path, headers=self.headers).json(), {"version": expected})
 
     def test_official_product_identification_is_read_only_and_uses_catalog_rules(self):
         cases = {

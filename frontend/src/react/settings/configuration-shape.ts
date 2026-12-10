@@ -1,5 +1,6 @@
 /* `/api/configuration` 一次给齐的几组分区，画好时的结构从这份数据算出，记进本机，下次整页骨架照它排。
  * 只记结构（有没有这一块、几行、哪种表单），不记高度，也不记任何值。 */
+import { hasLocalDownloader } from './field-validation';
 import type { ConfigurationData } from '../bundle';
 import { CLOUD_LOCATIONS } from '../../core/media-sources';
 import type { DownloadsShape, MaintenanceShape, NetworkShape } from '../../configuration-skeleton';
@@ -9,13 +10,13 @@ export function downloadsShape(data: ConfigurationData): DownloadsShape | null {
   if (!state) return null;
   const sources = state.media_sources ?? [];
   return {
-    cloud: sources.some(source => CLOUD_LOCATIONS.includes(source)),
+    cloud: Boolean(state.config.clouddrive_address) || sources.some(source => CLOUD_LOCATIONS.includes(source)),
     has115: sources.includes('115'),
     pikpak: sources.includes('pikpak'),
     pikpakRoots: state.pikpak_roots.length > 0,
     pikpakLoggedIn: state.pikpak.logged_in,
     browserLogin: state.pikpak_browser.available,
-    localDownload: true,
+    localDownload: true, localFolderPicker: hasLocalDownloader(state.qbittorrent?.address ?? ''),
   };
 }
 
@@ -50,7 +51,6 @@ export function maintenanceShape(data: ConfigurationData): MaintenanceShape {
     startup: Boolean(data.startup?.available),
     desktopShortcut: Boolean(data.startup?.available && data.windows),
     relocate: Boolean(storage?.relocation.available),
-    uninstallFull: Boolean(data.uninstall?.full_available),
     releaseFacts: updates?.package_kind ? 5 : 4,
     releaseNotes,
     startupNote: Boolean(data.startup?.message),

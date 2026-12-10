@@ -708,10 +708,11 @@ class FeedWebTest(FeedWebFixture):
         self._add()
         self._check()
         first = dispatch_api_get(self.contract, "/api/feeds/discoveries", {})["items"][0]
-        dispatch_api_post(self.contract, "/api/feeds/discovery",
-                          {"action": "read", "ids": [first["id"]]})
-        dispatch_api_post(self.contract, "/api/feeds/discovery",
-                          {"action": "read", "ids": [first["id"]]})
+        request = {"action": "read", "ids": [first["id"]]}
+        initial = dispatch_api_post(self.contract, "/api/feeds/discovery", request)
+        repeated = dispatch_api_post(self.contract, "/api/feeds/discovery", request)
+        self.assertEqual(initial["changed_ids"], [first["id"]])
+        self.assertEqual(repeated["changed_ids"], [])
         listing = dispatch_api_get(self.contract, "/api/feeds/discoveries", {})
         self.assertTrue(listing["items"][0]["read"])
         self.assertFalse(listing["items"][0]["ignored"])

@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/adr/0132-diagnostics-counts-via-logs-and-sessions.md sha256:2f5021941b7d -->
+<!-- translated-from: docs/zh-CN/adr/0132-diagnostics-counts-via-logs-and-sessions.md sha256:a08cd7581169 -->
 
 # ADR-0132: Technical diagnostic counts move to logs and sessions
 
@@ -7,6 +7,7 @@
 - Status: Accepted
 - Date: 2026-11-03
 - Revises: [ADR-0109](0109-opt-in-diagnostics-and-population-research.md) (how version statistics and fault counts are sent: moved to logs and sessions)
+- Revised by: [ADR-0191](0191-diagnostic-counts-not-flushed-on-exit.md) ("merged into a count log on normal exit" no longer applies: on exit counts are only saved, and count logs are submitted at the interval)
 - Related: ADR-0109, ADR-0110
 
 ## Context

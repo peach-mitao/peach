@@ -9,7 +9,7 @@ from pathlib import Path
 from . import interface_text, junk, ledger_backups, organize, settings_file
 from .catalog_rules import same_release_code
 from .coded_text import Said, from_error
-from .downloads import (INGESTED, POSTPROCESS_COMPLETE,
+from .downloads import (INGESTED, LOCAL_PROVIDER_LABELS, POSTPROCESS_COMPLETE,
                         POSTPROCESS_PENDING, POSTPROCESS_QUEUED, POSTPROCESS_RUNNING,
                         DownloadStore, iso)
 from .field_owners import SCAN_FILENAME, write_owned_fields
@@ -192,7 +192,7 @@ def _collection_retry_delay(state: dict, main: int) -> float | None:
 
 
 def _organize(contract, task, main: int) -> dict:
-    if task.provider == 'qbittorrent':
+    if task.provider in LOCAL_PROVIDER_LABELS:
         return {"moved": 0, "skipped": Said("labels.downloadPostprocess.keepTorrentFiles")}
     templates = contract.download_organize_templates().get(task.location, {})
     if not templates:

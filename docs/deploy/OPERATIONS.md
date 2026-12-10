@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/deploy/OPERATIONS.md sha256:8ec5c689e5a8 -->
+<!-- translated-from: docs/zh-CN/deploy/OPERATIONS.md sha256:690ffa2b749c -->
 
 # Daily use and maintenance
 
@@ -169,7 +169,7 @@ Saving library settings restarts Peach. If scan and fetch tasks are running, Pea
 
 - Tasks that run inside the service (started from the web app, on a schedule, or at startup) are interrupted by the restart and continue from where they stopped afterward. Paused tasks stay paused.
 - Tasks started from the command line or the tray run in a separate process and aren't affected by the restart.
-- If you select **Scan and fill in metadata after saving**, the new scan is queued after the current task.
+- If you select **Save and scan**, the new scan is queued after the current task.
 
 If you sync while a task is still running, the card explains how the current task was started and that you need to wait for it to finish or cancel it.
 
@@ -201,8 +201,8 @@ Formats that the browser can play directly (such as common MP4 files) don't need
 
 During playback:
 
-- For formats the browser doesn't support, such as AVI and MKV, Peach converts the file to a compatible MP4 cache before playing it, and **doesn't change the original file**. Before the first playback, Peach probes the file for up to 20 seconds.
-- For `.ts`, `.m2ts`, and `.mts`, Peach probes the codecs before playback starts. If the video is H.264 (`yuv420p`/`yuvj420p`), or HEVC that the browser says it can play, Peach remuxes the whole file into MP4 (the video is copied as is; audio that isn't AAC is converted to AAC). Playback starts only after the whole file is copied, and later plays use the cache directly. Other codecs use segmented transcoding.
+- If the browser cannot play the original format, Peach starts playback in segments when possible. Probing a source before its first playback can take up to 20 seconds.
+- For TS, M2TS, MTS, MKV, MOV, AVI, and HEVC MP4/M4V files that need an audio or tag change, Peach serves an existing MP4 cache over HTTP Range if it matches the current source and the browser can decode its video.
 - Streams are kept whenever possible: H.264 video isn't re-encoded, AAC audio is copied as is, and other audio is converted to AAC.
 - When video must be re-encoded, automatic mode tries hardware decoding with hardware encoding, then software decoding with hardware encoding, then software only. On Windows, Peach tries NVIDIA (NVENC), AMD (AMF), and Intel (QSV); if none is available, it decodes with D3D11VA and encodes in software. On Linux, it uses an available VAAPI node. On macOS, it uses VideoToolbox. For VAAPI device mapping in Docker, see [Docker deployment](DOCKER.md#hardware-transcoding-amd--intel-vaapi).
 - At most 2 transcodes or probes run at the same time, each for up to 1 hour. Closing the player page cancels its transcode.
@@ -230,6 +230,7 @@ Peach measures the whole track with FFmpeg’s `ebur128` and applies a fixed gai
 In settings, under **Background tasks**, choose the tasks and their allowed hours. The schedule follows the Peach host’s clock and can span midnight. A task can start after one minute without web playback activity while library processing is idle. New tasks stop starting when the window closes. Pending work stays queued. The queue also checks whether updates have paused work and whether sufficient disk space is available.
 
 - **Loudness analysis** measures newly imported local videos and newly cached complete Following videos. Playback uses the same results. Playback or library processing interrupts an active measurement. The next idle period restarts that file’s measurement. The queue survives restarts.
+- **Prepare compatible playback files when idle** is off by default. When enabled, Peach prepares MP4 copies of newly imported local videos that allow unmetered reads, keeping their original video streams. Playback or library processing interrupts preparation. Peach retries during a later idle period. Full copies use extra disk space.
 - **Video previews** generate contact sheets and timeline thumbnails for newly imported local videos using the existing frame extraction and cache. An existing usable timeline is kept.
 - **Image thumbnails** cover newly imported photos and new or updated covers and avatars. **Page preparation** uses the same caches as on-demand reads and can also run at startup.
 

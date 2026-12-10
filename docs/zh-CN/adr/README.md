@@ -121,7 +121,8 @@ ADR 是历史记录：合入后正文保持原样，后来的变化由新的 ADR
 | [0123](0123-smb-media-access.md) | SMB 媒体读写与工具输入 | 已采纳 | 通过 SMB 协议读写明确声明的共享，FFmpeg 经本机回环地址读取。 | — |
 | [0131](0131-scan-relocates-missing-row-by-code.md) | 扫描时按番号把文件已不在的在库行改指到新文件 | 已采纳 | 扫描遇到新文件时，若同番号的旧行文件已不存在，就把旧行改指到新文件。 | — |
 | [0155](0155-push-discovery-backstop-is-manual-sync.md) | 推送发现漏掉的文件由手动同步补齐，不设定期全量扫描 | 已采纳 | 推送发现漏掉的文件由用户点「同步新增文件」补齐，不设定期全量扫描。 | 修订 0041 |
-| [0163](0163-browser-reports-decoding-capability.md) | 浏览器报告解码能力，服务端据此直放、换封装或转码 | 已采纳 | 浏览器上报自己能解码的格式，服务端据此决定直接播放、换封装或转码。 | 修订 0016 |
+| [0163](0163-browser-reports-decoding-capability.md) | 浏览器报告解码能力，服务端据此直放、换封装或转码 | 已采纳 | 浏览器上报自己能解码的格式，服务端据此决定直接播放、换封装或转码。 | 修订 0016；被 0189 修订 |
+| [0189](0189-segmented-playback-on-cold-remux-cache.md) | 兼容播放按缓存状态起播 | 已采纳 | 冷缓存时分段起播，闲时准备整片缓存默认关闭。 | 修订 0163 |
 
 ### 落库、复核与账本维护
 
@@ -271,6 +272,7 @@ ADR 是历史记录：合入后正文保持原样，后来的变化由新的 ADR
 | [0093](0093-pikpak-browser-login.md) | PikPak 用浏览器登录，取网页端会话后只由 Peach 续期 | 已采纳 | PikPak 通过浏览器登录取得网页端会话，之后由 Peach 自己续期。 | — |
 | [0101](0101-cloud-download-postprocess.md) | 云下载入库后自动处理本次落地范围 | 已采纳 | 云下载入库后自动识别正片，并对本次落地的文件跑后续处理。 | — |
 | [0174](0174-local-download-qbittorrent.md) | 本地下载接入 qBittorrent Web API | 已采纳 | 本地下载接入 qBittorrent Web API，复用现有下载队列与后处理。 | — |
+| [0190](0190-local-download-rpc-clients.md) | 本地下载渠道支持 Transmission 和 aria2 | 已采纳 | 每个客户端独立配置，共用下载对账与入库。 | 扩展 0174 |
 
 ### 前端与界面
 
@@ -345,8 +347,10 @@ ADR 是历史记录：合入后正文保持原样，后来的变化由新的 ADR
 | [0110](0110-recommended-diagnostics-choice.md) | 技术诊断共用推荐选项 | 已采纳 | 版本统计与错误诊断共用一个默认勾选的「推荐」开关，用户可以关闭。 | 修订 0109 |
 | [0112](0112-complete-library-sharing.md) | 明确同意的完整馆藏与口味明细 | 已采纳 | 完整馆藏与口味明细的分享默认关闭，需要单独预览并明确同意。 | 被 0175 修订 |
 | [0113](0113-population-library-projection.md) | 面向群体分析的馆藏投影 | 已采纳 | 群体研究只接收由规范编号和用户信号组成的馆藏投影，不收逐作品完整资料。 | — |
-| [0132](0132-diagnostics-counts-via-logs-and-sessions.md) | 技术诊断的计数改走日志与会话 | 已采纳 | 版本统计改发日志与会话汇总，故障按机器与诊断键只上传一次错误事件。 | 修订 0109 |
-| [0157](0157-diagnostic-instances-and-research-receipts.md) | 随机诊断实例与研究快照回执 | 已采纳 | 诊断使用随机生成的实例标识，研究快照发送后有回执。 | — |
+| [0132](0132-diagnostics-counts-via-logs-and-sessions.md) | 技术诊断的计数改走日志与会话 | 已采纳 | 版本统计改发日志与会话汇总，故障按机器与诊断键只上传一次错误事件。 | 修订 0109；被 0191 修订 |
+| [0157](0157-diagnostic-instances-and-research-receipts.md) | 随机诊断实例与研究快照回执 | 已采纳 | 诊断使用随机生成的实例标识，研究快照发送后有回执。 | 被 0192 修订 |
 | [0158](0158-environment-conditions-are-counted.md) | 环境条件只计数，不发定位事件 | 已采纳 | 磁盘满、权限不足这类环境条件只计数，不上传定位事件。 | — |
 | [0173](0173-public-metadata-contributions.md) | 公共资料贡献经独立同意与复核后进入种子 | 已采纳 | 公开资料贡献需要单独同意并经复核后才进入种子。 | 被 0175 修订 |
 | [0175](0175-community-sharing-participation.md) | 共建计划使用一个参与入口 | 已采纳 | 馆藏研究与公开资料贡献合并成一个「共建计划」参与开关，技术诊断单独设置。 | 修订 0112、0173 |
+| [0191](0191-diagnostic-counts-not-flushed-on-exit.md) | 退出时不提前提交诊断计数 | 已采纳 | 退出时计数只落盘，托盘补拉起不来的服务时逐次推迟。 | 修订 0132 |
+| [0192](0192-diagnostic-geo-kept-to-subdivision.md) | 诊断地理信息保留到省份 | 已采纳 | 接收端只移除城市，保留国家与省份，不保存 IP。 | 修订 0157 |

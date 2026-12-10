@@ -163,21 +163,24 @@ function Facts({ facts: loaded, receipt }: { facts: ConfigurationFact[]; receipt
 export function UninstallSettings(
   { uninstall, receipt }: { uninstall: UninstallState; receipt(message: string): void },
 ) {
-  const [fullSelected, setRemoveData] = useState(false);
-  const removeData = uninstall.full_available && fullSelected;
   const [accepted, setAccepted] = useState('');
+  const uninstallScope = async (deleteData: boolean) => {
+    const result = await apiSend<{ message: string }>('/api/configuration/uninstall', {
+      delete_data: deleteData, confirmation: 'uninstall-peach',
+    });
+    setAccepted(serverText(result) || result.message);
+  };
   const remove = () => void confirmModal({
-    title: t('settings:uninstall.title'),
-    holdToConfirm: true,
-    danger: true,
-    body: removeData
-      ? t('settings:uninstall.confirmFull')
-      : t('settings:uninstall.confirmAppOnly'),
-    confirmLabel: t('settings:uninstall.title'),
-    onConfirm: async () => {
-      const result = await apiSend<{ message: string }>('/api/configuration/uninstall', { delete_data: removeData, confirmation: 'uninstall-peach' }); // 服务端校验的确认值，用户不输入
-      setAccepted(serverText(result) || result.message);
-    },
+    title: t('settings:uninstall.title'), confirmLabel: t('settings:uninstall.title'),
+    danger: true, holdToConfirm: true,
+    body: t(uninstall.full_available ? 'settings:uninstall.help' : 'settings:uninstall.confirmAppOnly'),
+    choices: uninstall.full_available ? [
+      { key: 'app', label: t('settings:uninstall.appOnly'), description: t('settings:uninstall.confirmAppOnly'),
+        holdToConfirm: true, onConfirm: () => uninstallScope(false) },
+      { key: 'full', label: t('settings:uninstall.full'), description: t('settings:uninstall.confirmFull'),
+        danger: true, holdToConfirm: true, onConfirm: () => uninstallScope(true) },
+    ] : undefined,
+    onConfirm: () => uninstallScope(false),
   });
   // 底栏左边一句说这颗按钮此刻意味着什么：拦住卸载的理由（源码安装、更新还在跑）和按下去
   // 之后的回执都在答「这颗现在能不能按」，摆在正文末尾就得先读完整段说明才找得到。
@@ -189,11 +192,6 @@ export function UninstallSettings(
   return (
     <Section id="uninstallPeach" guide="uninstall" title={t('settings:uninstall.title')}>
       <Stack><Help>{t('settings:uninstall.help')}</Help></Stack>
-      {uninstall.full_available ? <Rows>
-        <SettingsRow label={t('settings:uninstall.full')} description={t('settings:uninstall.fullHelp')}>
-          <Switch aria-label={t('settings:uninstall.full')} isSelected={removeData} isDisabled={Boolean(accepted)} onChange={setRemoveData} />
-        </SettingsRow>
-      </Rows> : null}
       <Stack divided>
         <Disclosure summary={t('settings:shared.dataDirectory')}>
           {paths.map((path) => (

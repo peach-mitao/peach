@@ -66,10 +66,21 @@ describe('登录页', () => {
 describe('登录页的模式', () => {
   const label = (root: ParentNode) => root.querySelector('label[for="login-token"], label')?.textContent ?? '';
 
-  it('有访问策略时填访问密码，不提口令', async () => {
+  it('有访问策略时填访问密码，忘记密码的说明折叠在框下', async () => {
     const host = await mount(<LoginPage data={{ next: '/' }} />);
     expect(label(host)).toContain('访问密码');
-    expect(host.textContent).not.toContain('peach token');
+    expect(host.querySelector('details summary')?.textContent).toBe('忘记访问密码');
+    expect(host.querySelector('details')?.open).toBe(false);
+    expect(host.querySelector('[data-code-block] pre > code')?.textContent).toBe('peach token');
+  });
+
+  it('忘记密码时可选口令文件填进同一个框，Docker 给 docker compose 的查法', async () => {
+    const host = await mount(<LoginPage data={{ next: '/', docker: 'true' }} />);
+    expect(host.querySelector('[data-code-block] pre > code')?.textContent).toBe('docker compose exec peach peach token');
+    const picker = host.querySelector<HTMLInputElement>('input[type=file]')!;
+    Object.defineProperty(picker, 'files', { configurable: true, value: [new File(['sample-token\n'], 'auth-token')] });
+    await act(async () => { picker.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(entries(host)).toContainEqual(['token', 'sample-token']);
   });
 
   it('从本地口令文件填入访问口令后由用户提交', async () => {

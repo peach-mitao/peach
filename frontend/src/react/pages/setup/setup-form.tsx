@@ -20,6 +20,7 @@ import { serverLabel } from '../../../core/server-text';
 import { Note } from '../../components/note';
 import { ConfigurationChoice, ConfigurationInput } from '../../components/configuration-fields';
 import { busyProps } from '../../settings/busy-props';
+import { useMissingMountDependencies } from '../../settings/use-mount-dependencies';
 import {
   FolderField, FolderFieldLine, FolderRow, FolderSearchIcon, isCloudSource, MediaReadPolicy, MediaReadPolicyHelp,
   SourceSelect, useFolderRows,
@@ -150,11 +151,11 @@ export function SetupForm({ setup, onDone, onRestore }: { setup: SetupQuestions;
     !question.visible_when || Object.entries(question.visible_when).every(([key, value]) => values[key] === value);
   const setValue = (key: string, value: string) => setValues((current) => ({ ...current, [key]: value }));
 
-  const checkMedia = () => {
+  const advanceMedia = (defer: boolean) => {
     const missingPath = serverLabel(setup.windows ? 'errors.mediaConfiguration.fullPathRequiredWindows'
       : 'errors.mediaConfiguration.fullPathRequiredPosix', t('shell:setupForm.fieldRequired'));
-    const rowErrors = skipMedia ? [] : folders.rows.map(row => row.path.trim() ? '' : missingPath);
-    const missingPolicy = skipMedia ? -1 : folders.rows.findIndex(row => row.path.trim() && !row.cost);
+    const rowErrors = defer ? [] : folders.rows.map(row => row.path.trim() ? '' : missingPath);
+    const missingPolicy = defer ? -1 : folders.rows.findIndex(row => row.path.trim() && !row.cost);
     const rootError = dataRoot?.required && !values[dataRoot.key]?.trim() ? t('shell:setupForm.fieldRequired') : '';
     folders.setErrors(rowErrors);
     setTableError('');
@@ -162,13 +163,14 @@ export function SetupForm({ setup, onDone, onRestore }: { setup: SetupQuestions;
     if (dataRoot) setErrors(current => ({ ...current, [dataRoot.key]: rootError }));
     if (rootError || rowErrors.some(Boolean)) {
       setErrorRound(count => count + 1);
-      return false;
+      return;
     }
     if (missingPolicy >= 0) {
       form.current?.querySelector<HTMLButtonElement>(`[data-media-read-policy="${missingPolicy}"] button`)?.focus();
-      return false;
+      return;
     }
-    return true;
+    setSkipMedia(defer);
+    move(2);
   };
 
   const checkAccess = () => {
@@ -198,8 +200,12 @@ export function SetupForm({ setup, onDone, onRestore }: { setup: SetupQuestions;
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (busy) return;
+    if (step === 1) {
+      advanceMedia(!filled.length);
+      return;
+    }
     if (step < 3) {
-      if ((step === 1 && !checkMedia()) || (step === 2 && !checkAccess())) return;
+      if (step === 2 && !checkAccess()) return;
       move(step + 1);
       return;
     }
@@ -276,6 +282,7 @@ export function SetupForm({ setup, onDone, onRestore }: { setup: SetupQuestions;
 
   const filled = folders.rows.map((row) => row.path.trim()).filter(Boolean);
   const cloud = folders.rows.some((row) => isCloudSource(row.location));
+  const missingDependencies = useMissingMountDependencies(setup.cloud.dependencies, step === 1 && cloud, '/api/setup/mount-dependencies');
   const libraries = [...new Map(folders.rows.map(row => [row.library_id, row])).values()];
   const editLibrary = (row: SetupFolder, patch: Partial<SetupFolder>) => folders.rows.forEach((other, index) => {
     if (other.library_id === row.library_id) folders.edit(index, patch);
@@ -332,8 +339,6 @@ export function SetupForm({ setup, onDone, onRestore }: { setup: SetupQuestions;
           <GroupTitle id="setup-media-title">
             {media.label}
           </GroupTitle>
-          <Checkbox isSelected={skipMedia} onChange={setSkipMedia}>{t('shell:setupForm.addLibrariesLater')}</Checkbox>
-          {skipMedia ? <Help>{t('shell:setupForm.addLibrariesLaterHint')}</Help> : <>
           {tableError ? <ErrorText key={errorRound}>{tableError}</ErrorText> : null}
           <div role="group" aria-labelledby="setup-media-title" className="flex flex-col gap-3">
             {libraries.map(library => <div key={library.library_id} data-library-block="" data-setup-library-block="">
@@ -397,7 +402,7 @@ export function SetupForm({ setup, onDone, onRestore }: { setup: SetupQuestions;
             <>
               <MediaReadPolicyHelp />
               <Help>{setup.cloud.help}<ExternalLink href={setup.cloud.link.url}>{setup.cloud.link.label}</ExternalLink></Help>
-              {setup.cloud.dependencies.map((dependency) => (
+              {missingDependencies.map((dependency) => (
                 <Help key={dependency.name}>
                   {dependency.message}<ExternalLink href={dependency.download_url}>{dependency.download_label}</ExternalLink>
                 </Help>
@@ -405,7 +410,6 @@ export function SetupForm({ setup, onDone, onRestore }: { setup: SetupQuestions;
             </>
           ) : null}
           {media.help.map((line) => <Help key={line}>{line}</Help>)}
-          </>}
         </CardGroup>
       ) : null}
 
@@ -521,7 +525,12 @@ export function SetupForm({ setup, onDone, onRestore }: { setup: SetupQuestions;
       <footer data-setup-footer="" data-setup-footer-end={step === 0 && !onRestore ? '' : undefined} key={step} data-copy-interact>
         {step > 0 ? <Button variant="ghost" onClick={() => { if (!busy) move(step - 1); }} aria-disabled={busy || undefined}>{t('shell:shared.back')}</Button>
           : onRestore ? <Button variant="ghost" onClick={onRestore}>{t('shell:setupForm.useExistingData')}</Button> : null}
-        <Button type="submit" {...busyProps(busy)}>{step === 0 ? t('shell:setupForm.start') : step === 3 ? t('shell:setupForm.finish') : t('shell:setupForm.continue')}</Button>
+        {step === 1 && filled.length > 0 ? <Button type="button" variant="ghost" className="ms-auto"
+          onClick={() => advanceMedia(true)}>{t('shell:setupForm.addLater')}</Button> : null}
+        <Button key={step === 1 && !filled.length ? 'defer' : 'advance'} type="submit" {...busyProps(busy)}>
+          {step === 0 ? t('shell:setupForm.start') : step === 3 ? t('shell:setupForm.finish')
+            : step === 1 && !filled.length ? t('shell:setupForm.addLater') : t('shell:setupForm.continue')}
+        </Button>
       </footer>
     </form>
     </SetupShell>

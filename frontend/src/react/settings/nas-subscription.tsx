@@ -11,7 +11,18 @@ import { Disclosure, ErrorText, Help, Stack } from './section';
 import { busyProps, useAction } from './use-action';
 
 const endpoint = '/api/ai-library/openai/oauth';
-const desktop = 'http://127.0.0.1:8900/settings/ai?connection=chatgpt&nas=1';
+const defaultDesktop = 'http://127.0.0.1:8900';
+const desktopKey = 'peach.nas.desktop-origin';
+const isLoopback = (host: string) => ['localhost','127.0.0.1','[::1]'].includes(host);
+
+function desktopOrigin(address: string, localOnly = false): string {
+  try {
+    const url = new URL(address);
+    if (url.username || url.password || url.search || url.hash || url.pathname !== '/') return '';
+    if (!isLoopback(url.hostname) && (localOnly || url.protocol !== 'https:')) return '';
+    return ['http:', 'https:'].includes(url.protocol) ? url.origin : '';
+  } catch { return ''; }
+}
 const label = (key: string) => t('settings:aiLibrary.nas.' + key);
 const copy = (key: string) => <span data-copy-key={'settings.aiLibrary.nas.' + key}>{label(key)}</span>;
 type Result = { configured: boolean; status: string; shared: boolean; open_mode?: boolean; revoked?: boolean };
@@ -24,13 +35,21 @@ export function desktopClient(): boolean {
 export function NASBrowser({ pairable, owner }: { pairable: boolean; owner: boolean }) {
   const [challenge, setChallenge] = useState('');
   const [copied, setCopied] = useState(false);
+  const [address, setAddress] = useState(() => {
+    const fromDesktop = desktopOrigin(new URLSearchParams(location.search).get('desktop') || '', true);
+    return fromDesktop || desktopOrigin(localStorage.getItem(desktopKey) || '') || defaultDesktop;
+  });
+  const origin = desktopOrigin(address.trim());
   const action = useAction();
   const pairing = !owner && pairable && new URLSearchParams(location.search).get('nas') === 'pair';
-  const launcher = desktopClient() && (owner || pairing) && location.origin !== new URL(desktop).origin;
+  const launcher = desktopClient() && (owner || pairing);
   if (!pairing && !launcher) return null;
   return <Disclosure summary={copy(pairing ? 'authorizeBrowser' : 'manage')} defaultOpen={pairing}>
     <Stack>
-      {launcher ? <><Help>{copy('openHelp')}</Help><div><ButtonLink href={desktop} target="_blank" rel="noopener noreferrer" size="small">{copy('openDesktop')}</ButtonLink></div></> : null}
+      {launcher ? <><Input label={label('desktopAddress')} value={address} onChange={setAddress} type="url"
+        hint={label('openHelp')} isInvalid={Boolean(address && !origin)} />
+        {origin && origin !== location.origin ? <div><ButtonLink data-button-link="" href={origin + '/settings/ai?connection=chatgpt&nas=1'} target="_blank" rel="noopener noreferrer" size="small"
+          onClick={() => localStorage.setItem(desktopKey, origin)}>{copy('openDesktop')}</ButtonLink></div> : null}</> : null}
       {pairing ? <>
         <Help>{copy('pairHelp')}</Help>
         {challenge ? <>
@@ -59,6 +78,7 @@ export function NASDesktop() {
     if (!base.username && !base.password && (base.protocol === 'https:' || (base.protocol === 'http:'
       && ['localhost', '127.0.0.1', '[::1]'].includes(base.hostname)))) {
       pairingUrl = new URL('/settings/ai?connection=chatgpt&nas=pair', base.origin);
+      if (isLoopback(location.hostname)) pairingUrl.searchParams.set('desktop', location.origin);
     }
   } catch { /* 尚未输入完整地址。 */ }
   const [notice, setNotice] = useState('');

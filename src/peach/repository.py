@@ -11,6 +11,7 @@ from pathlib import Path
 
 from .catalog_rules import is_jav_code, normalise_code_key, sql_is_local_extra
 from .entities import normalize_entity_name
+from .migrations import readonly_uri
 from .regions import infer_region
 from .user_messages import UserFacingError
 
@@ -90,7 +91,7 @@ class LedgerDatabase:
         target = (
             str(self.db_path)
             if write
-            else self.db_path.resolve().as_uri() + "?mode=ro"
+            else readonly_uri(self.db_path.resolve())
         )
         connection = sqlite3.connect(
             target, timeout=timeout, check_same_thread=False, uri=not write,

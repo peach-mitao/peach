@@ -1,11 +1,15 @@
 """自动更新的持久设置、跨服务互斥和安装边界。"""
+import errno
 from pathlib import Path
+import shutil
+import sys
 import tempfile
 from threading import Event
 import unittest
 from unittest.mock import patch
 
 from filelock import FileLock
+from peach import automatic_updates
 from peach.automatic_updates import AutomaticUpdates
 
 
@@ -121,7 +125,7 @@ class AutomaticUpdateTests(unittest.TestCase):
         self.assertEqual(result['result']['state'], 'current')
 
     def test_download_prepares_once_and_never_requests_restart(self):
-        with patch("peach.distribution.in_app_update", return_value=True), patch(
+        with patch("peach.standalone_update.ensure_space"), patch("peach.distribution.in_app_update", return_value=True), patch(
                 "peach.release_updates.check", return_value={"state": "available"}), patch(
                 "peach.standalone_update.public", return_value={"state": "idle"}), patch(
                 "peach.standalone_update.start") as start, patch("peach.standalone_update.request_restart") as restart:
@@ -131,13 +135,67 @@ class AutomaticUpdateTests(unittest.TestCase):
             start.assert_called_once()
             restart.assert_not_called()
         for state in ("ready", "downloading", "installing"):
-            with patch("peach.distribution.in_app_update", return_value=True), patch(
+            with patch("peach.standalone_update.ensure_space"), patch("peach.distribution.in_app_update", return_value=True), patch(
                     "peach.release_updates.check", return_value={"state": "available"}), patch(
                     "peach.standalone_update.public", return_value={"state": state}), patch(
                     "peach.standalone_update.start") as start:
                 self.updates.write({"mode": "download", "interval_hours": 24})
                 self.updates.tick()
                 start.assert_not_called()
+
+    def test_download_waits_for_disk_space_and_keeps_one_notice_until_the_next_check(self):
+        installed = self.root / "Programs/Peach"
+        (installed / "_internal").mkdir(parents=True)
+        (installed / "Peach.exe").write_bytes(b"x" * 1024)
+        (installed / "_internal/python.dll").write_bytes(b"x" * 4096)
+        release = {"state": "available", "asset_size": 200 << 20}
+        usage = shutil.disk_usage(self.root)
+        self.updates.write({"mode": "download", "interval_hours": 24})
+        with patch.object(sys, "executable", str(installed / "Peach.exe")), \
+                patch("peach.distribution.in_app_update", return_value=True), \
+                patch("peach.release_updates.check", return_value=release) as check, \
+                patch("peach.standalone_update.public", return_value={"state": "idle"}), \
+                patch("peach.standalone_update.shutil.disk_usage", return_value=usage._replace(free=300 << 20)), \
+                patch("peach.standalone_update.start") as start, \
+                patch("peach.automatic_updates.time.time", return_value=200000) as clock:
+            self.assertEqual(self.updates.tick(), 24 * 3600)
+            start.assert_not_called()
+            snapshot = self.updates.snapshot()
+            self.assertEqual(snapshot["error_code"], "errors.standaloneUpdate.notEnoughSpace")
+            self.assertEqual(snapshot["error_params"]["path"], str(installed.parent))
+            self.assertEqual(snapshot["error_params"]["free"], "300 MB")
+            # 没到下一次检查不重算、不重写提示。
+            clock.return_value = 200000 + 3600
+            self.assertEqual(self.updates.tick(), 23 * 3600)
+            check.assert_called_once()
+            clock.return_value = 200000 + 24 * 3600
+            with patch("peach.standalone_update.shutil.disk_usage", return_value=usage._replace(free=8 << 30)):
+                self.updates.tick()
+            start.assert_called_once()
+        self.assertNotIn("error", self.updates.read())
+
+    def test_a_full_data_disk_is_logged_as_a_warning_and_retried_later(self):
+        waits = []
+        updates = self.updates
+
+        class Wake:
+            def wait(self, timeout=None):
+                waits.append(timeout)
+
+            def clear(self):
+                pass
+
+        def tick():
+            updates._stop.set()
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        updates._wake = Wake()
+        with patch.object(updates, "tick", side_effect=tick), \
+                self.assertLogs("peach.automatic_updates", "WARNING") as logs:
+            updates._run()
+        self.assertEqual([record.levelname for record in logs.records], ["WARNING"])
+        self.assertEqual(waits, [automatic_updates.STARTUP_DELAY_SECONDS,
+                                 min(automatic_updates.DISK_FULL_RETRY_SECONDS, automatic_updates.WALL_CLOCK_RECHECK)])
 
     def test_macos_standalone_only_checks_even_with_saved_download_mode(self):
         self.updates.write({"mode": "download", "interval_hours": 24})

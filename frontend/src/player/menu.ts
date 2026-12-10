@@ -10,6 +10,7 @@ import { playerHost } from './host';
 import type { VjsPlayer } from './types';
 import { t } from '../i18n';
 import { copyTextToClipboard } from '../ui-kit/clipboard';
+import { closePopover, openPopover } from '../ui-kit/popover';
 
 /** 菜单里和小窗有关的那两项要问小窗的持有方。 */
 export interface PlayerMenuHooks {
@@ -51,7 +52,7 @@ const mark = (svg: string, attribute: string) => attribute ? svg.replace('<svg',
 export function closePlayerMenu(): void {
   if (cleanup) { cleanup(); cleanup = null }
   const menu = document.getElementById('playerMenu');
-  if (menu?.matches(':popover-open')) menu.hidePopover();
+  closePopover(menu);
   if (menu && menu.parentElement !== document.body) document.body.append(menu);
   if (menu) dismissMenu(menu, () => { menu.innerHTML = '' });
 }
@@ -114,7 +115,7 @@ export function openPlayerMenu(player: VjsPlayer, x: number, y: number): void {
     return `<button type="button" tabindex="-1" role="${checkable ? 'menuitemcheckbox' : 'menuitem'}"${checkable ? ` aria-checked="${item.checked}"` : ''} data-player-menu="${index}">${
       mark(icon(item.icon), item.fill ? 'data-player-menu-fill' : '')}<span>${esc(item.label)}</span>${checkable ? mark(icon('check'), 'data-player-menu-check') : ''}</button>`;
   }).join('');
-  presentMenu(menu); menu.showPopover();
+  presentMenu(menu); openPopover(menu);
   // 量 offsetWidth／offsetHeight：进场动画起手是 scale(.95)，getBoundingClientRect 量到的是缩过的框。
   menu.style.left = `${Math.max(8, Math.min(x, innerWidth - menu.offsetWidth - 8))}px`;
   menu.style.top = `${Math.max(8, Math.min(y, innerHeight - menu.offsetHeight - 8))}px`;

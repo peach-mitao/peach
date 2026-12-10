@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/maintain/TELEMETRY_BACKEND.md sha256:6d6297820a39 -->
+<!-- translated-from: docs/zh-CN/maintain/TELEMETRY_BACKEND.md sha256:75c989764312 -->
 
 # Telemetry and feedback backend
 
@@ -58,7 +58,7 @@ The GitHub release workflow `.github/workflows/release.yml` reads the repository
 
 Receiving-end settings:
 
-- Both the error project and the research project are configured with the data scrubbing rule `[Remove] [Anything] from [$user.geo]`, which removes geographic information from events.
+- Both the error project and the research project turn on "Prevent Storing of IP Addresses" and configure the data scrubbing rule `[Remove] [Anything] from [$user.geo.city]`, keeping only the country and province (ADR-0192). Geo data is inferred from the connecting IP even when IP storage is off; rules match individual fields, so `$user.geo` has no effect.
 - The client doesn't clear existing events and doesn't control email; email digests and instant notifications are set separately on the receiving end.
 - Research snapshots, error events, and attachments share the organization's event and attachment quotas, and version statistics and count logs are metered by log bytes. The account plan and totals are governed by the [Sentry subscription page](https://sentry.io/settings/). For size limits on research attachments, see [Sentry's attachment documentation](https://docs.sentry.io/platforms/python/enriching-events/attachments/).
 

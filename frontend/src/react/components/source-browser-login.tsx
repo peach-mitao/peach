@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { useMutation, useQuery, type QueryKey } from '@tanstack/react-query';
 import { Button } from '@/components/base/buttons/button';
 import { apiGet, apiSend, errorMessage } from '../../api';
@@ -7,6 +7,7 @@ import { t } from '../../i18n';
 import { queryClient } from '../query';
 import { busyProps } from '../settings/use-action';
 import { Note } from './note';
+import { Disclosure } from '../settings/section';
 
 interface BrowserLoginState {
   available: boolean;
@@ -53,6 +54,10 @@ export function useSourceBrowserLogin(url: string, enabled: boolean, refresh: re
 
 type BrowserLogin = ReturnType<typeof useSourceBrowserLogin>;
 
+export function ManualSourceLogin({ available, children }: { available?: boolean; children: ReactNode }) {
+  return available ? <Disclosure summary={t('manage:sourceSettings.manualCredentials')}>{children}</Disclosure> : <>{children}</>;
+}
+
 export function SourceBrowserLoginButton({ login, disabled, onStart }: {
   login: BrowserLogin; disabled?: boolean; onStart?(): void;
 }) {
@@ -60,7 +65,7 @@ export function SourceBrowserLoginButton({ login, disabled, onStart }: {
   return login.waiting
     ? <Button type="button" variant="secondary" {...busyProps(login.pending)}
         onClick={() => { if (!login.pending) login.send(true); }}>{t('settings:shared.cancel')}</Button>
-    : <Button type="button" variant="secondary" {...busyProps(login.pending || Boolean(disabled))}
+    : <Button type="button" variant="primary" {...busyProps(login.pending || Boolean(disabled))}
         onClick={() => {
           if (login.pending || disabled) return;
           onStart?.();

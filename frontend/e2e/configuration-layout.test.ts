@@ -343,7 +343,7 @@ describe('配置表单与行间距', () => {
         assert.deepEqual(opened.problems, []);
       } finally { await opened.close() }
     });
-    it(`${viewport.name}：完全卸载行与设置卡片正文对齐`, async () => {
+    it(`${viewport.name}：卸载范围在确认窗口中显示，窄屏可取消`, async () => {
       const opened = await visit(browser, '/settings/library?section=' + encodeURIComponent('应用与维护'), viewport);
       const { page } = opened;
       try {
@@ -355,17 +355,12 @@ describe('配置表单与行间距', () => {
         });
         await page.reload();
         const region = page.getByRole('region', { name: '卸载 Peach', exact: true });
-        await region.getByText('完全卸载', { exact: true }).waitFor();
-        await settle(page);
-        const geometry = await region.evaluate(node => {
-          const card = node.lastElementChild!.getBoundingClientRect();
-          const text = [...node.querySelectorAll('p')].find(item => item.textContent === '完全卸载')!;
-          const rows = text.closest('.ui-settings-rows')!.getBoundingClientRect();
-          const label = text.getBoundingClientRect();
-          return { top: label.top - rows.top, left: label.left - card.left };
-        });
-        assert.ok(geometry.top <= 12 && geometry.top >= 9, JSON.stringify(geometry));
-        assert.ok(Math.abs(geometry.left - 12) <= 1, JSON.stringify(geometry));
+        await region.getByRole('button', { name: '卸载 Peach', exact: true }).click();
+        const dialog = page.getByRole('alertdialog');
+        await dialog.getByText('完全卸载', { exact: false }).first().waitFor();
+        assert.equal(await dialog.locator('[data-modal-choice]').count(), 2);
+        assert.ok(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+        await dialog.getByRole('button', { name: '取消' }).click();
         assert.deepEqual(opened.problems, []);
       } finally { await opened.close() }
     });

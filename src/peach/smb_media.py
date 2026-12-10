@@ -66,6 +66,20 @@ def credential_store(config):
     return CredentialStore(config.directory('secrets'))
 
 
+def remove_login(config, root_id):
+    store = credential_store(config)
+    key = 'smb-' + root_id
+    previous = store.load(key)
+    if previous:
+        settings = {k: v for k, v in previous.values.items() if k not in ('username', 'password')}
+        if settings:
+            store.save(key, settings)
+        else:
+            store.clear(key)
+        if _BRIDGE is not None:
+            _BRIDGE.invalidate(root_id)
+
+
 def save_credentials(config, sources):
     store = credential_store(config)
     for row in sources:
@@ -102,7 +116,7 @@ def save_credentials(config, sources):
 
 
 @contextmanager
-def credential_transaction(config, sources):
+def credential_transaction(config, sources, *, previous_config=None):
     """配置文件替换失败时恢复本次涉及的本机凭据。"""
     store = credential_store(config)
     keys = {'smb-' + key for key, value in config.storage_roots.items()
@@ -111,6 +125,16 @@ def credential_transaction(config, sources):
                     for row in sources)}
     previous = {key: store.load(key) for key in keys}
     try:
+        if previous_config is not None:
+            for key in keys:
+                root_id = key.removeprefix('smb-')
+                old = previous_config.storage_roots.get(root_id, {})
+                if old.get('transport') != 'smb':
+                    continue
+                old_host, _, _, old_port = address(old['mount'])
+                host, _, _, port = address(config.storage_roots[root_id]['mount'])
+                if (host.casefold(), port) != (old_host.casefold(), old_port):
+                    remove_login(config, root_id)
         save_credentials(config, sources)
         yield
     except BaseException:

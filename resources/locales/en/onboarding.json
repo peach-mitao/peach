@@ -184,7 +184,7 @@
     "stepCount_other": "{{count, number}} steps"
   },
   "guideDownloads": {
-    "browserBody": "Install the userscript and pair it with Peach. The default channel decides where items are sent; the Enable switch turns the feature on or off, the dedicated token can be renewed or turned off, and script detection helps confirm pairing.",
+    "browserBody": "Install the userscript and click Connect this browser to look up your library. To add downloads, choose a configured cloud drive or local downloader.",
     "cloudDriveBody": "The address locates the service; the token authorizes Peach to call its API.",
     "cloudDriveTitle": "CloudDrive2 address and API token",
     "defaultChannelBody": "Sets the download channel used by default when adding from the browser.",
@@ -248,7 +248,7 @@
     "wallButton": "Video wall button"
   },
   "guideExternal": {
-    "browserBody": "After pairing the userscript with Peach, you can add videos from the browser. Manage the dedicated token, default channel, and on/off switch in Settings > Downloads.",
+    "browserBody": "Connect your browser in Downloads to check your library from video pages. Choose a default download channel to add videos from those pages.",
     "downloadsBody": "Connect a supported channel, then set the cloud target directory and the local media directory. Finished downloads are imported by directory rules.",
     "downloadsTitle": "Set up download channels",
     "searchBody": "Torrent search uses your configured indexers. When results come back, you still choose what to download.",

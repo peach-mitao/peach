@@ -1,4 +1,4 @@
-<!-- translated-from: SECURITY.zh-CN.md sha256:532e8d87cbca -->
+<!-- translated-from: SECURITY.zh-CN.md sha256:064191b435f1 -->
 
 # Security
 
@@ -17,6 +17,7 @@ The access password decides whether a browser has to sign in when it opens Peach
 - You can set an access password on the first-time setup page or leave it empty. Later, change or turn it off under **Network > Access password** in Settings.
 - **Without a password, any device that can reach Peach gets in just by opening the address.** If other people use your LAN, be sure to set one.
 - Passwords are 8–256 characters long. Changing the password requires the current password; turning it off also requires selecting the checkbox that confirms the access scope.
+- If you forget the password, the sign-in page and the current-password field both accept the access token described below. The token already grants access to every API, so this adds no new access; a browser signed in with the token does not count as a password sign-in.
 - If you select **Stay signed in** when signing in, the sign-in lasts 30 days. Otherwise it lasts only for this browser session, up to 12 hours. Refreshing the page doesn't extend it.
 - After the password changes, sign-ins in all other browsers become invalid; the current device stays signed in.
 - **Network > Signed-in devices** lists the browsers that have signed in. If a device is lost, revoke it on the computer running Peach; other devices aren't affected. Device records store only a digest of the sign-in token and the source network range.

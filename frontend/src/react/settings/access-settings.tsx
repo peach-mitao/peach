@@ -78,7 +78,7 @@ export function AccessSettings({ initial, receipt, onSaved }: AccessSettingsProp
           {state.mode === 'password'
             ? <Input id="access-current" type="password" label={t('settings:accessPassword.current')} autoComplete="current-password" maxLength={256}
                 value={current} onChange={setCurrent} isRequired validationBehavior="aria"
-                isInvalid={Boolean(fields.current_password)} hint={fields.current_password} />
+                isInvalid={Boolean(fields.current_password)} hint={fields.current_password || t('settings:accessPassword.currentHelp')} />
             : null}
           {editable && !disable
             ? <PasswordPair label={state.mode === 'password' ? t('settings:accessPassword.new') : t('settings:accessPassword.set')}

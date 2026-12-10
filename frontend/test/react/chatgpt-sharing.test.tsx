@@ -3,12 +3,24 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 import { queryClient } from '../../src/react/query';
 import { AILibrarySettings } from '../../src/react/settings/ai-library-settings';
-import { NASDesktop } from '../../src/react/settings/nas-subscription';
+import { NASBrowser, NASDesktop } from '../../src/react/settings/nas-subscription';
 import { buttonNamed, click, mount, settle, switches, type } from './render';
 
 notifyManager.setScheduler(notify => notify());
 const initialUrl = location.href;
 afterEach(() => { queryClient.clear(); history.replaceState(null, '', initialUrl); });
+
+it('NAS 配对页沿用桌面回环端口，外站 URL 参数不能替换桌面入口', async () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Windows NT 10.0');
+  const render = async (origin: string) => {
+    history.replaceState(null, '', '/settings/ai?nas=pair&desktop=' + encodeURIComponent(origin));
+    return mount(<NASBrowser pairable owner={false} />);
+  };
+  const local = await render('http://127.0.0.1:9199');
+  expect(local.querySelector('a')?.href).toBe('http://127.0.0.1:9199/settings/ai?connection=chatgpt&nas=1');
+  const remote = await render('https://foreign.example');
+  expect(remote.querySelector('a')?.hostname).toBe('127.0.0.1');
+});
 
 it.each([false, true])('访客仅在专用入口申请配对且不能管理订阅，配对页 %s', async (pairing) => {
   history.replaceState(null, '', '/settings/ai?connection=chatgpt' + (pairing ? '&nas=pair' : ''));

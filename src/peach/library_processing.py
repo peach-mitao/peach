@@ -3387,8 +3387,10 @@ def _generate_previews(config, rows, database, *, update, issue, guard,
         except InterruptedError:
             raise
         except (OSError, ValueError, subprocess.SubprocessError, PreviewUnavailable, OcrUnavailable) as error:
-            from .error_reporting import event
-            event('library-preview', error, asset_id=row['id'])
+            from .error_reporting import event, local_event
+            # 沿用本进程已判定的 OCR 不可用时没有启动引擎，只记本机日志，首次判定已经上报过。
+            report = local_event if getattr(error, 'repeated', False) else event
+            report('library-preview', error, asset_id=row['id'])
             message = (said_of(error) if isinstance(error, (ValueError, PreviewUnavailable, OcrUnavailable)) else
                        phrase('errors.libraryProcessing.previewTimeout') if isinstance(error, subprocess.SubprocessError)
                        else phrase('errors.libraryProcessing.previewFailed'))

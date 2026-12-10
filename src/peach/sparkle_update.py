@@ -89,9 +89,9 @@ def install_blocker(heads: list[str | None], config) -> str | None:
     numbers = [int(head) for head in heads if isinstance(head, str) and head.isdigit()]
     if not numbers:
         return _text("tray.sparkle.noMigrationHead", reason=reason)
-    connection = sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True)
+    from .migrations import applied, readonly_uri
+    connection = sqlite3.connect(readonly_uri(database.resolve()), uri=True)
     try:
-        from .migrations import applied
         done = [int(version) for version in applied(connection)]
     finally:
         connection.close()

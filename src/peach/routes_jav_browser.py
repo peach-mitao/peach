@@ -3,10 +3,10 @@ import json
 from html import escape
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from . import interface_text
-from .config import PROJECT_ROOT
+from .client_updates import public_userscript_version, userscript_release
 from .jav_browser import code_key, identify_source, page_edition, whole_release
 from .routes_auth import require_auth
 from .user_messages import error_detail, message_fields
@@ -24,8 +24,7 @@ def browser_client(request: Request):
 
 
 def userscript():
-    script = (PROJECT_ROOT / "web" / "integrations" / "peach-jav.user.js").read_bytes()
-    return Response(script, media_type="application/javascript", headers={"Cache-Control": "no-cache"})
+    return RedirectResponse(userscript_release()['install_url'], headers={'Cache-Control': 'no-store'})
 
 
 def userscript_bridge(request: Request):
@@ -77,7 +76,14 @@ def identify(source_url: str, code: str = "", record: bool = False, service=Depe
 
 def updates(request: Request, service=Depends(browser_client)):
     from .client_updates import snapshot
-    return JSONResponse(snapshot(request.app.state.automatic_updates), headers={'Cache-Control': 'no-store'})
+    data = snapshot(request.app.state.automatic_updates)
+    data['userscript']['version'] = public_userscript_version(request.app.state.settings.secrets_root)
+    return JSONResponse(data, headers={'Cache-Control': 'no-store'})
+
+
+def public_release(request: Request):
+    version = public_userscript_version(request.app.state.settings.secrets_root)
+    return JSONResponse({'version': version}, headers={'Cache-Control': 'no-store'})
 
 
 def people(request: Request, codes: str, performers: list[str] = Query(default=[]), service=Depends(browser_client)):
@@ -194,5 +200,6 @@ def create_router(local_only) -> APIRouter:
     router.add_api_route("/api/jav-browser/errors", errors, methods=["POST"])
     permissions = [Depends(require_auth), Depends(local_only)]
     router.add_api_route("/api/configuration/jav-browser", settings, methods=["GET"], dependencies=permissions)
+    router.add_api_route("/api/configuration/jav-browser/release", public_release, methods=["GET"], dependencies=permissions)
     router.add_api_route("/api/configuration/jav-browser", configure, methods=["POST"], dependencies=permissions)
     return router

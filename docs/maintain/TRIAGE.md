@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/maintain/TRIAGE.md sha256:f9d33085e655 -->
+<!-- translated-from: docs/zh-CN/maintain/TRIAGE.md sha256:d84f9d5db4b0 -->
 
 # Triage and labels
 
@@ -40,6 +40,7 @@ This document is for maintainers and the agents who help with maintenance: how t
 | `status:needs-info` | Information needed to locate the problem is missing; the reply lists the specific gaps |
 | `status:needs-verification` | The fix is in a downloadable version, waiting for verification in the target environment |
 | `status:needs-template` | Not filled in according to the template and closed automatically; reopened automatically after the reporter completes the sections. Added and removed by the issue check workflow (`issue-intake.yml`) |
+| `status:keep-open` | Excluded from automatic expiry: issues that depend on specific hardware or environments, or that maintainers follow up by hand |
 
 `status:needs-info` and `status:needs-verification` are mutually exclusive and are removed when the condition no longer applies. Unhandled, in progress, and closed don't get their own status labels. Platforms or modules without a clear impact can be left empty.
 
@@ -58,11 +59,14 @@ Other labels:
 ## Closing, reopening, and linking
 
 - After the fix is released and there's corresponding verification evidence, reply with the version that resolves it and the verification result, then close as Completed. While the original user's environment is still waiting for confirmation, keep it open and add `status:needs-verification`; merging the PR alone isn't evidence that it's resolved.
+- On release, the issue lifecycle workflow (`issue-lifecycle.yml`) handles the issues completed in that version: it takes the standalone `Completes #number` lines in commit messages between this tag and the previous published release, counting only this repository; `Refs` lines only link and trigger nothing on release. Of the issues still open, those opened by a maintainer get a "released in this version" comment and are closed as Completed; those opened by outside users get `status:needs-verification` and a comment asking them to upgrade and confirm, and are then timed as in the next item.
 - When the same problem still reproduces in the fixed version, reopen it and add the version and reproduction evidence; a different problem gets a new issue, with the two referencing each other.
 - For duplicates, first link to the issue that continues to be tracked and state why it's a duplicate, then close as Not planned. When something is clearly out of the project's scope or not planned, explain why and close it as Not planned too; don't mark these cases as fixed.
-- While waiting for information, keep the issue open; don't close it just because there's been no reply for a while. There's no automatic expiry or bulk closing process.
-- Link fix PRs and commits with a standalone line `Refs #123`, or `Refs owner/repo#123` across repositories. The board uses these lines to recognize implementation links, and the integration entry point writes such lines, along with the PR number, into the merge commit.
-- Don't use `Fixes #123`, `Closes #123`, or `Resolves #123`: they close the issue automatically when merged into the default branch, while this project closes issues manually based on release and verification results. Check the PR body, commit messages, and the message used when merging. When an issue is closed automatically before verification is complete, reopen it and restore the applicable labels.
+- The same workflow checks for due issues every day: an issue with `status:needs-verification` for 21 days or `status:needs-info` for 30 days, without a comment from its author in that time, gets a bilingual English and Chinese note and is closed, as Completed for the former and Not planned for the latter, and the label is removed. The clock starts from the most recent time the label was added; once the author comments after that, the issue is no longer closed automatically and is left to maintainers. Adding the label again restarts the clock.
+- Issues with `status:keep-open` are excluded from expiry. Use it for issues that depend on specific hardware or environments, or that maintainers follow up by hand.
+- A manual run of the workflow is a dry run by default and lists the actions it would take. Locally, `python scripts/issue_lifecycle.py --dry-run expire` previews expiry, and replacing `expire` with `release --tag <tag>` previews release handling.
+- Link fix PRs and commits with a standalone line `Refs #123`, or `Refs owner/repo#123` across repositories. The last delivery PR that completes the issue (or its commit) writes a standalone `Completes #123` line instead, while partial progress keeps `Refs`. `Completes` isn't a GitHub closing keyword, so merging doesn't close the issue. The board recognizes both kinds of lines as implementation links, and the integration entry point writes them, along with the PR number, into the merge commit.
+- Don't use `Fixes #123`, `Closes #123`, or `Resolves #123`: they close the issue automatically when merged into the default branch, while this project closes issues based on release and verification results. Check the PR body, commit messages, and the message used when merging. When an issue is closed automatically before verification is complete, reopen it and restore the applicable labels.
 
 For GitHub's field and template mechanisms, see [Issue types](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/managing-issue-types-in-an-organization), [Configuring issue templates](https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/configuring-issue-templates-for-your-repository), and [Linking a pull request to an issue](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue).
 

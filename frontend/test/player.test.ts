@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mountPlayerMediaSession, mountPlayerQualityControl, mountPlayerSubtitles } from '../src/player/controls';
 import { FIRST_FRAME_MS } from '../src/player/decode-support';
 import { configurePlayer, type PlayerHost } from '../src/player/host';
-import { averageBitrate, bufferedAhead, fmtLoadRate, playerRequestWaterfall, pushPlayerStat } from '../src/player/stats';
+import { averageBitrate, bufferedAhead, bufferedFrontier, createBufferMeter, fmtLoadRate, playerRequestWaterfall, pushPlayerStat } from '../src/player/stats';
 import {
   cancelDetailStream, detailStreamSource, detailStreamSession, directStreamSource, playableStreamSource, streamFallbackChain,
 } from '../src/player/stream';
@@ -414,6 +414,18 @@ describe('加载读数', () => {
     expect(bufferedAhead(video)).toBe(18);
     expect(averageBitrate(1_000_000, 8)).toBe(1_000_000);
     expect(averageBitrate(1_000_000, -1)).toBe(0);
+  });
+
+  it('读缓冲区间时抛错就跳过这一轮，下一轮不把整段缓冲算成刚下载的量', () => {
+    const at = (end: number) => ({ currentTime: 5, buffered: { length: 1, start: () => 0, end: () => end } }) as unknown as HTMLVideoElement;
+    const broken = { currentTime: 5, buffered: { length: 1, start: () => 0, end: () => { throw new DOMException('index', 'IndexSizeError') } } } as unknown as HTMLVideoElement;
+    expect(bufferedFrontier(at(30))).toBe(30);
+    expect(bufferedFrontier(broken)).toBeNull();
+    const meter = createBufferMeter(8_000_000);
+    meter.sample(at(30));
+    expect(() => meter.sample(broken)).not.toThrow();
+    meter.sample(at(40));
+    expect(meter.seconds).toBe(10);
   });
 
   it('码率未知时报还能往前放多久，不报「× 实时」这类要换算的口径', () => {

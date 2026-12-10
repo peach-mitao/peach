@@ -6,12 +6,14 @@ import { DeleteIcon } from '../components/action-icons';
 import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
 import { confirmModal } from '@peach/legacy/ui';
-import { errorMessage } from '../../api';
+import { apiSend, errorMessage } from '../../api';
+import { PICK_FOLDER_URL } from '../../configuration-endpoints';
 import { cardClass } from '../components/card';
 import { BrowserIcon } from '../components/browser-icon';
 import { Note } from '../components/note';
 import { queryClient } from '../query';
 import { busyProps } from '../settings/use-action';
+import { DirectoryInput } from '../settings/directory-input';
 import { configureTasteBrowser, tasteKey, type BrowserSource, type TasteSource } from './taste';
 import { t } from '../../i18n';
 
@@ -20,13 +22,22 @@ export const SOURCE_TILE = cardClass({ variant: 'raised', radius: 'tile', paddin
 export function BrowserSources({ browsers, sources, range, children }:
   { browsers: BrowserSource[]; sources: TasteSource[]; range: string; children?: ReactNode }) {
   const [adding, setAdding] = useState(false);
-  const [name, setName] = useState('');
+  const [name, setName] = useState<string | null>(null);
   const [path, setPath] = useState('');
+  const folder = path.trim().replaceAll('\\', '/').replace(/\/(?:History|HistoryEx|History\.db|places\.sqlite|Bookmarks)$/i, '').replace(/\/+$/, '');
+  const suggested = browsers.find(item => {
+    const root = item.path.replaceAll('\\', '/').replace(/\/+$/, '');
+    return folder === root || (item.automatic && folder.startsWith(root + '/'));
+  })?.name || folder.split('/').at(-1) || '';
+  const historyFile = useMutation({
+    mutationFn: () => apiSend<{ path: string | null; mode?: string }>(PICK_FOLDER_URL, { initial:path, purpose:'browser-file' }, 'POST'),
+    onSuccess: result => { if (result.path) setPath(result.path); },
+  });
   const change = useMutation({
     mutationFn: (body: Parameters<typeof configureTasteBrowser>[0]) => configureTasteBrowser(body, range),
     onSuccess: result => {
       queryClient.setQueryData(tasteKey(range), result.dashboard);
-      setAdding(false); setName(''); setPath('');
+      setAdding(false); setName(null); setPath(''); historyFile.reset();
     },
   });
   return <section className={cardClass({ className: 'flex flex-col gap-4' })} aria-label={t('manage:tasteSources.dataSources')}>
@@ -36,14 +47,18 @@ export function BrowserSources({ browsers, sources, range, children }:
     </div>
     {change.error ? <Note tone="error">{errorMessage(change.error)}</Note> : null}
     {adding ? <form className="flex flex-col gap-3" onSubmit={event => {
-      event.preventDefault(); if (!change.isPending) change.mutate({ operation: 'add', name, path });
+      event.preventDefault(); if (!change.isPending && !historyFile.isPending) change.mutate({ operation: 'add', name: name?.trim() || '', path });
     }}>
-      <Input label={t('manage:tasteSources.browserName')} value={name} onChange={setName} maxLength={80} isRequired isDisabled={change.isPending} />
-      <Input label={t('manage:tasteSources.profilePath')} value={path} onChange={setPath} maxLength={1024} isRequired isDisabled={change.isPending}
+      <DirectoryInput label={t('manage:tasteSources.profilePath')} value={path} onChange={setPath} maxLength={1024} isRequired isDisabled={change.isPending}
         hint={t('manage:tasteSources.profilePathHint')} />
+      <div><Button type="button" size="small" variant="secondary" onClick={() => historyFile.mutate()}
+        disabled={change.isPending || historyFile.isPending} {...busyProps(historyFile.isPending)}>{t('manage:tasteSources.pickHistoryFile')}</Button></div>
+      {historyFile.data?.mode === 'manual' ? <Note tone="neutral">{t('manage:tasteSources.manualHistoryPath')}</Note> : null}
+      {historyFile.error ? <Note tone="error">{errorMessage(historyFile.error)}</Note> : null}
+      <Input label={t('manage:tasteSources.browserName')} value={name ?? suggested.slice(0, 80)} onChange={setName} maxLength={80} isDisabled={change.isPending} />
       <div className="flex gap-2">
-        <Button variant="ghost" disabled={change.isPending} onClick={() => { setAdding(false); change.reset() }}>{t('manage:shared.cancel')}</Button>
-        <Button type="submit" variant="secondary" disabled={!name.trim() || !path.trim()} {...busyProps(change.isPending)}>{t('manage:shared.add')}</Button>
+        <Button variant="ghost" disabled={change.isPending || historyFile.isPending} onClick={() => { setAdding(false); setPath(''); setName(null); historyFile.reset(); change.reset(); }}>{t('manage:shared.cancel')}</Button>
+        <Button type="submit" variant="secondary" disabled={!path.trim() || historyFile.isPending} {...busyProps(change.isPending)}>{t('manage:shared.add')}</Button>
       </div>
     </form> : null}
     <div className="inline-grid w-full min-w-0 gap-2 sm:grid-cols-2">
@@ -65,11 +80,8 @@ export function BrowserSources({ browsers, sources, range, children }:
         <span className="flex shrink-0 gap-1">
         <Button variant="secondary" size="small" {...busyProps(change.isPending)} iconOnly
           leadingIcon={browser.enabled ? RiPauseLine : RiPlayLine}
-          aria-label={`${browser.enabled ? t('manage:tasteSources.stopReading') : t('manage:customSources.enable')} ${browser.name}`} onClick={() => {
-            if (!browser.enabled) change.mutate({ operation: 'enable', id: browser.id });
-            else void confirmModal({ title: t('manage:tasteSources.stopReadingTitle', { browser: browser.name }), body: t('manage:tasteSources.stopReadingBody'), confirmLabel: t('manage:tasteSources.stopReading'),
-              onConfirm: () => change.mutateAsync({ operation: 'disable', id: browser.id }) });
-          }} />
+          aria-label={`${browser.enabled ? t('manage:tasteSources.stopReading') : t('manage:customSources.enable')} ${browser.name}`}
+          onClick={() => change.mutate({ operation: browser.enabled ? 'disable' : 'enable', id: browser.id })} />
         <Button variant="secondary" size="small" iconOnly leadingIcon={DeleteIcon} {...busyProps(change.isPending)}
           aria-label={t('manage:tasteSources.deleteBrowserTitle', { browser: browser.name })} onClick={() => {
             void confirmModal({ title: t('manage:tasteSources.deleteBrowserTitle', { browser: browser.name }), body: t('manage:tasteSources.deleteBrowserBody'),

@@ -1136,9 +1136,7 @@ ACTIONS = {"read": ("read_at", True), "unread": ("read_at", False),
 WANT_ACTIONS = ("want", "unwant")
 
 
-def _want(connection, action: str, ids: list[int]) -> int:
-    if action == "want":
-        return sum(int(wants.add_feed(connection, value)["created"]) for value in ids)
+def _unwant(connection, ids: list[int]) -> int:
     marks = ",".join("?" for _ in ids)
     codes = [row[0] for row in connection.execute(
         f"SELECT code FROM feed_discovery WHERE id IN ({marks})", ids)]
@@ -1157,19 +1155,36 @@ def w_feed_discovery(contract, body) -> dict:
         raise ValueError("ids must be a nonempty list of feed discovery ids")
     if action in WANT_ACTIONS:
         with contract.database.write_transaction() as connection:
-            affected = _want(connection, action, ids)
+            if action == "want":
+                if body.get("only_new") is True:
+                    marks = ",".join("?" for _ in ids)
+                    ids = [row[0] for row in connection.execute(
+                        f"SELECT d.id FROM feed_discovery d WHERE d.id IN ({marks}) AND d.ignored_at IS NULL "
+                        "AND NOT EXISTS (SELECT 1 FROM want_item w WHERE w.code_key=normalise_code_key(d.code))", ids)]
+                changed = [item for item in ids if wants.add_feed(connection, item)["created"]]
+                affected = len(changed)
+            else:
+                affected = _unwant(connection, ids)
         contract.cache_bust()
         if action == "want":
             web_wants.start_scrape(contract)
-        return {"ok": True, "action": action, "affected": affected}
+        return {"ok": True, "action": action, "affected": affected,
+                **({"changed_ids": changed} if action == "want" else {})}
     column, setting = ACTIONS[action]
     value = feeds.stamp() if setting else None
     marks = ",".join("?" for _ in ids)
     with contract.database.write_transaction() as connection:
-        cursor = connection.execute(
-            f"UPDATE feed_discovery SET {column}=? WHERE id IN ({marks})",
-            (value, *ids))
+        if action == "read":
+            changed = [row[0] for row in connection.execute(
+                f"UPDATE feed_discovery SET read_at=? WHERE id IN ({marks}) AND read_at IS NULL RETURNING id",
+                (value, *ids))]
+            affected = len(changed)
+        else:
+            affected = connection.execute(
+                f"UPDATE feed_discovery SET {column}=? WHERE id IN ({marks})",
+                (value, *ids)).rowcount
         if action == "ignore":
-            _want(connection, "unwant", ids)
+            _unwant(connection, ids)
     contract.cache_bust()
-    return {"ok": True, "action": action, "affected": int(cursor.rowcount or 0)}
+    return {"ok": True, "action": action, "affected": affected,
+            **({"changed_ids": changed} if action == "read" else {})}

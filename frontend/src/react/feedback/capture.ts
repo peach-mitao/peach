@@ -81,7 +81,9 @@ let activeTabHandle: string | undefined;
 
 export function canCaptureFeedbackTab(): boolean {
   const devices = navigator.mediaDevices as TabCaptureDevices | undefined;
+  // 有的环境（嵌入的 WebView、精简浏览器）没有 MediaStreamTrack，直接取原型会抛 ReferenceError。
   return typeof devices?.getDisplayMedia === 'function' && typeof devices.setCaptureHandleConfig === 'function'
+    && typeof MediaStreamTrack !== 'undefined'
     && typeof (MediaStreamTrack.prototype as TabCaptureTrack).getCaptureHandle === 'function'
     && typeof HTMLVideoElement.prototype.requestVideoFrameCallback === 'function';
 }

@@ -974,7 +974,8 @@
     "testJavdbSession": "Check saved sign-in session",
     "testConnection": "Test connection",
     "unchecked": "Not checked",
-    "uploadFile": "Upload file"
+    "uploadFile": "Upload file",
+    "manualCredentials": "Provide sign-in credentials manually"
   },
   "stats": {
     "coverageSummary": "Metadata coverage",
@@ -1468,9 +1469,11 @@
     "profileCount_one": "History and bookmarks · {{count, number}} profile",
     "profileCount_other": "History and bookmarks · {{count, number}} profiles",
     "profilePath": "Profile directory or history file",
-    "profilePathHint": "Use a browser profile on the computer running Peach.",
+    "pickHistoryFile": "Choose history file",
+    "manualHistoryPath": "A desktop file picker is unavailable. Enter a history file path on the Peach host.",
+    "profilePathHint": "Choose a profile directory on the Peach host or enter the path to a history file.",
     "profileUnavailable": "Profile directory unavailable",
-    "readingStopped": "Reading stopped",
+    "readingStopped": "Paused. Existing records are retained.",
     "stopReading": "Stop reading",
     "stopReadingBody": "Imported history and bookmarks are still used for taste analysis.",
     "stopReadingTitle": "Stop reading {{browser}}"

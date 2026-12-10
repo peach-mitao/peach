@@ -5,6 +5,7 @@
 - 状态：已采纳
 - 日期：2026-11-11
 - 关联：ADR-0110、ADR-0132 与 issue #592
+- 被修订：[ADR-0192](0192-diagnostic-geo-kept-to-subdivision.md)（「移除 `user.geo`」已不适用：只移除城市，保留国家与省份）
 
 ## 背景
 

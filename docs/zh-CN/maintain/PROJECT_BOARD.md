@@ -50,7 +50,7 @@ PR 合入表示代码已集成。开放的需求进入 `Needs verification`；�
 - 公开路线图自动收录应用仓库的开放 Issue。PR 用于计算实现关联，内部草稿不复制到公开 Project。
 - `Source` 按 Issue 作者身份、`Reply` 按最后发言人同步；分类视图使用同一份 Issue。
 - 重新打开的事项按实际实现恢复为 `Backlog` 或 `Needs verification`；已关联开放 PR 的事项为 `In progress`。
-- 应用仓库 PR 的 GitHub 关联和独立关联行建立实现关联，写法是 `Refs #编号` 或完整 Issue URL。只接受配置的仓库和迁移映射里的旧仓库；正文中普通提及某个编号不算交付。
+- 应用仓库 PR 的 GitHub 关联和独立关联行建立实现关联，写法是 `Refs #编号`、`Completes #编号` 或完整 Issue URL。只接受配置的仓库和迁移映射里的旧仓库；正文中普通提及某个编号不算交付。
 - 仓库名与编号共同标识 Issue。`issue_aliases` 保存迁移映射，旧提交和 PR 里写的 `Refs peach-mitao/peach-roadmap#编号` 仍能指向转移后的 Issue。
 - 已合入 PR 对应的开放需求进入 `Needs verification`；`status:needs-info` 和 `status:needs-verification` 分别表示等待信息和等待验收。
 - 从有下载制品的已发布 Release 中检查标签提交的祖先关系，填写首次包含实现的版本。只有标签、构建失败和发布草稿都不算已发布。

@@ -164,6 +164,7 @@ export const tasteTime = (value: string | null | undefined): string =>
 
 export interface BrowserSource {
   id: string;
+  automatic?: boolean;
   name: string;
   path: string;
   enabled: boolean;

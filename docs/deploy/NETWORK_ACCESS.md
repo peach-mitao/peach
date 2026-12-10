@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/deploy/NETWORK_ACCESS.md sha256:fa40882d7ded -->
+<!-- translated-from: docs/zh-CN/deploy/NETWORK_ACCESS.md sha256:c9cf389a9b2d -->
 
 # Network access
 
@@ -35,6 +35,7 @@ To set the access password:
 
 1. Enter it on the first-time setup page, or change it later under **Network > Access password** in Settings. If you leave it empty, any device that can reach Peach gets in without signing in. If other people use your LAN, be sure to set one.
 2. Changing the password requires the current password. To turn off the password, select the checkbox that confirms the access scope; the new password and confirmation fields collapse, and saving still verifies the current password.
+3. If you forget the access password, enter the access token in the password field on the sign-in page (**Forgot the access password** there shows where to find it). Then set a new password under **Network > Access password**, entering the access token as the current password. On the computer running Peach, you can also rotate the token under **Access token** below and paste the new one.
 
 To manage signed-in devices: **Network > Signed-in devices** in Settings lists every browser that has signed in, including the browser and system, source network range, and last activity. The current browser is marked **This device**. On the computer running Peach, you can revoke one of them or revoke all except this one. Changing or turning off the password still signs out all other devices. A browser whose sign-in is still valid but isn't in the list is added the next time it connects, and can then be revoked the same way.
 

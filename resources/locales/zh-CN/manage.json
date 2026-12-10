@@ -893,7 +893,8 @@
     "testJavdbSession": "检查已保存的登录会话",
     "testConnection": "检查连接",
     "unchecked": "未检查",
-    "uploadFile": "导入文件"
+    "uploadFile": "导入文件",
+    "manualCredentials": "手动提供登录凭据"
   },
   "stats": {
     "coverageSummary": "资料覆盖统计",
@@ -1345,9 +1346,11 @@
     "historyCount": "{{count, number}} 条历史",
     "profileCount": "历史与书签 · {{count, number}} 个资料",
     "profilePath": "资料目录或历史文件",
-    "profilePathHint": "请选择运行 Peach 的电脑上的浏览器资料。",
+    "pickHistoryFile": "选择历史文件",
+    "manualHistoryPath": "此设备没有桌面文件选择器，请填写 Peach 所在设备的历史文件路径。",
+    "profilePathHint": "选择 Peach 所在设备的资料目录，或填入历史文件路径。",
     "profileUnavailable": "资料目录不可用",
-    "readingStopped": "已停止读取",
+    "readingStopped": "已暂停，已有记录保留。",
     "stopReading": "停止读取",
     "stopReadingBody": "已导入的历史与书签仍用于口味分析。",
     "stopReadingTitle": "停止读取 {{browser}}"

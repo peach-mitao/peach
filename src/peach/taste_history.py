@@ -34,6 +34,7 @@ import ahocorasick
 from . import interface_text
 from .catalog_rules import LENGTH_TAGS, TECH_TAGS
 from .catalog_vocabulary import PORTRAIT
+from .migrations import readonly_uri
 from .review_csv import read_rows, write_rows
 from .taste_sites import ADULT_DOMAINS, MIXED_DOMAINS, account_key, identity_context, mixed_adult, parse_url
 from .taste_words import (CATEGORY_TERMS, STOPWORDS, SUBTITLE_AND_RESTORE_TAGS, TASTE_CATEGORY_TAGS,
@@ -240,7 +241,7 @@ def discover_history_sources(
 
 
 def _readonly_uri(path: Path) -> str:
-    return f"{path.resolve().as_uri()}?mode=ro"
+    return readonly_uri(path.resolve())
 
 
 def _consistent_copy(source: Path, destination: Path) -> None:

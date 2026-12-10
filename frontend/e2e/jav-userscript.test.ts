@@ -205,13 +205,13 @@ describe('JAV 用户脚本', () => {
   before(async () => { browser = await launch(); });
   after(async () => { await browser?.close(); });
 
-  it('实际安装端点生成的脚本在 JavDB 页面读取内联清单并完成添加', async () => {
-    const response = await fetch(requiredEnv('PEACH_E2E_ORIGIN') + '/integrations/peach-jav.user.js');
-    assert.equal(response.status, 200);
-    assert.match(response.headers.get('content-type') || '', /javascript/);
+  it('旧安装地址跳转到 Sleazy，发行产物在 JavDB 页面读取内联清单并完成添加', async () => {
+    const response = await fetch(requiredEnv('PEACH_E2E_ORIGIN') + '/integrations/peach-jav.user.js', { redirect:'manual' });
+    assert.equal(response.status, 307);
+    assert.equal(new URL(response.headers.get('location')!).host, 'update.sleazyfork.org');
     const fixture = AUTOMATIC.javdb!;
     const opened = await open(browser, { url: `https://javdb.com${fixture.path}`, title: fixture.title,
-      html: fixture.html, script: await response.text() });
+      html: fixture.html, script: SCRIPT });
     const { page } = opened;
     try {
       await ready(page);

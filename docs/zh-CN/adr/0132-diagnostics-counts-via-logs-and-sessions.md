@@ -5,6 +5,7 @@
 - 状态：已采纳
 - 日期：2026-11-03
 - 修订：[ADR-0109](0109-opt-in-diagnostics-and-population-research.md)（版本统计与故障计数的发送方式：改走日志与会话）
+- 被修订：[ADR-0191](0191-diagnostic-counts-not-flushed-on-exit.md)（「正常退出时合并成计数日志」已不适用：退出时只落盘，计数日志按间隔提交）
 - 相关：ADR-0109、ADR-0110
 
 ## 背景

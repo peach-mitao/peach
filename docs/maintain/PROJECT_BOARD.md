@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/maintain/PROJECT_BOARD.md sha256:ad8657e168b5 -->
+<!-- translated-from: docs/zh-CN/maintain/PROJECT_BOARD.md sha256:5d0f6f852f6d -->
 
 # Project board and delivery links
 
@@ -52,7 +52,7 @@ Sync rules:
 - The public roadmap automatically includes open issues in the app repository. PRs are used to compute implementation links; internal drafts aren't copied to the public project.
 - `Source` is synced by issue author role and `Reply` by the last commenter; the category views use the same issues.
 - Reopened items return to `Backlog` or `Needs verification` according to the actual implementation; items linked to an open PR are `In progress`.
-- GitHub links and standalone link lines in app repository PRs establish implementation links, written as `Refs #编号` or a full issue URL. Only the configured repository and old repositories in the migration mapping are accepted; merely mentioning a number in the body doesn't count as delivery.
+- GitHub links and standalone link lines in app repository PRs establish implementation links, written as `Refs #编号`, `Completes #编号`, or a full issue URL. Only the configured repository and old repositories in the migration mapping are accepted; merely mentioning a number in the body doesn't count as delivery.
 - The repository name and number together identify an issue. `issue_aliases` stores the migration mapping, so `Refs peach-mitao/peach-roadmap#编号` written in old commits and PRs still points to the transferred issue.
 - Open requests whose PR is merged move to `Needs verification`; `status:needs-info` and `status:needs-verification` mean waiting for information and waiting for acceptance, respectively.
 - From published releases that have downloadable artifacts, sync checks the ancestry of the tag commit and fills in the first version that includes the implementation. A tag alone, a failed build, and a release draft don't count as released.

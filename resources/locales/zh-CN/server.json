@@ -166,6 +166,27 @@
     }
   },
   "releaseNotes": {
+    "v0-65-0": {
+      "headline": "BT 下载、分段起播与重复文件取舍",
+      "items": {
+        "bt-downloads": {
+          "title": "把磁力链接交给 BT 客户端",
+          "body": "连接 Transmission 或 aria2 后，可跟踪下载到入库，并保留文件继续做种"
+        },
+        "segmented-playback": {
+          "title": "兼容播放更快开始",
+          "body": "完整 MP4 还没准备好时，兼容播放先分段起播"
+        },
+        "keep-duplicate": {
+          "title": "在重复文件里选要保留的一份",
+          "body": "在重复文件组里选定保留的文件，其余移到回收站"
+        },
+        "macos-background-updates": {
+          "title": "macOS 在后台下载更新",
+          "body": "更新在后台下载，确认后且任务进度保存完才安装"
+        }
+      }
+    },
     "v0-54-0": {
       "headline": "JAV 新作分区与 SMB 扫描提速",
       "items": {
@@ -1624,7 +1645,7 @@
       "historyExUnsupported": "HistoryEx 未包含可识别的网页访问记录；115 下载记录不能用于浏览历史，请选择 History 文件",
       "historyLocked": "历史文件正在使用，请退出该浏览器后添加",
       "historyUnreadable": "无法读取浏览器历史文件，请检查资料目录",
-      "nameAndPathRequired": "请填写浏览器名称和资料目录",
+      "nameAndPathRequired": "请填写资料目录或历史文件路径；自定义名称最多 80 个字符",
       "noHistoryFiles": "目录中未找到浏览器历史或书签文件",
       "browserMissing": "浏览器来源不存在",
       "operationInvalid": "浏览器操作无效"
@@ -1929,7 +1950,7 @@
       "indexerNotObject": "索引器配置必须是对象",
       "invalidIndexerKey": "索引器编号为空或重复",
       "invalidRetrySource": "此搜索来源已不可用",
-      "invalidIndexerName": "索引器名称须为 1 到 80 个字符",
+      "invalidIndexerName": "索引器名称最多 80 个字符",
       "invalidApiKey": "API key 格式不正确",
       "invalidSizeRange": "体积区间须在 0 到 1 TiB 之间，下限不能大于上限",
       "invalidGoal": "质量目标只能是高清、中字或无码",
@@ -1938,7 +1959,8 @@
       "notTorznab": "索引器没有返回 Torznab XML",
       "invalidCode": "请输入可识别的作品番号",
       "indexerLimitExceeded": "索引器数量超过上限",
-      "noCodeSearch": "索引器没有声明番号搜索能力"
+      "noCodeSearch": "索引器没有声明番号搜索能力",
+      "indexersChanged": "索引器配置已变更，请刷新后重试。"
     },
     "scrapingAccess": {
       "browserUnavailable": "当前部署没有可用的采集浏览器。可在「来源和凭证」为支持的来源配置凭证。",
@@ -2309,8 +2331,9 @@
       "running": "正在清理，请等这一次做完"
     },
     "javBrowser": {
-      "channelNotConfigured": "请先在下载渠道配置网盘账号和目标目录",
-      "chooseAction": "请选择启用、更新令牌或关闭",
+      "channelNotConfigured": "要提交下载，请先配置下载渠道和目标目录",
+      "chooseAction": "不支持此浏览器设置操作",
+      "invalidPairing": "配对已失效，请重新连接此浏览器。",
       "codeNotRecognized": "未识别到作品番号，请选中页面的完整番号后加入 Peach",
       "codeProductMismatch": "页面番号与商品号不一致，请核对作品详情",
       "codeRequired": "请提供一个明确的 JAV 番号",
@@ -2403,6 +2426,7 @@
       "dataInsideProgram": "数据目录位于程序目录内，不能自动替换",
       "databaseRestoreCheckFailed": "数据库恢复检查失败",
       "databaseUpgradeFailed": "数据库更新失败",
+      "diskFull": "{{path}} 所在磁盘已写满，更新已停止并清掉了未完成的下载；腾出空间后再更新",
       "expandedTooLarge": "更新包展开体积超限",
       "inAppUnsupported": "此安装方式不支持应用内更新，请从发布页下载新版本",
       "invalidPath": "更新包含无效路径",
@@ -2410,6 +2434,7 @@
       "invalidUpdateDirectory": "更新目录无效",
       "missingChecksum": "{{label}}缺少 SHA-256 校验信息",
       "newVersionNotReady": "新版本未能就绪",
+      "notEnoughSpace": "{{path}} 所在磁盘剩余 {{free}}，下载并准备这次更新需要约 {{needed}}；腾出空间后可以手动更新，自动下载也会在下次检查时重试",
       "notReady": "更新尚未准备完成",
       "notStandalone": "更新包不是独立 Windows 版本",
       "pathConflict": "更新包路径重复或越界",
@@ -3209,6 +3234,21 @@
       "addRejected": "qBittorrent 没有接受这个磁力，请检查资源或下载目录权限",
       "cancelNoInfohash": "这个任务没有 infohash，无法取消",
       "taskFailed": "qBittorrent 报告任务失败（{{state}}）"
+    },
+    "downloadRpc": {
+      "rejected": "{{client}} 拒绝了 RPC 请求，请检查认证和任务状态。",
+      "unreachable": "无法连接 {{client}} 的 RPC 服务。",
+      "http": "{{client}} 的 RPC 服务返回 HTTP {{status}}。",
+      "cloudAccountChanged": "无法确认此 CloudDrive2 服务仍属于已保存令牌的账号。请在下载设置中重新读取。",
+      "detectFailed": "无法读取本机下载器配置，请手动填写。",
+      "invalidReply": "{{client}} 的 RPC 响应缺少必要字段。",
+      "invalidFiles": "种子没有可确定的文件根目录。",
+      "incomplete": "客户端报告任务失败或文件不完整。",
+      "noBitTorrent": "这个 aria2 未启用 BitTorrent。",
+      "wrongTorrent": "下载任务的种子哈希与客户端不一致。",
+      "credentials": "无法读取 {{client}} 的本机连接设置。",
+      "directory": "请选择或填写下载器的保存目录。",
+      "address": "请填写 {{client}} 的地址。"
     }
   },
   "jobMessage": {
@@ -3498,6 +3538,8 @@
         "listOffline": "查看离线任务与配额",
         "modifyOffline": "取消离线任务"
       },
+      "publicNeedsToken": "已连接 CloudDrive2。请填写此服务的 API 令牌以读取网盘目录。",
+      "publicUnavailable": "无法从该地址读取 CloudDrive2 系统信息。",
       "no115Prefix": "还没有填 115 目标目录，「推送发现」登记的前缀（{{known}}）里也没有 115 网盘上的。在「推送发现」卡里加上 CloudDrive2 里 115 的挂载根，再点检查；也可以直接填目标目录",
       "noPrefixes": "还没有填 115 目标目录，「推送发现」里也没有登记云端路径前缀。在「推送发现」卡里登记 CloudDrive2 里 115 的挂载根和它对应的媒体目录，再点检查；也可以直接填目标目录",
       "noPikpakRootPrefix": "还没有选 PikPak 根目录对应的媒体目录，「推送发现」里也没有 PikPak 云盘根那条前缀可以推。在下拉框里直接选，或在「推送发现」卡里登记 PikPak 的挂载根",
@@ -4159,7 +4201,8 @@
       "cliDescription": "保存本机脱敏诊断包，无需启动 Peach 服务"
     },
     "folderPicker": {
-      "prompt": "选择媒体目录"
+      "history": "选择浏览器历史文件",
+      "prompt": "选择文件夹"
     },
     "scan": {
       "summary": "✓ {{location}}: {{files}} 文件 / {{size}} TB / 耗时 {{seconds}}s；附属文件未登记 {{sidecars}} 个；清单中已消失 {{gone}} 个；字幕 {{subtitles}} 条（孤立 {{orphans}} 条）；垃圾移入回收站 {{junk}} 个，待复核 {{junkReview}} 个；路径重复待复核 {{conflicts}} 组",
@@ -4754,7 +4797,7 @@
     "downloadPostprocess": {
       "waiting": "等待识别正片并整理",
       "noTemplate": "未配置整理模板",
-      "keepTorrentFiles": "保留 qBittorrent 文件的原路径，以便继续做种",
+      "keepTorrentFiles": "保留下载文件的原路径，以便客户端继续做种",
       "noVerifiedRename": "{{location}} 缺少官方核验改名通道",
       "nothingToOrganize": "无需整理",
       "recognizing": "正在识别正片",

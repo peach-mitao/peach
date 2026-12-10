@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/dev/API.md sha256:fbbadb6f505e -->
+<!-- translated-from: docs/zh-CN/dev/API.md sha256:f30ad787462f -->
 
 # API reference
 
@@ -166,6 +166,9 @@ Userscript endpoints all use the dedicated token (see "Authentication and permis
 | GET | `/api/jav-browser/updates` | Snapshot of the running version, release, and script version |
 | POST | `/api/jav-browser/errors` | Write the script's request failure records |
 | GET, POST | `/api/configuration/jav-browser` | Local pairing settings (local administration) |
+| GET | `/api/configuration/jav-browser/release` | Public Sleazy version. An unavailable or invalid response returns a null `version` |
+
+Use the `destination` action to save the download `provider`, or an empty value for library lookups only. Connecting a browser uses `pair`, `confirm`, and `activate`. All three require local administration on a writable instance. The first action accepts a 32-character hexadecimal browser ID and returns a token for a two-minute handoff. Once the user confirms the address, Settings submits the token for confirmation and asks the script to save it. Acknowledging the save or first using the new token replaces that browser's previous credential. Pairings for other browsers and older script versions continue to work. GET does not return tokens.
 
 - **Add**: validates only the local configuration and saves the queue; cloud drive capability probing and submission happen in the background, and status queries don't wait for remote submission. The optional `download` in the status projects only the task status, labels, current stage `phase`, download progress, organizing status, and update time; download progress comes from the most recent cloud drive reconciliation in the background, and the stage comes from task milestones. When the connection fails, the last confirmed stage is kept; tasks that didn't request organizing show it as skipped.
 - **Automatic retry**: while waiting, the status carries `retry_at` (ISO-8601 UTC), `retry_attempt`, and `retry_limit`, and the task still counts as running; after retries run out, it carries `retry_exhausted: true` and keeps the failure and the manual entry point. For retry rules, see [Add JAV from the browser](../guide/JAV_BROWSER.md).
@@ -227,11 +230,17 @@ The following endpoints all require local administration, and write requests als
 | GET | `/api/configuration/storage` | Storage status |
 | POST | `/api/configuration/storage/measure`, `…/clean`, `…/policy` | Measure usage, clean by category, save capacity protection |
 | GET | `/api/configuration/storage/external-cache` | Read-only CloudDrive cache directory |
+| GET | `/api/setup/mount-dependencies`, `/api/configuration/mount-dependencies` | Refresh the installation status of mount software during setup or from library settings. |
+| GET | `/api/configuration/downloads/clouddrive/local` | Probe the primary host's two standard loopback ports without credentials. Returns the responding CloudDrive2 address or an empty address. |
 | POST | `/api/configuration/storage/relocate` | Move the data directory |
 | GET, POST | `/api/configuration/ledger-backups`, `…/backup`, `…/restore` | Database backup and restore |
 | GET, POST | `/api/configuration/downloads/qbittorrent/check` | Check the qBittorrent connection |
+| POST | `/api/configuration/downloads/cloud/save` | Save cloud download fields and check the cloud service. |
+| POST | `/api/configuration/downloads/local/{client}/detect` | Read public settings from a standard local qBittorrent, Transmission, or aria2 configuration file. Requires an authenticated same-origin request on the primary host. Returns `found`, `address`, `username`, `save_path`, and `rpc_enabled`. |
+| POST | `/api/configuration/downloads/local/{client}/{action}` | Save or check this BT client. Use `profile` to read remembered settings for an endpoint and account, and `forget` to remove its BT credential. |
 | GET, POST | `/api/configuration/cloud-proxies` | API and data proxies for CloudDrive accounts |
 | POST | `/api/configuration/smb/test` | Test an SMB share |
+| POST | `/api/configuration/smb/remove-login` | Remove the saved login for one share and keep its encryption policy |
 | GET, POST | `/api/configuration/community-sharing` | Participation status of community sharing |
 | GET | `/api/configuration/updates` | Update check results |
 | POST | `/api/configuration/docker-update` | One-click Docker update |

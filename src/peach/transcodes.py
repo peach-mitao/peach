@@ -20,7 +20,7 @@ from .mp4index import composition_offsets_present
 BROWSER_NATIVE_SUFFIXES = frozenset({".mp4", ".m4v", ".webm", ".ogv", ".ogg"})
 #: MPEG-TS 一类容器：浏览器的 `<video>` 不认，但里面常是浏览器解得了的 H.264／HEVC。
 #: 起播前先探编码，解得了就整片换封装成 MP4（`-copy` 缓存），不按 6 秒分片重编码。
-REMUX_SUFFIXES = frozenset({".ts", ".m2ts", ".mts"})
+REMUX_SUFFIXES = frozenset({".ts", ".m2ts", ".mts", ".mkv", ".mov", ".avi"})
 DIRECT_MP4_PIXEL_FORMATS = frozenset({"yuv420p", "yuvj420p"})
 #: 原文件试播时浏览器普遍能出声的音轨；AC-3、DTS、PCM 这类多半静音照放，不报错也就不会回退。
 ORIGINAL_AUDIO_CODECS = frozenset({"", "aac", "mp3", "opus", "flac", "vorbis"})
@@ -176,6 +176,14 @@ class TranscodeService:
         profile = self._profile_for(source, session, registry, stat)
         return profile is None or not self._browser_compatible(source, profile, decode)
 
+    def has_cached_remux(self, asset_id: int, stat) -> bool:
+        if stat is None:
+            return False
+        try:
+            return self._cache_target(asset_id, stat, 0, copy=True).stat().st_size > 0
+        except FileNotFoundError:
+            return False
+
     def remuxes(self, source: Path, *, session: str = "", registry=None, stat=None,
                 decode: frozenset[str] = frozenset()) -> bool:
         """MP4 里浏览器解得了的视频，只因音轨或 `hev1` 标签放不了：整片换封装就行，不用重编码。
@@ -183,8 +191,7 @@ class TranscodeService:
         MP4 只认浏览器报了能力的 HEVC。H.264 配不兼容音轨仍走原来的转码分片：那条路起播快，
         H.264 重编码在任何机器上都跟得上，没理由为它改行为。
 
-        `.ts`、`.m2ts`、`.mts` 只是容器浏览器不认：视频流解得了（H.264 8 位，或报了能力的 HEVC）
-        就整片换封装，换一次之后命中缓存，拖动也准。
+        非原生容器保留可解码的视频流。现成的 MP4 缓存可以直接按 Range 播放。
         """
         suffix = source.suffix.lower()
         if suffix not in {".mp4", ".m4v"} | REMUX_SUFFIXES or self.resolver.ffprobe() is None:
@@ -296,7 +303,7 @@ class TranscodeService:
 
     def browser_path(
         self, asset_id: int, source: Path, *, session: str = "", registry=None,
-        convert: bool = True, stat=None, decode: frozenset[str] = frozenset(),
+        convert: bool = True, stat=None, decode: frozenset[str] = frozenset(), remux_only: bool = False,
     ) -> tuple[Path, bool]:
         """浏览器能直接放的路径，以及它是不是转码产物。
 
@@ -306,13 +313,21 @@ class TranscodeService:
         `decode` 是浏览器报的解码能力：报了能解 HEVC，原片直放；只差音轨或 `hev1` 标签时
         整片换封装（视频不重编码），产物文件名带 `-copy`，和转成 H.264 的那份分开存。
         """
-        direct, profile, copy = self._passthrough(source, session, registry, stat, decode)
-        if direct:
-            return source, False
+        if not convert and self.needs_transcode(source):
+            try:
+                stat = _source_stat(source, stat)
+            except OSError as exc:
+                raise TranscodeUnavailable("source unavailable") from exc
+            if not self.has_cached_remux(asset_id, stat):
+                target = self._cache_target(asset_id, stat, self.hardware.max_height())
+                if target.is_file() and target.stat().st_size:
+                    _touch(target)
+                    return target, True
+                raise TranscodeNeedsSession("conversion needs a stream session")
 
-        choice = self.resolver.ffmpeg()
-        if choice is None:
-            raise TranscodeUnavailable("ffmpeg unavailable")
+        direct, profile, copy = self._passthrough(source, session, registry, stat, decode)
+        if direct or (remux_only and not copy):
+            return source, False
 
         try:
             stat = _source_stat(source, stat)
@@ -326,6 +341,9 @@ class TranscodeService:
             return target, True
         if not convert:
             raise TranscodeNeedsSession("conversion needs a stream session")
+        choice = self.resolver.ffmpeg()
+        if choice is None:
+            raise TranscodeUnavailable("ffmpeg unavailable")
 
         with self._lock_for(asset_id):
             if target.is_file() and target.stat().st_size:
@@ -333,52 +351,18 @@ class TranscodeService:
             self.cache_root.mkdir(parents=True, exist_ok=True)
             temporary = target.with_name(f"{target.stem}.{uuid.uuid4().hex}.tmp.mp4")
             deadline = time.monotonic() + TRANSCODE_TIMEOUT_SECONDS
-            last_detail = ""
-            last_diagnostics = {}
-            last_error = None
-            completed = False
             try:
                 with self._slots:
                     self._raise_if_cancelled(session, registry)
                     if profile is None:
                         # 和起播前那几处共用画像缓存：探不动的片子冷却期内不再在转码槽里等满一次 ffprobe。
                         profile = self._profile_for(source, session, registry, stat)
-                    for attempt in self._attempts(
+                    attempts = self._attempts(
                         choice.path, source, temporary, profile, max_height,
-                        decode if copy else frozenset(),
-                    ):
-                        temporary.unlink(missing_ok=True)
-                        try:
-                            returncode, _stdout, stderr = self._execute(
-                                attempt.command,
-                                session=session,
-                                registry=registry,
-                                deadline=deadline,
-                                label=attempt.name,
-                            )
-                        except (TranscodeCancelled, TranscodeCapacityDenied):
-                            raise
-                        except (OSError, TranscodeUnavailable) as exc:
-                            last_detail = f"{attempt.name}: {exc}"
-                            last_diagnostics = getattr(exc, 'diagnostics', {})
-                            last_error = exc
-                            if time.monotonic() >= deadline:
-                                break
-                            continue
-                        if (returncode == 0 and temporary.is_file()
-                                and temporary.stat().st_size):
-                            temporary.replace(target)
-                            logger.info("Full transcode finished: %s", attempt.name)
-                            completed = True
-                            break
-                        detail = (stderr or b"").decode("utf-8", "replace")[-1000:]
-                        last_detail = f"{attempt.name}: {detail or 'ffmpeg failed'}"
-                        last_diagnostics = {'reason': 'ffmpeg_error', 'returncode': returncode,
-                                            'stderr': detail, 'attempt': attempt.name}
-                        last_error = None
-                if not completed:
-                    raise TranscodeUnavailable(last_detail or "ffmpeg failed",
-                                               diagnostics=last_diagnostics) from last_error
+                        decode if copy else frozenset(), remux_only=remux_only,
+                    )
+                    self._write_cache(attempts, temporary, target, session=session,
+                                      registry=registry, deadline=deadline)
             finally:
                 temporary.unlink(missing_ok=True)
 
@@ -387,12 +371,48 @@ class TranscodeService:
                     stale.unlink(missing_ok=True)
             return target, True
 
+    def _write_cache(self, attempts, temporary: Path, target: Path, *, session: str, registry, deadline: float):
+        """依次尝试可用编码方案，只发布完整的 MP4，全部失败时保留最后一次诊断。"""
+        last_detail = ""
+        last_diagnostics = {}
+        last_error = None
+        for attempt in attempts:
+            temporary.unlink(missing_ok=True)
+            try:
+                returncode, _stdout, stderr = self._execute(
+                    attempt.command,
+                    session=session,
+                    registry=registry,
+                    deadline=deadline,
+                    label=attempt.name,
+                )
+            except (TranscodeCancelled, TranscodeCapacityDenied):
+                raise
+            except (OSError, TranscodeUnavailable) as exc:
+                last_detail = f"{attempt.name}: {exc}"
+                last_diagnostics = getattr(exc, 'diagnostics', {})
+                last_error = exc
+                if time.monotonic() >= deadline:
+                    break
+                continue
+            if (returncode == 0 and temporary.is_file()
+                    and temporary.stat().st_size):
+                temporary.replace(target)
+                logger.info("Full transcode finished: %s", attempt.name)
+                return
+            detail = (stderr or b"").decode("utf-8", "replace")[-1000:]
+            last_detail = f"{attempt.name}: {detail or 'ffmpeg failed'}"
+            last_diagnostics = {'reason': 'ffmpeg_error', 'returncode': returncode,
+                                'stderr': detail, 'attempt': attempt.name}
+            last_error = None
+        raise TranscodeUnavailable(last_detail or "ffmpeg failed",
+                                   diagnostics=last_diagnostics) from last_error
+
     def _passthrough(self, source: Path, session: str, registry, stat,
                      decode: frozenset[str]) -> tuple[bool, _MediaProfile | None, bool]:
         """原片能不能直放：返回（直放、起播前探到的画像、只换封装）。
 
-        只有起播前就知道画像的 MP4 与 `REMUX_SUFFIXES` 容器才按能力换封装：MKV 这类要转码时才探测，
-        文件名得先定。"""
+        按视频画像和浏览器解码能力选择换封装缓存。"""
         remux_container = source.suffix.lower() in REMUX_SUFFIXES
         if self.needs_transcode(source) and not remux_container:
             return False, None, False
@@ -524,7 +544,7 @@ class TranscodeService:
         temporary: Path,
         profile: _MediaProfile | None,
         max_height: int = 0,
-        decode: frozenset[str] = frozenset(),
+        decode: frozenset[str] = frozenset(), *, remux_only: bool = False,
     ):
         """依次尝试的命令。浏览器解得了视频轨时先只换封装（`video-copy`），HEVC 一律写成
         `hvc1` 标签，Safari 不认 `hev1`。画质上限（`max_height`，0 为原画）只管重编码：
@@ -547,6 +567,8 @@ class TranscodeService:
                 prefix + ("-i", input_url(source)) + mapping + ("-c:v", "copy") + tag + audio + finish,
             )
 
+        if remux_only:
+            return
         fast_audio = (
             ("-c:a", "copy")
             if profile is not None and profile.audio_codec in {"", "aac"}

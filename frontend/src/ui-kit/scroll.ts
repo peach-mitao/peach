@@ -292,6 +292,13 @@ export function glideEase():{easing:string;duration:number}{
    都不碰 `width`：宽度是布局属性，逐帧改它等于让整份文档重新排版一遍，合成线程碰不
    到它，主线程一忙这块底板就跟着卡住。
    `from` 给 null 就只落位不动画：第一次出现的那块不该从别处飞进来。 */
+/* 关键帧里的单独 `translate`／`scale` 属性要 Chrome 104 起才认，更早的浏览器 `animate` 直接抛
+   TypeError。不认就不滑，底板直接落到新位置。 */
+let transformsSupported:boolean|undefined;
+function individualTransforms():boolean{
+  transformsSupported??=typeof CSS!=='undefined'&&CSS.supports('translate','1px')&&CSS.supports('scale','1');
+  return transformsSupported;
+}
 export function moveGlidePane(
   pane:HTMLElement,
   from:{x:number;y:number;w:number;h:number}|null,
@@ -303,7 +310,7 @@ export function moveGlidePane(
   pane.style.width=`${box.w}px`;pane.style.height=`${box.h}px`;
   const span=axis==='y'?'h':'w',head=axis==='y'?'y':'x';
   const settled=`${box.x}px ${box.y}px`;
-  if(from&&from[head]!==box[head]&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
+  if(from&&from[head]!==box[head]&&individualTransforms()&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
     const ease=glideEase();
     const moving=[pane.animate([{translate:axis==='y'?`${box.x}px ${from.y}px`:`${from.x}px ${box.y}px`},
       {translate:settled}],{duration:ease.duration,easing:ease.easing,fill:'none'})];

@@ -39,6 +39,7 @@ from typing import Callable, Iterable, Mapping
 
 from . import interface_text, process_job
 from .fsutil import atomic_write_text
+from .migrations import readonly_uri
 
 
 #: 判据与动作共用的参数；判据只多一个 `--check`。
@@ -365,7 +366,7 @@ def task_gate(db: Path, *, host: str, alive: Callable[[int], bool]) -> TaskGate:
     if not db.is_file():
         return TaskGate(note=_text("tray.prepare.databaseMissing", {"path": db}))
     try:
-        with closing(sqlite3.connect(db.resolve().as_uri() + "?mode=ro", uri=True,
+        with closing(sqlite3.connect(readonly_uri(db.resolve()), uri=True,
                                      timeout=2)) as connection:
             connection.execute("PRAGMA query_only=ON")
             rows = connection.execute(

@@ -199,16 +199,18 @@ export function FeedNewRow({ feedNew, host, wire, act, settled, error, retry }: 
   };
   const pickedCards = [...box.current?.querySelectorAll<HTMLElement>('[data-feed-id]') ?? []]
     .filter(card => picked.has(Number(card.dataset.feedId)));
-  const bulkAction = (key: 'read' | 'want' | 'ignore', label: string, undo?: string): BulkAction<number> => ({
-    key, label, reversal: undo ? 'undo' : 'irreversible',
-    confirm: ids => ({ title: label, body: t(key === 'ignore' ? 'shell:feedNew.ignoreSelectedConfirm' : 'shell:feedNew.applyToSelected',
-      { count: ids.length, action: label }) }),
-    run: async ids => {
-      await applyFeedBatch(key, ids);
-      if (undo) return () => applyFeedBatch(undo, ids);
-    },
-    receipt: ids => t('shell:feedNew.batchDone', { count: ids.length }),
-  });
+  const bulkAction = (key: 'read' | 'want' | 'ignore', label: string, undo?: string): BulkAction<number> => {
+    let changed: number[] = [];
+    return {
+      key, label, reversal: undo ? 'undo' : 'irreversible',
+      confirm: ids => undo ? 'use-undo' : ({ title: label, body: t('shell:feedNew.ignoreSelectedConfirm', { count: ids.length }) }),
+      run: async ids => {
+        changed = await applyFeedBatch(key, ids);
+        if (undo) return async () => { if (changed.length) await applyFeedBatch(undo, changed) };
+      },
+      receipt: ids => t('shell:feedNew.batchDone', { count: undo ? changed.length : ids.length }),
+    };
+  };
   const bulk = [
     { action: bulkAction('read', t('shell:feedNew.markRead'), 'unread'), cards: pickedCards.filter(card => !card.classList.contains('isread')) },
     { action: bulkAction('want', t('catalog:javSelection.addToWants'), 'unwant'), cards: pickedCards.filter(card => card.querySelector('[data-feed-action="want"]')) },

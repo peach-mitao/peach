@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/guide/JAV_BROWSER.md sha256:009ee58b8eb2 -->
+<!-- translated-from: docs/zh-CN/guide/JAV_BROWSER.md sha256:7c411ba29473 -->
 
 # Add JAV from browser
 
@@ -13,9 +13,9 @@ Not covered here: how to configure indexers (see [Resource search configuration]
 ## Before you start
 
 - Run Peach on a device that is allowed to modify the database. Read-only devices don't accept adds from the browser.
-- Set up at least one download channel and fill in its target directory:
+- Pairing is enough to look up your library. To add new downloads, configure a download channel and its target directory:
   - Cloud download: add a cloud drive library, and configure the cloud download account, target directory, and mount path. Cloud drives connected through CloudDrive2 are filtered by the cloud download capability that each directory reports; PikPak can also be connected directly. Cloud drives such as 光鸭 (Guangya) appear in the list only if the current connector confirms they support cloud download.
-  - Local download: configure qBittorrent. See [Local download](LOCAL_DOWNLOAD.md).
+  - Local download: configure qBittorrent, Transmission, or aria2. See [Local download](LOCAL_DOWNLOAD.md).
 - Install a userscript manager that supports the GM API in your browser. Follow the [official Tampermonkey installation and browser instructions](https://www.tampermonkey.net/).
 
 CloudDrive2 reports separately for each cloud drive whether it can submit cloud downloads and whether it can manage offline tasks. For drives that can manage tasks, progress is tracked in the task list. For drives that can only submit, Peach waits for the file to appear in the target directory; to cancel, do it in the cloud drive itself, because Peach doesn't show a remote cancel button.
@@ -23,15 +23,15 @@ CloudDrive2 reports separately for each cloud drive whether it can submit cloud 
 ## Install and pair
 
 1. On the computer running Peach, open **Settings → Downloads → Add JAV from browser**.
-2. Click **Install Peach userscript** to have the userscript manager install the script bundled with the current Peach. The public install page is on [Sleazy](https://sleazyfork.org/zh-CN/scripts/600821).
-3. Choose the default download channel, click **Enable and generate token**, then click **Copy pairing info**. The token is shown only once, right after it is generated. If you leave the page, use **Update channel and token** to generate a new one.
-4. Open a supported site, click **Configure Peach** (配置 Peach) or the settings button in the lower-right corner, paste the pairing info into **Peach URL** (Peach 地址) (the URL and token are filled in automatically), and save the settings. You can also open the settings panel from the script menu with **Configure Peach URL and token** (配置 Peach 地址与令牌) and fill in the URL and token separately.
-5. Allow the userscript manager to connect to your Peach URL.
+2. Click **Install Peach userscript** to install the public release through your userscript manager. Installation instructions are on [Sleazy](https://sleazyfork.org/zh-CN/scripts/600821).
+3. Click **Connect this browser**, check the Peach address in the userscript prompt and confirm. Existing pairings on older scripts continue to work. If the latest public release does not yet support direct pairing, wait for a release that does.
+4. Connect the browser to look up titles in your library. To add downloads, choose a configured cloud drive or local downloader under **Default download destination**. Existing browsers can still look up titles after you change or clear the destination.
+5. Open a video page on a supported site. If your userscript manager asks, allow it to connect to Peach to check the video's library status.
 
 URL requirements:
 
 - The browser must trust Peach's HTTPS certificate. HTTP is allowed only for loopback addresses (`127.0.0.1`, `localhost`).
-- When you use the script on another device, enter a Peach HTTPS URL that device can reach.
+- Pairing requires access to local administration on the Peach host. The browser must be able to reach the Peach address used during pairing.
 
 After pairing, **Peach userscript** in Settings shows the detection result:
 
@@ -39,10 +39,10 @@ After pairing, **Peach userscript** in Settings shows the detection result:
 | --- | --- |
 | Connected | The script has saved pairing for the current URL. Whether the token is valid and the service is reachable is shown by the status check on the site page |
 | Not paired | The script is installed but hasn't saved pairing for the current URL |
-| Update available, Update required | A new version exists. "Update required" means the current version is below the minimum version Peach requires |
+| Update available, Update required | Sleazy has published a newer version. "Update required" means the current version is below the minimum version Peach requires |
 | Not detected | No response from the script: the script is disabled, the userscript manager doesn't have permission to access the current Peach site, or the script version is too old |
 
-If you leave the token empty in the settings panel, the saved token is kept. When you change the URL, you must enter the token again. Importing pairing info only fills in the form; it takes effect after you click **Save settings** (保存设置).
+Multiple browsers can connect to the same Peach instance. Reconnecting one browser only renews its own pairing.
 
 ## Add a video and check progress
 
@@ -141,12 +141,12 @@ The script source is maintained in [peach-mitao/peach-userscript](https://github
 - The script settings, the floating card, and the userscript manager menu all have **Check for updates** (检查更新). You can check on a matching page even if no code was recognized or the script isn't paired yet.
 - While the page is visible, the script checks release information automatically once a day. The check doesn't send the Peach token and doesn't run anything it receives. If it fails, you can check manually later.
 - When a new version is available, the script offers an install link. After an update, pages already open keep the current operation and prompt you to refresh. When you update from a very old version, refresh the page once first.
-- Settings in Peach show both the minimum compatible version and the current release version. Older compatible scripts are also shown as updatable.
+- Peach settings checks the public Sleazy version. When the installed version is current or newer, the update button stays hidden. If the check fails, click **Check again**. Existing pairings still work.
 
 ## Token and privacy
 
-- The dedicated token can only check add status, start adds, and write script error records; cloud drive accounts are still managed by Peach. The pairing info contains the token, so keep it as safe as the token. Peach stores only a hash of the token and can't read back the plain text.
-- Clicking **Turn off adding from browser** invalidates the token and stops adds in the queue that haven't started submitting. Downloads that are being submitted or already submitted can be viewed and canceled in Tasks.
+- The userscript uses a dedicated token for the browser integration endpoints. Peach stores only its hash. Cloud drive credentials stay in Peach.
+- **Disconnect all browsers** revokes all userscript tokens and stops queued adds that have not started submitting. Check Tasks to view or cancel downloads already submitted or being submitted.
 - Source URLs submitted to Peach keep only the scheme, host, path, and the video parameters allowed by the site list (for example JavLibrary's `v` and FANZA's `id`). Other query parameters, fragments, cookies, and site player URLs aren't submitted.
 - The script writes request timeouts, connection failures, HTTP rejections, and invalid responses to Peach's local log, which is exported with diagnostics reports (see [Diagnostics and data sharing](DIAGNOSTICS.md)). Records contain only the time, script version, site, code, action, duration, and HTTP status, with no token, account, full URL, or page content. A failed record doesn't retry the add.
 
@@ -158,7 +158,7 @@ The script source is maintained in [peach-mitao/peach-userscript](https://github
 | The script is installed, but Settings shows "Not detected" | In Chrome, turn on "Allow User Scripts" or developer mode in the Tampermonkey extension details, and allow access to the current Peach site. Make sure the script is enabled and up to date, refresh the page, and click **Check again**. See [Tampermonkey permissions](https://www.tampermonkey.net/faq.php#Q209) |
 | Code conflict | Check the URL, title, and details fields. The script doesn't submit pages whose identity is inconsistent |
 | Can't connect to Peach | Check the Peach URL, certificate trust, whether the service is online, and the userscript manager's connection permission |
-| Invalid token or no permission | In **Add JAV from browser**, click **Update channel and token** and configure the script again. Read-only devices don't accept adds |
-| Download channel not configured | Save a cloud drive account or local downloader and a target directory, then enable it |
+| Invalid token or no permission | Open local settings on a Peach instance that allows downloads. If the status shows **Connected**, click **Reconnect**. Otherwise click **Connect this browser**. Check the address and confirm. |
+| Download channel not configured | Library lookups still work. To download, configure a cloud drive or local downloader and its target directory, then select it under **Default download destination** |
 | No resource found | Search manually or choose another version in Peach's cloud download dialog, then add it again |
 | Download or import failed | Check the reason in Tasks in Peach, and retry following the download flow |

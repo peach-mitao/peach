@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/guide/SOURCES.md sha256:016288eff170 -->
+<!-- translated-from: docs/zh-CN/guide/SOURCES.md sha256:e613af912978 -->
 
 # Supported sources
 
@@ -106,6 +106,10 @@ Metadata for Western videos always goes to "Manage → Review" for you to confir
 | amane runtime | Manage → Sources → Checks and tools → amane | Built-in sites such as studio official sites and AVSOX; view the built-in sites or reinstall |
 
 You can either paste a cookie or import a cookie file in Netscape format (`.txt`). Peach keeps only entries that belong to that source's domain and haven't expired. It doesn't check whether the sign-in is valid when you save. Cookies and sign-in sessions are stored only in the credentials file on this computer; they don't go into the database and aren't synced.
+
+Open the local Peach address on the computer running the desktop app. In scraping sources, you can connect JavDB and FC2CMADB. Follow credentials support SimpCity, F95Zone, FANBOX, and Iwara. Expand the site, choose the browser sign-in action, and sign in through its dedicated window. Cancelling, timing out, or losing the connection preserves the saved credentials. JavDB offers a separate session check. The last successful lookup in diagnostics records when Peach retrieved title metadata.
+
+When accessing a NAS remotely or using a headless deployment, enter credentials manually in each site's settings. The desktop subscription authorization for a NAS applies only to ChatGPT.
 
 ### Sites that need a local browser
 

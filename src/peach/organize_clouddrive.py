@@ -23,7 +23,8 @@ from google.protobuf.empty_pb2 import Empty
 from . import interface_text, organize
 from .task_retry import TRANSIENT_STATUS, RetryableIOError, transient_delay
 from .downloads_clouddrive import CloudDriveClient, SERVICE, discover
-from .downloads import CLOUDDRIVE_CREDENTIAL, DownloadError, DownloadSettings
+from .download_profiles import active as endpoint_values
+from .downloads import DownloadError, DownloadSettings
 from .follow_secrets import CredentialStore
 from .config import DATABASE_PATH, SECRETS_DIR, STATE_DIR
 from . import downloads_clouddrive_pb2 as pb
@@ -833,11 +834,15 @@ def pikpak_drive(sample_path: str, roots, *, alternate_samples=(), verify_mount=
     """为样本所属媒体根建立官方核验客户端。备用路径用于文件移动后的认证。"""
     prefixes = PushDiscoverySettings(STATE_DIR).load(roots).prefixes
     mapping = _configured_paths(sample_path, roots, prefixes)
-    credential = CredentialStore(SECRETS_DIR).load(CLOUDDRIVE_CREDENTIAL)
-    if not credential or not credential.values.get('token'):
+    address = DownloadSettings(STATE_DIR).load().clouddrive_address
+    values = endpoint_values(CredentialStore(SECRETS_DIR), 'clouddrive2', address)
+    token = values.get('token', '')
+    if not token:
         raise UserValueError('errors.organizeClouddrive.tokenMissing')
-    address = DownloadSettings(STATE_DIR).load().clouddrive_address or discover()
-    with CloudDriveClient(address, credential.values['token'], timeout=15) as cloud:
+    from .downloads_clouddrive import verify_account
+    address = address or discover()
+    verify_account(address, values.get('username'))
+    with CloudDriveClient(address, token, timeout=15) as cloud:
         # 下面直接调官方接口传完整路径；限定根目录的令牌会把路径接在根目录后面，移动与改名会落到别处。
         if cloud.root != '/':
             raise UserValueError('errors.organizeClouddrive.tokenRootRestricted', {'root': cloud.root})

@@ -73,14 +73,15 @@ export const postFeedAction = (feedId: number, action: string): Promise<void> =>
   (api('/api/feeds/discovery', { method: 'POST', body: JSON.stringify({ action, ids: [feedId] }) }) as Promise<unknown>)
     .then(() => undefined, () => undefined);
 
-export async function applyFeedBatch(action: string, ids: readonly number[]): Promise<void> {
-  await apiSend('/api/feeds/discovery', { action, ids });
+export async function applyFeedBatch(action: string, ids: readonly number[]): Promise<number[]> {
+  const result = await apiSend<{ changed_ids?: number[] }>('/api/feeds/discovery', { action, ids, only_new: action === 'want' });
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: ['feed-new'] }),
     queryClient.invalidateQueries({ queryKey: ['jav-releases'] }),
     queryClient.invalidateQueries({ queryKey: ['jav-discoveries'] }),
     invalidateWants(),
   ]);
+  return result.changed_ids ?? [];
 }
 
 /** 首页那一行（`feed-new` island）。宿主是 `index.html` 里那块常驻的 `#feedNew`：岛的根挂在它

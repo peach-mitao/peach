@@ -35,7 +35,7 @@ import { Page } from '../components/page';
 import { SiteMark } from '../components/site-mark';
 import { SectionToc } from '../components/section-toc';
 import {
-  SourceBrowserLoginButton, SourceBrowserLoginStatus, sourceBrowserLoginUrl, useSourceBrowserLogin,
+  ManualSourceLogin, SourceBrowserLoginButton, SourceBrowserLoginStatus, sourceBrowserLoginUrl, useSourceBrowserLogin,
 } from '../components/source-browser-login';
 import { SEGMENT, SEGMENTED_TRACK, SegmentedRadioGroup as RadioGroup } from '../components/segmented';
 import { queryClient } from '../query';
@@ -255,6 +255,7 @@ function SourceCard({ source, browserAvailable, toast, open, onOpenChange }: {
           </div>
           {/* 两种方式互斥，交上去的只能是其中一种：切换时把另一种的输入清掉，
               不让看不见的那一份跟着提交。 */}
+          <ManualSourceLogin available={supportsBrowserLogin && login.data?.available}>
           <RadioGroup aria-label={t('manage:sourceSettings.cookieMethod')} value={method}
             onChange={(next) => { setMethod(next); forgetSecrets() }}
             className={SEGMENTED_TRACK}>
@@ -269,6 +270,7 @@ function SourceCard({ source, browserAvailable, toast, open, onOpenChange }: {
             : <FileDropField label={t('manage:sourceSettings.cookieFileLabel')} choose={t('manage:sourceSettings.chooseFile')}
                 accept=".txt" name={fileName} hint={t('shell:fileTransfer.dropText')} disabled={busy}
                 uploading={!!fileName && save.isPending && !save.variables} reading={transfer} onFile={pickFile} />}
+          </ManualSourceLogin>
         </> : null}
         {problem ? <ErrorText>{problem}</ErrorText> : null}
         {results.map((result) => {

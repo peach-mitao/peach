@@ -12,6 +12,8 @@
  * 「已保存，留空不改」。PikPak 要人机验证时服务端回一个验证页地址，这里给出链接让用户在浏览器
  * 里完成，Peach 不替他过验证。 */
 import { cx } from '@/utils/cx';
+import { useQuery } from '@tanstack/react-query';
+import { queryClient } from '../query';
 import { useEffect, useRef, useState, type FormEvent, type MouseEventHandler, type ReactNode } from 'react';
 
 import { Button } from '@/components/base/buttons/button';
@@ -43,7 +45,8 @@ import { EDITION_TONE, editionName } from '../../core/jav-title';
 import { jobText, serverLabel } from '../../core/server-text';
 import { pollUntil } from '../../polling';
 import { t } from '../../i18n';
-import { downloadAddressError, invalidDownloadPath, trimDownloadAddress, useFieldValidation } from './field-validation';
+import { downloadOrigin, useDownloadProfile } from './download-profile';
+import { hasLocalDownloader, downloadAddressError, invalidDownloadPath, trimDownloadAddress, useFieldValidation } from './field-validation';
 
 export const DOWNLOADS_URL = '/api/configuration/downloads';
 const CHECK_URL = '/api/configuration/downloads/check';
@@ -91,22 +94,33 @@ export function DownloadSettings({ initial, receipt, active = true }: {
   // 账号框放在上面这一层：云下载卡要知道用户有没有在用 PikPak，没在用就不报 PikPak 根的提示。
   const [username, setUsername] = useState('');
   useEffect(() => {
-    setState(current => ({ ...current, media_sources: initial.media_sources, pikpak_roots: initial.pikpak_roots }));
-  }, [initial.media_sources, initial.pikpak_roots]);
+    setState(current => ({ ...current, media_sources: initial.media_sources, pikpak_roots: initial.pikpak_roots, local_roots: initial.local_roots }));
+  }, [initial.media_sources, initial.pikpak_roots, initial.local_roots]);
   const sources = state.media_sources ?? [];
   const hasPikPak = sources.includes('pikpak');
-  const hasCloud = sources.some(source => CLOUD_LOCATIONS.includes(source));
+  const canDiscover = state.available && Boolean(state.local_client_detection) && (!state.config.clouddrive_address || hasLocalDownloader(state.config.clouddrive_address));
+  const discovery = useQuery({
+    queryKey: ['local-clouddrive-address'],
+    queryFn: ({ signal }) => apiGet<{ address: string }>(DOWNLOADS_URL + '/clouddrive/local', signal),
+    enabled: active && canDiscover,
+    refetchOnMount: 'always', refetchOnWindowFocus: true, gcTime: 0,
+    refetchInterval: 30_000, retry: false,
+  }, queryClient);
+  const localAddress = canDiscover ? discovery.data?.address || '' : '';
+  const [discoveredEarlier, setDiscoveredEarlier] = useState(false);
+  useEffect(() => { if (localAddress) setDiscoveredEarlier(true); }, [localAddress]);
+  const hasCloud = discoveredEarlier || sources.some(source => CLOUD_LOCATIONS.includes(source)) || Boolean(localAddress || state.config.clouddrive_address);
   const pikpakAccount = hasPikPak && (state.pikpak.logged_in || Boolean(username.trim()));
   return (
     <ConfigurationContents entries={[
       hasPikPak && { id: 'downloads-pikpak', label: t('settings:pikpakAccount.title'),
         content: <PikPakAccount state={state} settle={setState} receipt={receipt} username={username} setUsername={setUsername} /> },
       hasCloud && { id: 'downloads-cloud', label: t('settings:cloudDownload.title'),
-        content: <DownloadForm state={state} settle={setState} receipt={receipt} pikpakAccount={pikpakAccount} active={active} /> },
-      { id: 'downloads-local', label: t('settings:localDownload.title'), content: <LocalDownloadSettings state={state} settle={setState} receipt={receipt} /> },
-      { id: 'downloads-browser', label: t('settings:javBrowser.title'), content: <JavBrowserSettings receipt={receipt} refreshKey={JSON.stringify([
+        content: <DownloadForm state={state} settle={setState} receipt={receipt} pikpakAccount={pikpakAccount} active={active} localAddress={localAddress} readLocal={(value, signal) => value ? apiGet<{ address: string }>(DOWNLOADS_URL + '/clouddrive/local?address=' + encodeURIComponent(value), signal).then(result => result.address) : discovery.refetch({ throwOnError: true }).then(result => result.data?.address || '')} /> },
+      { id: 'downloads-local', label: t('settings:localDownload.title'), content: <LocalDownloadSettings active={active} state={state} settle={setState} receipt={receipt} /> },
+      { id: 'downloads-browser', label: t('settings:javBrowser.title'), content: <JavBrowserSettings receipt={receipt} hasCloud={hasCloud} active={active} refreshKey={JSON.stringify([
         state.media_sources, state.config, state.token_set, state.pikpak.logged_in,
-        state.qbittorrent, state.local_roots,
+        state.qbittorrent, state.local_clients, state.local_roots,
       ])} /> },
     ]} />
   );
@@ -118,11 +132,22 @@ interface CardProps {
   receipt(message: string): void;
 }
 
-function DownloadForm({ state, settle, receipt, pikpakAccount, active }: CardProps & { pikpakAccount: boolean; active: boolean }) {
+function DownloadForm({ state, settle, receipt, pikpakAccount, active, localAddress, readLocal }: CardProps & { pikpakAccount: boolean; active: boolean; localAddress: string; readLocal(value: string, signal: AbortSignal): Promise<string> }) {
   const { checked, checkFailed } = useCheckReceipt();
   const connection = t('settings:connectionCheck.action', { service: 'CloudDrive2' });
-  const [config, setConfig] = useState<DownloadConfig>(state.config);
-  const [token, setToken] = useState('');
+  const [draft, setConfig] = useState<DownloadConfig>(state.config);
+  const [addressEdited, setAddressEdited] = useState(false);
+  const address = !addressEdited && localAddress ? localAddress : draft.clouddrive_address;
+  const sameAddress = downloadOrigin(address) === downloadOrigin(state.config.clouddrive_address);
+  const remembered = useDownloadProfile('clouddrive2', address, undefined, active && !sameAddress && Boolean(state.local_client_detection));
+  const [pathsEdited, setPathsEdited] = useState(false);
+  const config = { ...draft, clouddrive_address: address,
+    targets: pathsEdited || sameAddress ? draft.targets : remembered.data?.targets || {},
+    pikpak_root: pathsEdited || sameAddress ? draft.pikpak_root : remembered.data?.pikpak_root || '' };
+  const secretSaved = sameAddress ? state.token_set : Boolean(remembered.data?.password_set);
+  const [draftToken, setDraftToken] = useState({ origin: '', value: '' });
+  const token = downloadOrigin(address) === draftToken.origin ? draftToken.value : '';
+  const setToken = (value: string) => setDraftToken({ origin: downloadOrigin(address), value });
   const [hours, setHours] = useState(String(state.config.wait_hours));
   const [report, setReport] = useState<DownloadCheckReport | null>(null);
   const [detected, setDetected] = useState('');
@@ -136,8 +161,36 @@ function DownloadForm({ state, settle, receipt, pikpakAccount, active }: CardPro
   const has115 = sources.includes('115');
   const hasPikPak = sources.includes('pikpak');
   const target = (key: '115' | 'pikpak') => config.targets[key] ?? '';
-  const setTarget = (key: '115' | 'pikpak', value: string) =>
+  const setTarget = (key: '115' | 'pikpak', value: string) => {
+    setPathsEdited(true);
     setConfig({ ...config, targets: { ...config.targets, [key]: value } });
+  };
+  const changeAddress = (value: string) => {
+    action.cancel();
+    setAddressEdited(true);
+    setToken('');
+    const back = downloadOrigin(value) === downloadOrigin(state.config.clouddrive_address);
+    setConfig({ ...config, clouddrive_address: value, targets: back ? state.config.targets : {},
+      pikpak_root: back ? state.config.pikpak_root : '' });
+    setPathsEdited(false);
+    setReport(null);
+    setSuggested(NO_SUGGESTIONS);
+    setFailure('');
+    validation.clear();
+  };
+  const reread = () => void action.run('read', async signal => {
+    const local = !address || hasLocalDownloader(address);
+    const targetAddress = local ? await readLocal(address, signal) : address;
+    if (!targetAddress) throw new Error(t('settings:cloudDownload.localNotFound'));
+    const changed = downloadOrigin(address) !== downloadOrigin(targetAddress);
+    const next = await apiSend<DownloadCheckReport>(CHECK_URL, {
+      clouddrive_address: targetAddress, token: changed ? '' : token, target: changed ? '' : target('115'),
+      pikpak_root: changed ? '' : config.pikpak_root, pikpak_account: pikpakAccount, read_public: true }, 'POST', signal);
+    return { targetAddress, changed, next };
+  }, ({ targetAddress, changed, next }) => {
+    if (changed) changeAddress(targetAddress);
+    show(next, { address: false, target: changed || !target('115'), root: changed || !config.pikpak_root });
+  }, cause => setFailure(errorMessage(cause)));
   // 检查标为不存在、用户也没改过的那个目录，存下来提交时只会报「没有这个文件夹」。
   const missing = has115 && Boolean(suggested.target && !suggested.target.exists && target('115') === suggested.target.path);
 
@@ -147,11 +200,13 @@ function DownloadForm({ state, settle, receipt, pikpakAccount, active }: CardPro
     const folder = blank.target ? next.suggested_target : null;
     const stored = Boolean(folder && saved && folder.path === saved);
     const root = blank.root ? next.suggested_pikpak_root : '';
+    if (folder || root) setPathsEdited(true);
+    if (blank.address && next.address && token) setDraftToken({ origin: downloadOrigin(next.address), value: token });
     setConfig((current) => ({
       ...current,
-      clouddrive_address: blank.address && next.address ? next.address : current.clouddrive_address,
-      targets: folder && !stored ? { ...current.targets, '115': folder.path } : current.targets,
-      pikpak_root: root || current.pikpak_root,
+      clouddrive_address: blank.address && !current.clouddrive_address ? next.address : current.clouddrive_address,
+      targets: folder && !stored && !current.targets['115'] ? { ...current.targets, '115': folder.path } : current.targets,
+      pikpak_root: current.pikpak_root || root,
     }));
     setReport(next);
     setDetected(blank.address ? next.address : '');
@@ -175,7 +230,7 @@ function DownloadForm({ state, settle, receipt, pikpakAccount, active }: CardPro
   useEffect(() => {
     if (!active || autoChecked.current) return;
     autoChecked.current = true;
-    if (!state.available || !state.config.clouddrive_address || !state.token_set) return;
+    if (!sameAddress || !state.available || !state.config.clouddrive_address || !state.token_set) return;
     const blank = { address: false, target: !state.config.targets['115'], root: !state.config.pikpak_root };
     void action.run('auto', (signal) => apiGet<DownloadCheckReport>(CHECK_URL, signal),
       (next) => show(next, blank), (cause) => setFailure(errorMessage(cause)));
@@ -193,12 +248,14 @@ function DownloadForm({ state, settle, receipt, pikpakAccount, active }: CardPro
       hours: hoursError(),
     })) return;
     const blankTarget = !target('115').trim();
-    const body = { ...config, wait_hours: hours.trim(), token, pikpak_account: pikpakAccount };
-    void action.run('save', (signal) => apiSend<DownloadSaveResult>(DOWNLOADS_URL, body, 'POST', signal),
+    const body = { clouddrive_address: address, targets: config.targets, pikpak_root: config.pikpak_root,
+      edition_preferences: config.edition_preferences, wait_hours: hours.trim(), token, pikpak_account: pikpakAccount };
+    void action.run('save', (signal) => apiSend<DownloadSaveResult>(DOWNLOADS_URL + '/cloud/save', body, 'POST', signal),
       (next) => {
         const { report: checked, ...settings } = next;
         settle(settings);
         setConfig(settings.config);
+        setPathsEdited(false);
         setHours(String(settings.config.wait_hours));
         setToken('');
         if (checked) {
@@ -219,7 +276,7 @@ function DownloadForm({ state, settle, receipt, pikpakAccount, active }: CardPro
     setFailure('');
     if (!validation.check(event.currentTarget.form, {
       address: addressError(config.clouddrive_address),
-      token: trimDownloadAddress(config.clouddrive_address) && !state.token_set && !token.trim()
+      token: trimDownloadAddress(config.clouddrive_address) && !secretSaved && !token.trim()
         ? serverLabel('errors.downloadsClouddrive.tokenMissing', '') : '',
       target115: has115 ? targetError(target('115')) : '',
     })) {
@@ -256,6 +313,7 @@ function DownloadForm({ state, settle, receipt, pikpakAccount, active }: CardPro
       }, (cause) => setFailure(errorMessage(cause)));
   };
 
+  const targetChoices = report?.target_choices ?? [];
   return (
     <Section guide="download" title={t('settings:cloudDownload.title')} onSubmit={submit}>
       {state.problems?.length ? <Stack><Note tone="error" title={t('settings:cloudDownload.needsAttention')}>{problemTexts(state).join('\n')}</Note></Stack> : null}
@@ -264,9 +322,9 @@ function DownloadForm({ state, settle, receipt, pikpakAccount, active }: CardPro
           data-settings-field="address" validationBehavior="aria" isInvalid={Boolean(errors.address)}
           hint={errors.address || t('settings:cloudDownload.cloudDriveUrlHelp')} value={config.clouddrive_address} isDisabled={!state.available}
           onBlur={() => validation.update('address', addressError(config.clouddrive_address))}
-          onChange={(value) => { setConfig({ ...config, clouddrive_address: value }); validation.update('address'); }} />
+          onChange={changeAddress} />
         <Input label={t('settings:cloudDownload.apiToken')} type="password" autoComplete="off" maxLength={400}
-          placeholder={state.token_set ? t('settings:shared.savedLeaveBlank') : t('settings:cloudDownload.tokenPlaceholder')}
+          placeholder={secretSaved ? t('settings:shared.savedLeaveBlank') : t('settings:cloudDownload.tokenPlaceholder')}
           data-settings-field="token" validationBehavior="aria" isInvalid={Boolean(errors.token)}
           hint={errors.token || t('settings:cloudDownload.apiTokenHelp')}
           value={token} isDisabled={!state.available} onChange={value => { setToken(value); validation.update('token'); }} />
@@ -275,6 +333,12 @@ function DownloadForm({ state, settle, receipt, pikpakAccount, active }: CardPro
           hint={errors.target115 || (missing ? t('settings:cloudDownload.directoryMissing') : t('settings:cloudDownload.target115Help'))}
           onBlur={() => validation.update('target115', targetError(target('115')))}
           value={target('115')} isDisabled={!state.available} onChange={(value) => { setTarget('115', value); validation.update('target115'); }} /> : null}
+        {has115 && targetChoices.length > 1 && <Select
+          aria-label={t('settings:cloudDownload.chooseMappedTarget')} placeholder={t('settings:cloudDownload.chooseMappedTarget')}
+          selectedKey={targetChoices.includes(target('115')) ? target('115') : null}
+          onSelectionChange={key => { if (key !== null) setTarget('115', String(key)); }}>
+          {targetChoices.map(path => <SelectItem key={path} id={path} glyph="folder-open">{path}</SelectItem>)}
+        </Select>}
         {hasPikPak ? <><Input label={<SourceLabel source="pikpak" label={t('settings:cloudDownload.targetPikpak')} />} placeholder={t('settings:cloudDownload.pikpakPathPlaceholder')} autoComplete="off" maxLength={300}
           data-settings-field="targetPikPak" validationBehavior="aria" isInvalid={Boolean(errors.targetPikPak)}
           hint={errors.targetPikPak || t('settings:cloudDownload.targetPikpakHelp')}
@@ -288,7 +352,7 @@ function DownloadForm({ state, settle, receipt, pikpakAccount, active }: CardPro
             <>
               <Select aria-label={t('settings:cloudDownload.pikpakRootDirectory')} selectedKey={config.pikpak_root || null}
                 isDisabled={!state.available || !pikpakAccount} placeholder={t('settings:cloudDownload.rootPlaceholder')}
-                onSelectionChange={(key) => setConfig({ ...config, pikpak_root: key === null ? '' : String(key) })}>
+                onSelectionChange={(key) => { setPathsEdited(true); setConfig({ ...config, pikpak_root: key === null ? '' : String(key) }); }}>
                 {state.pikpak_roots.map((root) => <SelectItem key={root} id={root} glyph="folder-open">{root}</SelectItem>)}
               </Select>
               <Help>{t('settings:cloudDownload.pikpakRootDirectoryHelp')}</Help>
@@ -310,8 +374,10 @@ function DownloadForm({ state, settle, receipt, pikpakAccount, active }: CardPro
         <CheckReport report={report} detected={detected} suggested={suggested}
           create={state.available ? create : undefined} creating={action.busy === 'folder'} />
       ) : null}
+      {remembered.error && <Stack divided><ErrorText>{errorMessage(remembered.error)}</ErrorText></Stack>}
       {failure || action.error ? <Stack divided><ErrorText>{failure || action.error}</ErrorText></Stack> : null}
       <Footer status={state.available ? undefined : t('settings:cloudDownload.primaryOnly')}>
+        <Button type="button" variant="secondary" onClick={reread} disabled={!state.available || Boolean(action.busy)}>{t('settings:localDownload.reread')}</Button>
         <Button variant="secondary" onClick={check} disabled={!state.available} {...busyProps(action.busy === 'check')}>{t('settings:cloudDownload.testConnection')}</Button>
         <Button type="submit" disabled={!state.available} {...busyProps(action.busy === 'save')}>{t('settings:shared.saveSettings')}</Button>
       </Footer>

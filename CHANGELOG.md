@@ -18,22 +18,35 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ### Added / 新增
 
+- **Library**: Preview and import existing library metadata from NFO, posters, Jellyfin or Emby, with batch rollback (#623). / **馆藏**：可预览并导入现有媒体库的 NFO、海报及 Jellyfin 或 Emby 资料，支持按批撤回（#623）。
+
+## [0.65.0] - 2026-12-06
+
+### Added / 新增
+
+- **Settings**: Forgot the access password? Sign in with the access token, then use it as the current password to set a new one (#1019). / **配置**：忘记访问密码时可用访问口令登录，再以口令代替当前密码设置新密码（#1019）。
+- **Settings**: Send magnets to Transmission or aria2 and keep seeding after import; setup can read settings from a local BT client (#556). / **配置**：可将磁力交给 Transmission 或 aria2，入库后继续做种，首次设置可读取同机 BT 客户端配置（#556）。
+- **Settings**: Connect the userscript from Peach to look up your library, then choose a cloud or local download destination independently (#1010). / **配置**：在 Peach 中连接此浏览器即可查询馆藏，可单独选择网盘或本地下载渠道（#1010）。
 - **Updates**: macOS can download updates in the background and wait for confirmation and saved tasks before installing (#1013). / **更新**：macOS 可在后台下载更新，确认安装并等任务保存后才重启（#1013）。
-- **Settings**: Show, hide, and reorder sidebar filter groups, and reset navigation, filters, or toolbar to their defaults. / **配置**：可显隐、拖动排序侧栏筛选分组，并分别恢复导航、筛选和工具栏默认。
+- **Settings**: Show, hide, and reorder sidebar filter groups, and reset navigation, filters, or toolbar to their defaults (#957). / **配置**：可显隐、拖动排序侧栏筛选分组，并分别恢复导航、筛选和工具栏默认（#957）。
 - **Library**: Choose the file to keep in a duplicate group and move the other files to trash (#135). / **馆藏**：可在重复组中选择要保留的文件，并将其余文件移入回收站（#135）。
+- **Playback**: Start compatible playback in segments while the full MP4 is unavailable. Optional idle preparation for new local videos is off by default (#1005). / **播放**：缺少整片 MP4 缓存时可以分段起播。可在闲时为新入库的本地视频准备兼容播放缓存，默认关闭（#1005）。
 - **Playback**: Enable loudness balancing for local videos and fully cached follow videos in supported web players (#958). / **播放**：支持的网页播放器可为本地视频和已完整缓存的关注视频平衡音量（#958）。
 - **Settings**: Schedule loudness analysis, previews, thumbnails, and page preparation during idle hours (#958). / **配置**：可分别开启响度预分析、视频预览、图片缩略图和页面预计算，并指定闲时任务的运行时段（#958）。
 - **Settings**: Connect a NAS to ChatGPT from desktop Peach and manage subscription sharing in a paired browser (#973). / **配置**：可以在桌面 Peach 为 NAS 连接 ChatGPT，并在配对浏览器中管理订阅共享（#973）。
 
 ### Changed / 变更
 
-- **Sourcing**: New works show a cover sooner. After upgrade, Peach checks older covers for a better jacket or front when local evidence points to an upgrade. Peach prefers legible DVD jackets and keeps sharper fronts separately. White label panels and framing hints alone stay local (#165). / **采集**：新作品可先显示封面，升级时仅为有本地线索的旧封面核实完整封套和高清正封，优先保留清晰可用的 DVD 封套并另存高清正封，单独命中白底厂牌标志或仅需取景时由本机处理（#165）。
-- **Playback**: Video wall details link titles, cast portraits and studios to their pages, and the custom pointer follows the mouse immediately. / **播放**：播放墙资料卡可点击片名、署名头像和厂牌打开相应页面，墙面光标随鼠标即时移动。
-- **Playback**: The video wall shows portraits beside cast names, with a clearer close icon and consistent type for film details. / **播放**：播放墙在署名旁显示头像，调整了资料卡的关闭图标，并统一了番号、日期等资料的字体。
+- **Settings**: Library folders have separate save and scan actions. Saved share and proxy logins can be removed without saving other edits (#1018). / **配置**：媒体库可选择保存或保存并扫描，清除共享登录和代理密码时保留其他未保存的修改（#1018）。
+- **Interface**: Bulk read and want actions on new releases can be undone for just the titles they changed (#1018). / **界面**：新作卡片批量标为已读或加入想要后可直接撤销，只恢复本次改动的作品（#1018）。
+- **Sourcing**: New works show a cover sooner, and after upgrade older covers with local evidence are checked for a clearer jacket or front (#165). / **采集**：新作品更早显示封面，升级后有本地线索的旧封面会核实更清晰的封套或正封（#165）。
+- **Playback**: Video wall details link titles, cast portraits and studios to their pages, and the custom pointer follows the mouse immediately (#1012). / **播放**：播放墙资料卡可点击片名、署名头像和厂牌打开相应页面，墙面光标随鼠标即时移动（#1012）。
+- **Settings**: Install the userscript from Sleazy and see an update only when a newer public version is available (#1018). / **配置**：用户脚本从 Sleazy 安装，公开版本高于已装版本时才提示更新（#1018）。
+- **Playback**: The video wall shows portraits beside cast names, with a clearer close icon and consistent type for film details (#1008). / **播放**：播放墙在署名旁显示头像，调整了资料卡的关闭图标，并统一了番号、日期等资料的字体（#1008）。
 - **Review**: Scans flag listed promotional attachments by name and size for review. Automatic isolation of these copies requires a matching SHA-256 (#953). / **复核**：扫描按文件名和大小列出疑似推广附件，内容 SHA-256 匹配才自动隔离这些副本（#953）。
 - **Interface**: Empty pages, connection and filter notices, and the sidebar library menu and theme switch use the shared Board UI components (#987). / **界面**：空页面、网络与筛选提示、侧栏媒体库菜单与明暗切换改用统一的 Board UI 组件（#987）。
-- **Interface**: Sorting menus mark the selected direction and separate adjacent options. / **界面**：排序菜单用勾标出当前方向，选项之间留出间距。
-- **Interface**: Open cached work details directly from the cover and show a skeleton while new details load. / **界面**：点封面时，已缓存的详情直接打开；首次读取详情时显示骨架。
+- **Interface**: Sorting menus mark the selected direction and separate adjacent options (#975). / **界面**：排序菜单用勾标出当前方向，选项之间留出间距（#975）。
+- **Interface**: Open cached work details directly from the cover and show a skeleton while new details load (#975). / **界面**：点封面时，已缓存的详情直接打开；首次读取详情时显示骨架（#975）。
 - **Interface**: Select another poster while wall details are open, with an enlarged cover and a disc that fits its dimensions (#967). / **界面**：海报墙展开详情时可点选另一张海报，放大封面随之切换，光盘直径随封面宽高调整（#967）。
 - **Library**: Preview the cover crop while adjusting its frame (#967). / **馆藏**：调整封面取景时可实时预览裁切结果（#967）。
 - **Playback**: Preview subtitle styling with a sample in the player (#967). / **播放**：调整字幕样式时可在播放器里查看样例（#967）。
@@ -42,7 +55,7 @@ Entries are written for users to scan: one sentence each, saying where something
 - **Interface**: Search within work tables, use consistent row actions, and review dead links separately from links that can be retried (#970). / **界面**：作品表格支持表内搜索并统一行操作，链接检查将失效地址和可重试地址分组显示（#970）。
 - **Interface**: File uploads show transfer progress and switch to a processing status while waiting for the result (#970). / **界面**：文件上传显示实际传输进度，传输完成后显示处理状态（#970）。
 - **Updates**: Serve macOS incremental updates from GitHub Releases and keep a Cloudflare backup (#911). / **更新**：macOS 增量包从 GitHub Release 下载，Cloudflare 保留备份（#911）。
-- **Library**: Open performer and author profiles from search suggestions and expand stacked avatars for works with multiple performers. / **馆藏**：可从搜索建议打开艺人和作者资料，并展开共演作品的堆叠头像。
+- **Library**: Open performer and author profiles from search suggestions and expand stacked avatars for works with multiple performers (#957). / **馆藏**：可从搜索建议打开艺人和作者资料，并展开共演作品的堆叠头像（#957）。
 - **Interface**: Processing options show sample time and resource costs. Settings and empty states use shorter instructions (#958). / **界面**：处理选项就地说明样例耗时和资源占用，精简设置与空状态的重复提示（#958）。
 - **Interface**: Error messages, loading indicators, progress bars, and status labels look the same on every page, and field errors appear under their field (#984). / **界面**：各页面的错误提示、加载转圈、进度条和状态标签样式统一，字段错误显示在对应字段下方（#984）。
 - **Interface**: Status cards show failures as clickable counts, stats cards open details, and both follow views share one table frame (#989). / **界面**：卡片的失败数可点开查看，读数卡可展开详情，关注列表两种视图共用同一表格外框（#989）。
@@ -55,18 +68,22 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ### Fixed / 修复
 
-- **Settings**: Theme buttons, glow sliders, and line icons in the settings panel look as before, and the sidebar filter list no longer scrolls inside the panel (#999). / **配置**：设置面板的主题键、光晕滑杆和线条图标恢复原样，侧栏筛选列表不再在面板内单独滚动（#999）。
+- **Desktop**: When the service can't start, the tray waits longer between restart attempts instead of retrying every few seconds (#1023). / **桌面**：服务起不来时，托盘逐次拉长重试间隔，不再每隔几秒重启一次（#1023）。
+- **Ledger**: On Windows, settings, processing, and other pages load again when the data folder is on a network share or mapped drive (#138). / **账本**：Windows 数据目录位于网络共享或映射盘时，设置、处理等页面恢复正常读取（#138）。
 - **Interface**: When the theme follows a dark system setting, secondary text matches the dark theme (#1003). / **界面**：主题跟随系统且系统为深色时，次级文字与深色主题一致（#1003）。
 - **Interface**: Checkboxes in duplicate file rows and selectable tables line up with the first line of text (#1002). / **界面**：重复文件行和可勾选表格里的勾选框与第一行文字对齐（#1002）。
 - **Updates**: Updates no longer stop at "Can't read the task protection state" after an interrupted task, and the message names the file to remove (#961). / **更新**：任务中断后升级不再卡在「任务保护状态无法读取」，读不出时提示要删除的文件（#961）。
-- **Playback**: The video wall keeps the right-click menu open while a video plays. / **播放**：播放墙中右键点击正在播放的视频后，可以正常选择菜单项。
-- **Playback**: Opening video details from the miniplayer responds faster. / **播放**：从小窗展开视频详情时响应更快。
-- **Interface**: AI help opens the matching Chinese or English manual section for the running version, including offline help references. / **界面**：AI 帮助按运行版本打开对应的中英文手册章节，离线说明也可查看对应来源。
+- **Updates**: Windows updates check free disk space before downloading. If space is short, Settings and the notification center name the disk and the space needed (#1026). / **更新**：Windows 更新下载前先核对剩余空间，不够时在配置页和通知中心写明哪个盘、需要多少空间（#1026）。
+- **Review**: When text recognition is unavailable on this computer, preview processing stops starting it again for every image and retries after an hour (#1024). / **复核**：本机文字识别不可用时，预览处理不再为每张图重新启动识别，一小时后再重试（#1024）。
+- **Interface**: Menus, tooltips, feedback screenshots, and playback stats no longer throw errors in older browsers such as Chrome before 114 (#1025). / **界面**：Chrome 114 以前等旧版浏览器中，菜单、提示、反馈截图和播放读数不再报错（#1025）。
+- **Playback**: The video wall keeps the right-click menu open while a video plays (#1008). / **播放**：播放墙中右键点击正在播放的视频后，可以正常选择菜单项（#1008）。
+- **Playback**: Opening video details from the miniplayer responds faster (#1008). / **播放**：从小窗展开视频详情时响应更快（#1008）。
+- **Interface**: AI help opens the matching Chinese or English manual section for the running version, including offline help references (#971). / **界面**：AI 帮助按运行版本打开对应的中英文手册章节，离线说明也可查看对应来源（#971）。
 - **Desktop**: Open Peach from the macOS menu bar in your default browser (#896). / **桌面**：从 macOS 菜单栏在系统默认浏览器中打开 Peach（#896）。
-- **Interface**: Documentation links in Settings and the AI assistant open the guide in the interface language. / **界面**：配置页和 AI 助手里的文档链接按界面语言打开对应语言的文档。
-- **Interface**: Align table header typography and hover feedback, restore thin detail close icons, and make light-theme sidebar dividers easier to see. / **界面**：统一列表表头和悬停反馈，恢复详情页细线关闭图标，并加深浅色侧栏分隔线。
-- **Interface**: English text now follows the glossary, with one name each for Wanted, the guided tour, Maintenance, videos, the collection, and directories. / **界面**：英文界面按术语表统一叫法（想要、新手教程、应用与维护、作品、馆藏、目录等），并修正几处错译。
-- **Interface**: English help answers from the AI assistant now use the same page and button names as the interface. / **界面**：AI 助手的英文使用说明改用与界面一致的页面和按钮名。
+- **Interface**: Documentation links in Settings and the AI assistant open the guide in the interface language (#964). / **界面**：配置页和 AI 助手里的文档链接按界面语言打开对应语言的文档（#964）。
+- **Interface**: Align table header typography and hover feedback, and make light-theme sidebar dividers easier to see (#957). / **界面**：统一列表表头和悬停反馈，并加深浅色侧栏分隔线（#957）。
+- **Interface**: English text now follows the glossary, with one name each for Wanted, the guided tour, Maintenance, videos, the collection, and directories (#951). / **界面**：英文界面按术语表统一叫法（想要、新手教程、应用与维护、作品、馆藏、目录等），并修正几处错译（#951）。
+- **Interface**: English help answers from the AI assistant now use the same page and button names as the interface (#954). / **界面**：AI 助手的英文使用说明改用与界面一致的页面和按钮名（#954）。
 - **Settings**: The page contents menu stays clear of the sticky settings navigation on narrow screens (#958). / **配置**：修复窄屏设置目录与吸顶导航重叠（#958）。
 - **Playback**: Open NAS media with a player on the viewing device or copy its network playback address (#973). / **播放**：可在访问设备上用外部播放器打开 NAS 媒体，或复制网络播放地址（#973）。
 - **Settings**: Show supported settings and guide steps for each host and browser, with separate copyable blocks for host commands (#973). / **配置**：设置和教程按主机与浏览器能力显示，需在宿主机执行的命令可单独复制（#973）。
@@ -1461,7 +1478,8 @@ First Windows standalone test package. Earlier development (from 2026-08-14, inc
 - **Desktop**: The standalone package writes startup logs in UTF-8. / **桌面**：独立包使用 UTF-8 启动日志。
 - **Settings**: The redirect after first-time setup uses a freshly read mDNS name. / **配置**：首次设置后的跳转目标取新鲜读到的 mDNS 名。
 
-[Unreleased]: https://github.com/peach-mitao/peach/compare/v0.64.0...HEAD
+[Unreleased]: https://github.com/peach-mitao/peach/compare/v0.65.0...HEAD
+[0.65.0]: https://github.com/peach-mitao/peach/compare/v0.64.0...v0.65.0
 [0.64.0]: https://github.com/peach-mitao/peach/compare/v0.63.0...v0.64.0
 [0.63.0]: https://github.com/peach-mitao/peach/compare/v0.62.0...v0.63.0
 [0.62.0]: https://github.com/peach-mitao/peach/compare/v0.61.0...v0.62.0

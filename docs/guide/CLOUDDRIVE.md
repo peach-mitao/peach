@@ -1,10 +1,10 @@
-<!-- translated-from: docs/zh-CN/guide/CLOUDDRIVE.md sha256:b0a8b30d1293 -->
+<!-- translated-from: docs/zh-CN/guide/CLOUDDRIVE.md sha256:bfd4a893f8f4 -->
 
 # CloudDrive setup and tuning
 
 **English** · [简体中文](../zh-CN/guide/CLOUDDRIVE.md)
 
-This document is for people who mount a cloud drive as a local directory and let Peach scan and play from it. It covers how to add cloud drive directories, how to tune CloudDrive2 caching and reads, how to have new files on the cloud drive added to the library automatically, and how to use "Cloud download" to send magnet links to 115 or PikPak for offline download. For qBittorrent local downloads, see [Local download](LOCAL_DOWNLOAD.md). For mounts in Docker, see [Docker deployment](../deploy/DOCKER.md#data-and-media). For how paths map in the settings file, see [Path mapping](../deploy/CONFIGURATION.md#path-mapping).
+This document is for people who mount a cloud drive as a local directory and let Peach scan and play from it. It covers how to add cloud drive directories, how to tune CloudDrive2 caching and reads, how to have new files on the cloud drive added to the library automatically, and how to use "Cloud download" to send magnet links to 115 or PikPak for offline download. For local BitTorrent clients, see [Local download](LOCAL_DOWNLOAD.md). For mounts in Docker, see [Docker deployment](../deploy/DOCKER.md#data-and-media). For how paths map in the settings file, see [Path mapping](../deploy/CONFIGURATION.md#path-mapping).
 
 Peach can read and write files on mounted 115, PikPak, Guangya Cloud (光鸭), and OneDrive, and on "Other mounted cloud drive". First use a mount tool such as CloudDrive2 or OpenList, or the system file system, to attach the cloud drive as a local directory, then let Peach scan it. The mount tool handles the platform account, write permissions, and the actual network connection. When a file operation fails, Peach shows the actual error.
 
@@ -20,7 +20,7 @@ Whether cloud drive playback stutters depends almost entirely on CloudDrive2's c
    - Docker: enter only the directory inside the container, for example `/media/115`; you can't enter a host path the container can't reach. You also need to mount the actual directory into the container in Compose; see [Docker deployment](../deploy/DOCKER.md#configuration-file-and-paths).
 4. Choose a "Read policy" for the new cloud drive directory: "Normal" or "Data saver" (see the next section). You also choose it for PikPak; which proxy is actually used is configured in the mount tool.
 5. Click "Save settings", and Peach reloads the settings. The right side of each folder row shows whether it's online or offline; refresh the page to read it again.
-6. Select the scan option and save, and Peach scans all online folders in turn, skipping offline ones. After a cloud drive is mounted again, select the scan option and save once more.
+6. Choose **Save and scan**, and Peach scans all online folders in turn, skipping offline ones. After a cloud drive is mounted again, choose **Save and scan** again.
 
 On Windows, Peach and CloudDrive2 must run as the same regular user. A program started with "Run as administrator" may not see drives mounted by the regular user.
 
@@ -153,7 +153,7 @@ For the CloudDrive2 URL, enter the service entry point, for example `http://127.
 
 - The port must be an integer from 1 to 65535. Put IPv6 addresses in square brackets, for example `http://[::1]:19798`.
 - When CloudDrive2 is on another device, enter that device's service address.
-- When CloudDrive2 runs on this computer, you can leave it empty. The check tries `http://127.0.0.1:19798` (the standalone default) and then `http://127.0.0.1:29798` (common for the Windows desktop version), and fills in whichever responds first; it's stored only after you click "Save settings". If neither responds, it reports an error listing the addresses it tried. In that case, confirm CloudDrive2 is running, or enter its actual address.
+- Open Download settings to look for local CloudDrive2 on ports 19798 and 29798. If you install and start CloudDrive2 while this page is open, the next check fills in the address. Save settings to keep it. Enter the actual address for a custom port or a remote server.
 - When the saved address is invalid, the card keeps the old value and the other valid settings, and shows a check hint. Correct it and save.
 
 The token's root directory doesn't have to be `/`; it can be something like `/115open/Peach`. Peach still takes and saves full paths and converts them automatically when sending requests. The target directory must be under the token's root directory; otherwise the check reports "The token can only access…", and Peach doesn't submit or create anything.
@@ -209,6 +209,6 @@ The browser script's pairing token is used only to connect to Peach. The 115 or 
 1. Open "Settings → Library", add the mounted directory to the library, and choose the 115 or PikPak source you actually use. Confirm the directory is online.
 2. Open "Settings → Downloads". For 115, enter the CloudDrive2 URL, API token, and target directory in "Cloud download", click "Test connection" to check permissions and the directory, then save. For PikPak, sign in under "PikPak account", then enter the target directory in "Cloud download" and choose the media directory for the PikPak root.
 3. If you see "not linked to a cloud directory yet", go back to "Detect new files" in "Library" and check that the cloud path prefix maps to the library used for this download, and that the 115 download target is under both that prefix and the token's root directory. Files that were already downloaded can be registered with "Sync new files".
-4. Go back to "Downloads → Add JAV from browser", choose the channel you just configured, and click "Enable and generate token"; if it's already enabled, click "Save channel and token". Paste the pairing information the page generates into the browser script.
+4. In **Downloads → Add JAV from browser**, select the new channel under **Default download destination**. On first use, click **Connect this browser**, check the address and confirm. Existing pairings continue to work when you change channels.
 
 When you add or change a channel, use "Test connection" first to confirm the configuration. The check only reads permissions, directories, and quota; it doesn't submit magnet links.
