@@ -62,6 +62,10 @@ BASELINE: dict[str, int] = {
 
 #: 判过就该这么长的函数：`(分支数, 为什么拆开更差)`。键与 `BASELINE` 同形、不重叠。
 ACCEPTED: dict[str, tuple[int, str]] = {
+    "src/peach/library_adoption.py:rollback": (
+        47, "按回执类型在同一账本写事务内依次撤回海报、个人资料、字段、出演关联及新资产；"
+            "前一类撤回的结果决定后一类能否安全删除，拆成独立事务会破坏顺序和原子性，"
+            "拆成仅转发的辅助函数会把连接、批次与统计状态散到多个只调用一次的入口"),
     "src/peach/library_processing.py:process_library": (
         49, "顺序流水线：垃圾检查、媒体属性、本地资料、本地预览、联网采集、写候选、收尾共用一份进度状态"
             "与问题记录；来源扫描、资产查询与外部会话分别归 `_scan_sources`、"

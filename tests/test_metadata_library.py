@@ -973,6 +973,18 @@ class LibraryNfoTests(unittest.TestCase):
         (self.root / 'ABC-123-4K.nfo').touch()
         self.assertIsNone(sidecars(self.root / 'ABC-123-CD2.mp4')[0])
 
+    def test_flat_release_poster_is_shared_by_parts_without_crossing_codes(self):
+        for name in ('ABC-123-CD1.mp4', 'ABC-123-CD2.mp4', 'ABC-124.mp4',
+                     'ABC-123.jpg', 'ABC-124.jpg'):
+            (self.root / name).touch()
+        shared = self.root / 'ABC-123.jpg'
+        for part in ('ABC-123-CD1.mp4', 'ABC-123-CD2.mp4'):
+            self.assertEqual(sidecars(self.root / part)[1], [shared])
+        self.assertEqual(sidecars(self.root / 'ABC-124.mp4')[1], [self.root / 'ABC-124.jpg'])
+        (self.root / 'abc123.png').touch()
+        self.assertEqual(sidecars(self.root / 'ABC-123-CD1.mp4')[1], [],
+                         'two covers for one code need review rather than an arbitrary pick')
+
     def test_movie_sidecar_is_shared_only_by_one_release(self):
         video = self.root / 'ABC-123-CD1.mp4'
         for name in (video.name, 'ABC-123-CD2.mp4'):

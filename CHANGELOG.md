@@ -16,6 +16,10 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+### Added / 新增
+
+- **Library**: Preview and import existing library metadata from NFO, posters, Jellyfin or Emby, with batch rollback (#623). / **馆藏**：可预览并导入现有媒体库的 NFO、海报及 Jellyfin 或 Emby 资料，支持按批撤回（#623）。
+
 ## [0.65.0] - 2026-12-06
 
 ### Added / 新增

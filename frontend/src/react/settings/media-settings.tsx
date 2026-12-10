@@ -412,6 +412,9 @@ function MediaForm({ data, receipt, active }: ConfigurationGroupProps & { active
             {t('settings:mediaLibraries.dependencyMissingName', { name: dependency.name })}{t('shell:format.sentenceGap')}<ExternalLink href={dependency.download_url}>{t('settings:shared.download')} {dependency.name}</ExternalLink>
           </Help>
         ))}
+        <a href="/data-cleanup#libraryAdoption" className="text-body-medium text-accent-600 underline">
+          {t('settings:libraryAdoption.open')}
+        </a>
         {failure ? <Note tone="error" title={t('settings:shared.notSaved')}>{failure}</Note> : null}
       </Stack>
       <Footer status={t('settings:libraryFolders.restartNotice')}>

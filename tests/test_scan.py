@@ -620,6 +620,17 @@ class SidecarTests(_ScanCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b"0")
 
+    def test_flat_release_poster_shared_by_parts_is_not_a_photo_asset(self):
+        self._layout(['flat/ABC-123-CD1.mp4', 'flat/ABC-123-CD2.mp4',
+                      'flat/ABC-123.jpg', 'flat/ABC-124.jpg'])
+        options = dict(declared_roots=self.DECLARED, mounts={'local': (self.media,)}, windows=False)
+        matching = scan.ingest_path(self.db, 'local', r'R:\media\flat\ABC-123.jpg', **options)
+        unrelated = scan.ingest_path(self.db, 'local', r'R:\media\flat\ABC-124.jpg', **options)
+        self.assertEqual((matching.sidecar, unrelated.sidecar), (True, False))
+        self._scan(r'R:\media\flat', **options)
+        self.assertNotIn(r'R:\media\flat\ABC-123.jpg', self._paths())
+        self.assertIn(r'R:\media\flat\ABC-124.jpg', self._paths())
+
     def test_a_kodi_movie_folder_registers_only_the_video(self):
         self._layout(["FC2-1/FC2-1-CD1.mp4", "FC2-1/FC2-1-CD1.nfo", "FC2-1/poster.jpg",
                       "FC2-1/fanart.jpg", "FC2-1/thumb.jpg", "FC2-1/extrafanart/1.jpg",

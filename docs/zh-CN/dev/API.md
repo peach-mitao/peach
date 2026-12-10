@@ -204,12 +204,16 @@
 | GET | `/api/tasks/{run_id}` | 一轮任务的详情 |
 | POST | `/api/tasks/{run_id}/control` | 暂停、继续、取消 |
 | GET、POST | `/api/library-processing` | 馆藏处理的状态与控制 |
+| POST | `/api/library-adoption/preview` | 只读试跑已登记媒体目录中的本地 NFO、海报及可选的 Jellyfin/Emby 资料 |
+| GET、POST | `/api/library-adoption` | 导入任务与批次状态；启动导入、重试海报、按批撤回 |
 | GET | `/api/library-processing/issues` | 馆藏处理的问题记录，分页见上文 |
 | POST | `/api/scraping/check-all` | 检查全部来源连接 |
 | GET | `/api/background-issues` | 待处理事项 |
 | GET | `/api/notification-context` | 通知中心的配置建议与启动诊断摘要 |
 
 - `POST /api/library-processing` 按 `job_id` 暂停、继续、取消或归档结束提示。`stopping` 仍占着当前范围，`cancelled` 不自动恢复。`scope=new` 在启动时解析成固定的资产集合，不能和 `asset_ids` 或失败重试混用。状态只返回新入库数量，不下发内部处理路径。
+- `POST /api/library-adoption/preview` 请求体为 `{"directory":"R:\\Library","groups":["metadata","covers","cast"]}`，`directory` 必须在已登记的媒体根内。可选的 `source` 为 `{"kind":"jellyfin","url":"http://host:8096","user_id":"...","token":"...","remote_root":"/media/videos"}`；`kind` 也可为 `emby`。`remote_root` 对应所选 Peach 目录，只有映射路径与本地视频精确匹配的项目才会导入。可选组为 `metadata`、`covers`、`cast`、`playback`、`favorites`、`ratings`；后三组须提供来源。返回计数、冲突原因、至多 200 条详情、`complete` 和 `fingerprint`，试跑不写账本或媒体。令牌只用于当次只读 API 调用，不存入批次或回包。
+- `POST /api/library-adoption` 传 `{"action":"apply","directory":"...","groups":[...],"fingerprint":"...","source":{...}}` 启动后台导入；提交时重新核对试跑指纹，仅补空字段和新记录，并保留每项回执。`GET /api/library-adoption` 返回最近 50 批及任务状态。`{"action":"rollback","batch_id":"..."}` 按当前值与来源逐项撤回；后续人工修改或新关系会保留并计入 `retained`。本地海报只新增到 Peach 生成缓存，不改源媒体；若海报未完成，批次为 `partial`，可用 `{"action":"resume","batch_id":"..."}` 重试。整批账本写入在一个事务中，任务中断可用同一试跑重试。
 - `POST /api/scraping/check-all` 带 `retry_failed: true` 时只重检上一轮没取到的网络与 HTTP 目标，其余结果保留；登录和冷却问题走各自的恢复入口。
 - 顶栏通知中心用 `/api/background-issues` 的待处理事项和 `/api/result-updates` 的入库通知，展开后才读 `/api/player/recent`。`/api/notification-context` 的配置建议与诊断摘要只给运行 Peach 那台电脑上的客户端，不缓存。
 

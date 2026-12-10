@@ -693,6 +693,7 @@
     "jav-discovery-metadata": "发现页资料读取",
     "ledger-backup": "账本备份",
     "ledger-restore": "从备份恢复账本",
+    "library-adoption": "现有媒体库导入",
     "library-processing": "扫描与采集",
     "link-check": "链接检查",
     "link-prune": "失效链接清理",
@@ -1206,6 +1207,17 @@
       "creatorOverApproveLimit": "该创作者有 {{count}} 条作品，超过单次批准上限 {{limit}}，请在页面上显式勾选后再通过",
       "genreEmpty": "要收录的 genre 是空的",
       "tagNameInvalid": "标签名须为 1 到 80 个字符，且不能是出演者标记"
+    },
+    "libraryAdoption": {
+      "groupsInvalid": "请选择至少一项要导入的内容",
+      "coversUnavailable": "海报缓存目录不可用，请检查 Peach 数据目录",
+      "stalePreview": "试跑后媒体库已变化，请重新试跑再导入",
+      "batchInvalid": "找不到这批导入记录",
+      "actionInvalid": "媒体库导入操作无效",
+      "sourceRequired": "导入观看记录、收藏或评分前，请选择 Jellyfin 或 Emby 来源",
+      "sourceInvalid": "Jellyfin 或 Emby 连接与路径映射无效",
+      "sourceUnavailable": "无法读取 Jellyfin 或 Emby 服务器中的条目",
+      "sourceTooLarge": "来源条目超过本次导入的安全上限"
     },
     "libraryProcessing": {
       "currentVideoChanged": "当前影片已变化或不在采集外部资料，请刷新后重试",

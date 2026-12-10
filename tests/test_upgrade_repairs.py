@@ -1240,6 +1240,37 @@ class UpgradeRepairTests(unittest.TestCase):
                              ('海报', 'scan'))
             self.assertEqual(connection.execute('PRAGMA foreign_key_check').fetchall(), [])
 
+    def test_new_code_poster_rule_repairs_old_rows_without_touching_personal_images(self):
+        from peach import sidecar_asset_repair
+        paths = (
+            (1, r'R:\media\flat\ABC-123-CD1.mp4', 'video', None),
+            (2, r'R:\media\flat\ABC-123-CD2.mp4', 'video', None),
+            (3, r'R:\media\flat\ABC-123.jpg', 'image', None),
+            (4, r'R:\media\flat\ABC-124.jpg', 'image', None),
+            (5, r'R:\media\flat\ABC-125-CD1.mp4', 'video', None),
+            (6, r'R:\media\flat\ABC-125.jpg', 'image', 4),
+        )
+        with self.database.write_transaction() as connection:
+            for asset_id, path, medium, rating in paths:
+                connection.execute('INSERT INTO asset(id,location,path,name,medium,rating) '
+                                   "VALUES(?,'local',?,?,?,?)",
+                                   (asset_id, path, PureWindowsPath(path).name, medium, rating))
+            connection.execute('INSERT INTO ledger_upgrade_repair(id,applied_at,result_json) VALUES(?,?,?)',
+                               ('sidecar-assets-1', 'old', '{}'))
+        self.service.prepare()
+        with self.database.read_connection() as connection:
+            self.assertEqual([row[0] for row in connection.execute('SELECT id FROM asset ORDER BY id')],
+                             [1, 2, 4, 5, 6])
+            stored = json.loads(connection.execute('SELECT result_json FROM ledger_upgrade_repair WHERE id=?',
+                                                   (upgrade_repairs.SIDECAR_ASSETS_KEY,)).fetchone()[0])
+        self.assertEqual([record['asset']['id'] for record in stored['removed']], [3])
+        with self.database.write_transaction() as connection:
+            self.assertEqual(sidecar_asset_repair.restore(connection, stored['removed']), 1)
+        self.service.prepare()
+        with self.database.read_connection() as connection:
+            self.assertEqual([row[0] for row in connection.execute('SELECT id FROM asset ORDER BY id')],
+                             [1, 2, 3, 4, 5, 6])
+
     def test_prior_restore_uses_windows_path_identity_without_exempting_other_paths(self):
         from peach import system_file_repair
         with self.database.write_transaction() as connection:

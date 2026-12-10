@@ -4,7 +4,8 @@ from pathlib import Path
 import re
 import xml.etree.ElementTree as ET
 
-from .catalog_rules import release_code_from_filename, release_code_from_text, same_release_code
+from .catalog_rules import (is_jav_code, normalise_code_key, release_code_from_filename,
+                            release_code_from_text, same_release_code)
 from .scan import VIDEO
 from .user_messages import UserValueError
 
@@ -49,10 +50,14 @@ class SidecarIndex:
         self.single = len(self.videos) == 1
         stems = {path.stem.casefold() for path in self.videos}
         self.numbered = {}
+        self.code_posters: dict[str, list[Path]] = {}
         for image in images:
             match = _NUMBERED.fullmatch(image.stem.casefold())
             if match is not None and image.stem.casefold() not in stems:
                 self.numbered.setdefault(match.group(1, 3), set()).add(match.group(2))
+            code = normalise_code_key(image.stem)
+            if image.stem.casefold() not in stems and is_jav_code(code):
+                self.code_posters.setdefault(code, []).append(image)
         self.shared = {}
         self.video_codes = None
 
@@ -79,12 +84,17 @@ class SidecarIndex:
         names = [video.stem + '-poster']
         match = _NUMBERED.fullmatch(video.stem.casefold())
         numbered = bool(match and self.numbered.get(match.group(1, 3), set()) - {match.group(2)})
-        if not numbered:
+        if not numbered or is_jav_code(normalise_code_key(video.stem)):
             names.append(video.stem)
         if self.single:
             names.extend(['poster', 'folder', 'cover'])
         posters = [self.files[name.casefold() + extension] for name in names
                    for extension in POSTER_EXTENSIONS if name.casefold() + extension in self.files]
+        if not posters:
+            code = release_code_from_filename(video.name)
+            shared = self.code_posters.get(code or '', [])
+            if len(shared) == 1:
+                posters = shared
         return nfo, posters
 
 

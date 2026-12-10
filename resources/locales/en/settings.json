@@ -968,6 +968,9 @@
     "none": "No color",
     "triggerLabel": "{{name}} color: {{color}}"
   },
+  "libraryAdoption": {
+    "open": "Import an existing library after saving these directories"
+  },
   "libraryFolders": {
     "restartNotice": "Peach restarts after you save.",
     "title": "Libraries and directories"

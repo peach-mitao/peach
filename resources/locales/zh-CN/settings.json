@@ -959,6 +959,9 @@
     "none": "无颜色",
     "triggerLabel": "{{name}} 来源色：{{color}}"
   },
+  "libraryAdoption": {
+    "open": "保存目录后接管现有媒体库"
+  },
   "libraryFolders": {
     "restartNotice": "保存后 Peach 会重新启动。",
     "title": "媒体库与目录"
