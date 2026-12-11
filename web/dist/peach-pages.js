@@ -2,7 +2,7 @@
 (function() {
 	try {
 		var e = typeof globalThis < "u" ? globalThis : typeof window < "u" ? window : typeof global < "u" ? global : typeof self < "u" ? self : {}, t = new e.Error().stack;
-		t && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[t] = "93b6b516-e9c2-44ee-9293-1a454dff16ed", e._sentryDebugIdIdentifier = "sentry-dbid-93b6b516-e9c2-44ee-9293-1a454dff16ed");
+		t && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[t] = "4a64fdb3-b428-46c0-ace3-6de131194288", e._sentryDebugIdIdentifier = "sentry-dbid-4a64fdb3-b428-46c0-ace3-6de131194288");
 	} catch {}
 })();
 var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescriptor, r = Object.getOwnPropertyNames, i = Object.getPrototypeOf, a = Object.prototype.hasOwnProperty, o = (e, t, n) => () => {
@@ -8575,7 +8575,7 @@ var We = "peach.settings.v1", Ge = {
 				title: "4K tags from sources"
 			},
 			"video-medium": {
-				summary: "Corrects videos, images, and audio previously filed as other files, keeping metadata and personal records.",
+				summary: "Corrects videos, images, and audio previously filed as other files, keeping metadata and your activity.",
 				title: "Media types corrected"
 			},
 			"system-files": {
@@ -63367,4 +63367,4 @@ Rt(), bR();
 var SR = document.getElementById("peach-page"), CR = SR ? xR[SR.dataset.page ?? ""] : void 0;
 SR && CR && (0, qt.createRoot)(SR).render(/* @__PURE__ */ (0, G.jsx)(X8, { children: /* @__PURE__ */ (0, G.jsx)(CR, { data: { ...SR.dataset } }) }));
 
-//# debugId=93b6b516-e9c2-44ee-9293-1a454dff16ed
+//# debugId=4a64fdb3-b428-46c0-ace3-6de131194288

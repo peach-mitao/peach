@@ -490,7 +490,7 @@
         "title": "4K tags from sources"
       },
       "video-medium": {
-        "summary": "Corrects videos, images, and audio previously filed as other files, keeping metadata and personal records.",
+        "summary": "Corrects videos, images, and audio previously filed as other files, keeping metadata and your activity.",
         "title": "Media types corrected"
       },
       "system-files": {
