@@ -39,9 +39,9 @@ def _sidecar(row, videos: frozenset, artwork_dir: bool) -> bool:
     name, path = _name(row), row['path']
     if system_path(path):
         return False
-    if row['medium'] == 'other':
-        return name.lower().endswith('.nfo')
-    if row['medium'] != 'image' or medium_of(name) != 'image':
+    if row['medium'] == 'other' and name.lower().endswith('.nfo'):
+        return True
+    if row['medium'] not in {'image', 'other'} or medium_of(name) != 'image':
         return False
     return is_sidecar(name, videos, artwork_dir=artwork_dir, path=path)
 

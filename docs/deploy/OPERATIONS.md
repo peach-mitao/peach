@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/deploy/OPERATIONS.md sha256:690ffa2b749c -->
+<!-- translated-from: docs/zh-CN/deploy/OPERATIONS.md sha256:6aa3e98bcd51 -->
 
 # Daily use and maintenance
 
@@ -46,6 +46,14 @@ For everyday scanning, use **Manage → Library tools → Scan & fetch**. In a t
 - If a directory has a purpose set and **Apply to new files** is on, newly registered files are classified by the nearest rule. Existing conflicts are kept. See [Directory browsing](../guide/DIRECTORY_BROWSING.md).
 
 Scans skip the recycle bins, snapshots, and metadata directories that NAS systems and operating systems create. Matching uses the full directory name, for example Synology's `@eaDir`, `#recycle`, and `#snapshot`; QNAP's `@Recycle` and `.@__thumb`; TrueNAS's `.zfs`; NetApp's `.snapshot`; fnOS's `.@#local`; macOS's `.Spotlight-V100` and `.Trashes`; Windows's `System Volume Information` and `$Recycle.Bin`; and Linux's `.Trash-<UID>`. System files such as `._xxx`, `.DS_Store`, `Thumbs.db`, and `desktop.ini` aren't registered either. Peach doesn't treat every directory that starts with `@` or a dot as a system directory: `@creator/movie.mp4` and `.hidden.mp4` are registered as usual.
+
+### Media extensions and companion artwork
+
+Scanning identifies video, image, and audio files by extension, including MPEG/VOB/MTS, AAC/WMA/AIFF, and AVIF/TIFF/TBN. Recognizing a type does not imply direct browser decoding; video playback still uses the existing compatibility plan.
+
+When a video is in the same directory, matching images and artwork names such as `poster`, `fanart1`, `poster-2`, and `Title-fanart2` are not registered as independent works. Images in `extrafanart`, `extrathumbs`, and `.actors` are also excluded when the parent directory contains video. Photo collections without adjacent video keep these images. Full scans and single-file imports use the same rules.
+
+Upgrades correct media previously registered as other files and remove old companion artwork records under the current rules. Files remain in place. Companion images with personal records, ratings, or an explicit keep decision are preserved. Results appear under **Repairs and migrations**.
 
 ### Sync options
 

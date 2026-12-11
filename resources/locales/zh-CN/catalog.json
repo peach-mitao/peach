@@ -1,4 +1,22 @@
 {
+  "classification": {
+    "title": "归类建议",
+    "description": "根据文件夹和文件名识别人物与厂牌。建议尚未保存，查看范围并确认后才归类。",
+    "loading": "正在识别目录中的名字…",
+    "summary": "已检查 {{count, number}} 个视频，发现 {{groups, number}} 组待确认建议。",
+    "truncated": "本次只检查前 2,000 个视频。请选更小的子目录，继续核对其余视频。",
+    "empty": "没有找到归类建议",
+    "emptyHint": "可先建立人物或厂牌档案及别名，或使用「演员：姓名」「厂牌：名称」标记。",
+    "performer": "人物",
+    "studio": "厂牌",
+    "videos": "{{count, number}} 个视频",
+    "tentative": "文件名首段，可能是标题，请核对",
+    "filename": "文件名",
+    "directory": "目录",
+    "more": "另有 {{count, number}} 个视频，可在下一步逐个取消选择。",
+    "select": "选择这些视频",
+    "createAndSelect": "新建档案并选择视频"
+  },
   "aiLibrary": {
     "reviewTranslation": "请核对文字后保存译文。",
     "translatedTitle": "译文标题",

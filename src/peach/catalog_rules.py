@@ -25,9 +25,13 @@ FC2_MAIN_PART, FC2_BONUS_PREFIX = "main", "bonus-"
 
 VIDEO_EXTENSIONS = frozenset({
     '.mp4', '.m4v', '.mkv', '.avi', '.wmv', '.mov', '.ts', '.flv', '.rmvb', '.mpg',
-    '.m2ts', '.strm', '.iso', '.webm',
+    '.m2ts', '.strm', '.iso', '.webm', '.mpeg', '.mpe', '.m2v', '.m2t', '.mts',
+    '.vob', '.asf', '.rm', '.ogv', '.3gp', '.3g2', '.f4v', '.divx',
 })
-AUDIO_EXTENSIONS = frozenset({'.mp3', '.flac', '.wav', '.m4a', '.ogg', '.opus'})
+AUDIO_EXTENSIONS = frozenset({'.mp3', '.flac', '.wav', '.m4a', '.ogg', '.opus',
+                              '.aac', '.wma', '.aif', '.aiff', '.ape', '.alac', '.mka', '.oga', '.ac3', '.dts'})
+IMAGE_EXTENSIONS = frozenset({'.jpg', '.jpeg', '.jpe', '.jfif', '.png', '.gif', '.bmp',
+                              '.webp', '.avif', '.tif', '.tiff', '.tbn', '.apng'})
 _EXTRA_SUFFIXES = {
     '-behindthescenes': 'behindthescenes', '-deleted': 'deleted', '-deletedscene': 'deleted',
     '-featurette': 'featurette', '-interview': 'interview', '-scene': 'scene',

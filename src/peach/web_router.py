@@ -45,7 +45,8 @@ from .web_catalog import (
     w_item_tag,
 )
 from .web_item_edit import w_item_edit
-from .web_catalog_membership import q_catalog_assignment_videos, w_catalog_membership, w_catalog_membership_preview
+from .web_catalog_membership import (q_catalog_assignment_suggestions, q_catalog_assignment_videos,
+                                     w_catalog_membership, w_catalog_membership_preview)
 from .web_entity import (
     FEED_SHAPE_TABLES,
     SUGGEST_GROUP_LIMIT,
@@ -444,6 +445,7 @@ GET_HANDLERS = {
     "/api/organize/example": q_organize_example,
     "/api/items": q_items,
     "/api/catalog-membership/videos": q_catalog_assignment_videos,
+    "/api/catalog-membership/suggestions": q_catalog_assignment_suggestions,
     "/api/item": _get_item,
     "/api/parts": q_parts,
     "/api/editions": q_editions,

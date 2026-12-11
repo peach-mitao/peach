@@ -16,6 +16,14 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+### Added / 新增
+
+- **Library**: Review performer and studio suggestions from directory and file names before assigning videos (#160). / **馆藏**：可根据目录和文件名查看人物、厂牌建议，核对后批量归类视频（#160）。
+
+### Fixed / 修复
+
+- **Library**: Recognize more media extensions and numbered companion artwork, and correct old media types on upgrade (#731). / **馆藏**：识别更多媒体扩展名和编号配套图片，升级时修正旧媒体类型（#731）。
+
 ## [0.65.0] - 2026-12-06
 
 ### Added / 新增

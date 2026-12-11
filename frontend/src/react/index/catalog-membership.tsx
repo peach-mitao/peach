@@ -167,11 +167,12 @@ export function AddCatalogVideos({ kind, target, onAdded }: {
 
 interface AssignmentPlan { token: string; total: number; changed: number; conflicts: number; unchanged: number }
 
-export function CatalogAssignment({ kind, targets, close, onAdded }: {
+export function CatalogAssignment({ kind, targets, close, onAdded, initialVideos = [] }: {
   kind: MembershipKind; targets: readonly MembershipTarget[]; close(): void; onAdded?(): void;
+  initialVideos?: readonly { id: number; name: string }[];
 }) {
   const [mode, setMode] = useState<'videos' | 'folders'>('videos');
-  const [picked, setPicked] = useState<ReadonlyMap<number, string>>(new Map());
+  const [picked, setPicked] = useState<ReadonlyMap<number, string>>(() => new Map(initialVideos.map(item => [item.id, item.name])));
   const [folder, setFolder] = useState<MediaFolder | null>(null);
   const [recursive, setRecursive] = useState(true);
   const [plan, setPlan] = useState<AssignmentPlan | null>(null);

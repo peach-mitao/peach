@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 import xml.etree.ElementTree as ET
 
-from .catalog_rules import release_code_from_filename, release_code_from_text, same_release_code
+from .catalog_rules import IMAGE_EXTENSIONS, release_code_from_filename, release_code_from_text, same_release_code
 from .scan import VIDEO
 from .user_messages import UserValueError
 
@@ -26,7 +26,8 @@ def directory_files(directory: Path) -> dict[str, Path]:
         return {entry.name.casefold(): Path(entry.path) for entry in entries if entry.is_file()}
 
 
-POSTER_EXTENSIONS = ('.jpg', '.jpeg', '.png', '.tbn')
+POSTER_EXTENSIONS = ('.jpg', '.jpeg', '.png', '.webp', '.avif', '.tbn',
+                     *sorted(IMAGE_EXTENSIONS - {'.jpg', '.jpeg', '.png', '.webp', '.avif', '.tbn'}))
 _NUMBERED = re.compile(r'(.*\D|)(\d+)(\D*)')
 
 

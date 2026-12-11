@@ -56,6 +56,23 @@ def _folder_scope(contract, body):
     return scope, params
 
 
+def q_catalog_assignment_suggestions(contract, args):
+    """只读当前目录的名字证据；不把建议写成归属。"""
+    from . import catalog_suggestions, settings_file
+    scope, params = _folder_scope(contract, {'folder': args.get('folder'),
+                                            'recursive': args.get('recursive') != '0'})
+    if not scope:
+        raise UserValueError('errors.catalogMembership.selectionInvalid')
+    limit = 2000
+    with contract.read_connection() as connection:
+        rows = [dict(row) for row in connection.execute(
+            'SELECT a.id,a.location,a.path,a.name FROM asset a '
+            f"WHERE {VISIBLE_CATALOG_ASSET} AND a.location<>'online' AND {scope[0]} ORDER BY a.id LIMIT ?",
+            (*params, limit + 1))]
+        groups = catalog_suggestions.collect(connection, rows[:limit], settings_file.active().locations)
+    return {'groups': groups, 'checked': min(len(rows), limit), 'truncated': len(rows) > limit}
+
+
 def _create(connection, kind, body):
     name = body.get("name")
     if not isinstance(name, str) or any(ord(char) < 32 for char in name):

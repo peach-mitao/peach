@@ -685,6 +685,38 @@ class SidecarTests(_ScanCase):
         self.assertEqual(self._paths(), {r'R:\media\Shorts\One.mp4': 'video'})
 
 
+    def test_common_media_extensions_register_with_their_media_types(self):
+        self._layout(['film.MPEG', 'disc.VOB', 'camera.MTS', 'photo.AVIF', 'photo.TIFF',
+                      'music.AAC', 'music.WMA', 'film-poster.TBN', 'notes.xyz'])
+        self._scan(r'R:\media', declared_roots=self.DECLARED,
+                   mounts={'local': (self.media,)}, windows=False)
+        with sqlite3.connect(self.db) as connection:
+            types = dict(connection.execute('SELECT name,medium FROM asset'))
+        self.assertEqual({name: types[name] for name in ('film.MPEG', 'disc.VOB', 'camera.MTS')},
+                         {'film.MPEG': 'video', 'disc.VOB': 'video', 'camera.MTS': 'video'})
+        self.assertEqual((types['photo.AVIF'], types['photo.TIFF'], types['music.AAC'], types['music.WMA']),
+                         ('image', 'image', 'audio', 'audio'))
+        self.assertNotIn('film-poster.TBN', types)
+        self.assertEqual(types['notes.xyz'], 'other')
+
+    def test_direct_ingest_uses_the_same_numbered_and_matching_artwork_rules(self):
+        self._layout(['Film.mpeg', 'Film.tbn', 'Film-fanart2.avif', 'poster-2.webp'])
+        for name in ('Film.tbn', 'Film-fanart2.avif', 'poster-2.webp'):
+            result = scan.ingest_path(self.db, 'local', 'R:\\media\\' + name,
+                                      declared_roots=self.DECLARED,
+                                      mounts={'local': (self.media,)}, windows=False)
+            self.assertTrue(result.sidecar, name)
+            self.assertIsNone(result.asset_id)
+
+    def test_actor_artwork_directory_is_only_sidecar_beside_a_video(self):
+        self._layout(['Film/Film.mpeg', 'Film/.actors/演示人物.webp', 'Photos/.actors/演示人物.webp'])
+        self._scan(r'R:\media', declared_roots=self.DECLARED,
+                   mounts={'local': (self.media,)}, windows=False)
+        paths = self._paths()
+        self.assertNotIn(r'R:\media\Film\.actors\演示人物.webp', paths)
+        self.assertIn(r'R:\media\Photos\.actors\演示人物.webp', paths)
+
+
 class LocalExtraNamingTests(unittest.TestCase):
     def test_movie_and_episode_suffixes_and_numbered_bare_names(self):
         examples = {
@@ -761,9 +793,18 @@ class LocalExtraNamingTests(unittest.TestCase):
             "x.NFO", "Poster.JPG", "ABC-1-fanart.jpg", "ABC-1.jpg", "OTHER-fanart.jpg",
             "a.png.thumb.png", "ABC-1_3x3_thumbs.jpg", "ABC-1.srt", "001.jpg")}
         self.assertEqual({name for name, hit in sidecar.items() if hit}, {
-            "x.NFO", "Poster.JPG", "ABC-1-fanart.jpg", "a.png.thumb.png",
+            "x.NFO", "Poster.JPG", "ABC-1-fanart.jpg", "ABC-1.jpg", "a.png.thumb.png",
             "ABC-1_3x3_thumbs.jpg"})
 
+    def test_numbered_and_matching_artwork_require_a_video_beside_them(self):
+        videos = scan.video_stems(['Movie.MPEG'])
+        for name in ('Movie.tbn', 'Movie-poster.webp', 'Movie_fanart-2.avif',
+                     'fanart1.jpg', 'poster-2.png', 'backdrop_10.tiff'):
+            with self.subTest(name=name):
+                self.assertTrue(scan.is_sidecar(name, videos))
+                self.assertFalse(scan.is_sidecar(name, frozenset()))
+        for name in ('Another-poster.jpg', 'Movie-photo.jpg', 'holiday01.avif'):
+            self.assertFalse(scan.is_sidecar(name, videos))
 
 class ScanTargetTests(unittest.TestCase):
     """写入侧门槛：`location` 与扫描根必须对得上（ADR-0023 第 2 阶段），口径与脚本时期一致。"""

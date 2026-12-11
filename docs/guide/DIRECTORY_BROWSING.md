@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/guide/DIRECTORY_BROWSING.md sha256:6a06bc5b8572 -->
+<!-- translated-from: docs/zh-CN/guide/DIRECTORY_BROWSING.md sha256:775f5b57aedf -->
 
 # Directory browsing
 
@@ -40,6 +40,17 @@ Purposes that create credits require a name. If the name is the official name or
 3. After you confirm the scope, click **Save directory purpose**.
 
 Credits you confirmed item by item, different credits set on individual files, and credits you manually excluded are all kept; the rule applies only to the rest. If the rule has conflicts, a link to view them appears below the directory title. You can see the affected videos and the reasons for conflicts in the details and in the directory purpose dialog.
+
+## Review classification suggestions from names
+
+Select a directory in folder mode, then choose **Classification suggestions** beside the breadcrumbs. Peach reads registered video paths and file names locally, without contacting online services or saving assignments automatically.
+
+- Existing profiles match complete names or aliases. Profiles sharing an alias appear separately so you can choose.
+- Labels such as `[performer: Name]`, `[studio: Name]`, `[演员：姓名]`, and `[厂牌：名称]`, or directories such as `actors/Name` and `studios/Name`, can suggest new profiles. A prefix in `Name-Title` is shown as a tentative clue that may be a title.
+- Each group lists videos and matching file or directory names. **Select these videos** opens the existing assignment dialog. Deselect individual videos if needed, then review and confirm. **Create profile and select videos** creates an empty profile first; assigning videos still requires a separate preview and confirmation.
+- Suggestions cover the selected directory and its selected descendant scope, checking at most 2,000 videos per request. At the limit, choose a smaller directory. Videos already assigned to that profile are omitted. Conflicting studio assignments are still skipped in the assignment preview.
+
+Names can describe a personal filing scheme, so suggestions remain clues. This action does not move or rename files, or create rules for future files. Use **Set directory purpose** for inheritance.
 
 ## New files and removing rules
 
