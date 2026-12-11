@@ -29,9 +29,9 @@ DANGLING_CANDIDATES = 1
 JAVDB_ACTOR_RECORDS = 1
 #: 刮削按来源 genre 挂上的分辨率标签（`4K` 等说的是官方发行版本）解除。判据改了就加一，升级时再对存量做一遍。
 SOURCE_RESOLUTION_TAGS = 1
-#: 按现行扩展名规则是视频、账本里还记成 other 的行改成视频（#551 的 WebM）。判据改了就加一，升级时再对存量做一遍。
-VIDEO_MEDIUM = 1
+#: 按扩展名修正 other 行的媒介。2：新增常见视频、图片和音频扩展名（#731）。
+VIDEO_MEDIUM = 2
 #: 旧任务行与补全记录里的界面文字转成 code（ADR-0159 第五条）。模板措辞改了就加一，升级时按新措辞再认一遍。
 INTERFACE_TEXT_CODES = 1
-#: 旧扫描登记成作品的 NFO、海报、剧照与截图缩略图从账本删行（`sidecar_asset_repair`）。判据改了就加一，升级时再对存量做一遍。
-SIDECAR_ASSETS = 1
+#: 旧扫描登记成作品的 NFO、海报、剧照与截图缩略图从账本删行。2：编号图片及新增图片扩展名。
+SIDECAR_ASSETS = 2

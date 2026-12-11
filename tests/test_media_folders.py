@@ -215,3 +215,70 @@ class MediaFolderTests(unittest.TestCase):
         with self.contract.read_connection() as connection:
             value = connection.execute('SELECT creator FROM asset WHERE id=?', (result.new_ids[0],)).fetchone()[0]
         self.assertEqual(value, '作者甲')
+
+    def test_name_suggestions_are_read_only_and_reuse_confirmed_assignment(self):
+        from peach import web_catalog_membership as membership
+        with self.contract.write_transaction() as connection:
+            entity_id = upsert_asset_entity(connection, kind='performer', name='演示人物',
+                                           asset_id=3, role='performer', source='user:manual')
+            connection.execute('INSERT INTO entity_alias(entity_id,alias,normalized_alias,source,confidence) '
+                               "VALUES(?,'作者甲','作者甲','user:manual',1)", (entity_id,))
+        request = {'folder': self.key(), 'recursive': '1'}
+        before = self.contract.db_path.read_bytes()
+        result = membership.q_catalog_assignment_suggestions(self.contract, request)
+        self.assertEqual(result['checked'], 2)
+        group = next(group for group in result['groups'] if group['id'] == entity_id)
+        self.assertEqual([asset['id'] for asset in group['assets']], [1, 2])
+        self.assertIn({'source': 'directory', 'value': '作者甲'}, group['assets'][0]['evidence'])
+        self.assertEqual(self.contract.db_path.read_bytes(), before)
+        selection = {'kind': 'performer', 'entity_ids': [entity_id], 'asset_ids': [1]}
+        preview = membership.w_catalog_membership_preview(self.contract, selection)
+        membership.w_catalog_membership(self.contract, {**selection, 'operation': 'add', 'token': preview['token']})
+        refreshed = membership.q_catalog_assignment_suggestions(self.contract, request)
+        group = next(group for group in refreshed['groups'] if group['id'] == entity_id)
+        self.assertEqual([asset['id'] for asset in group['assets']], [2])
+        from peach.item_edit import apply_item_edit
+        from peach.web_catalog import write_item_tag
+        with self.contract.write_transaction() as connection:
+            apply_item_edit(connection, 1, {'performers': {'remove': [{'id': entity_id}]}}, write_tag=write_item_tag)
+        removed = membership.q_catalog_assignment_suggestions(self.contract, request)
+        group = next(group for group in removed['groups'] if group['id'] == entity_id)
+        self.assertEqual([asset['id'] for asset in group['assets']], [2])
+
+    def test_explicit_new_names_stay_pending_and_folder_scope_is_respected(self):
+        from peach import web_catalog_membership as membership
+        with self.contract.write_transaction() as connection:
+            connection.execute("UPDATE asset SET name='[演员：演示新人物][厂牌：演示厂牌]旅行.mpeg' WHERE id=1")
+            connection.execute("UPDATE asset SET name='演示前缀-日记.mp4' WHERE id=2")
+        result = membership.q_catalog_assignment_suggestions(self.contract, {'folder': self.key(), 'recursive': '0'})
+        self.assertEqual(result['checked'], 1)
+        self.assertEqual({(group['kind'], group['name'], group['id']) for group in result['groups']},
+                         {('performer', '演示新人物', None), ('studio', '演示厂牌', None)})
+        with self.contract.read_connection() as connection:
+            self.assertEqual(connection.execute('SELECT count(*) FROM entity').fetchone()[0], 0)
+            self.assertEqual(connection.execute('SELECT count(*) FROM asset_entity').fetchone()[0], 0)
+        nested = membership.q_catalog_assignment_suggestions(self.contract, {'folder': self.key()})
+        guess = next(group for group in nested['groups'] if group['name'] == '演示前缀')
+        self.assertTrue(guess['tentative'])
+        with self.assertRaises(ValueError):
+            membership.q_catalog_assignment_suggestions(self.contract, {})
+        with self.assertRaises(ValueError):
+            membership.q_catalog_assignment_suggestions(self.contract, {'folder': 'not-a-directory'})
+
+    def test_same_alias_never_silently_chooses_one_identity(self):
+        from peach import catalog_suggestions
+        with self.contract.write_transaction() as connection:
+            for name in ('演示人物甲', '演示人物乙'):
+                entity_id = upsert_asset_entity(connection, kind='performer', name=name,
+                                               asset_id=3, role='performer', source='user:manual')
+                connection.execute('INSERT INTO entity_alias(entity_id,alias,normalized_alias,source,confidence) '
+                                   "VALUES(?,'共同别名','共同别名','user:manual',1)", (entity_id,))
+        with self.contract.read_connection() as connection:
+            result = catalog_suggestions.collect(connection, [
+                {'id': 1, 'location': 'local', 'path': r'R:\Media\共同别名-作品.mp4',
+                 'name': '共同别名-作品.mp4'},
+                {'id': 2, 'location': 'local', 'path': r'R:\Media\不是共同别名的人.mp4',
+                 'name': '不是共同别名的人.mp4'},
+            ], {'local': (r'R:\Media',)})
+        self.assertEqual({group['name'] for group in result}, {'演示人物甲', '演示人物乙'})
+        self.assertTrue(all([asset['id'] for asset in group['assets']] == [1] for group in result))

@@ -45,6 +45,14 @@
 
 扫描跳过 NAS 和操作系统自己的回收站、快照和元数据目录，按完整的目录名匹配，例如 Synology 的 `@eaDir`、`#recycle`、`#snapshot`，QNAP 的 `@Recycle`、`.@__thumb`，TrueNAS 的 `.zfs`，NetApp 的 `.snapshot`，飞牛的 `.@#local`，macOS 的 `.Spotlight-V100`、`.Trashes`，Windows 的 `System Volume Information`、`$Recycle.Bin`，Linux 的 `.Trash-<UID>`。`._xxx`、`.DS_Store`、`Thumbs.db`、`desktop.ini` 这类系统文件也不登记。Peach 不把任意以 `@` 或点开头的目录当作系统目录，`@creator/movie.mp4`、`.hidden.mp4` 照常登记。
 
+### 媒体扩展名与配套图片
+
+扫描按扩展名区分视频、图片和音频，包含 MPEG／VOB／MTS、AAC／WMA／AIFF、AVIF／TIFF／TBN 等常见格式。识别类型不代表浏览器可直接解码；视频仍按已有播放方案决定是否兼容播放。
+
+同目录有视频时，同名图片、`poster`、`fanart1`、`poster-2`、`片名-fanart2` 等配套图片，以及上一层有视频的 `extrafanart`、`extrathumbs`、`.actors` 目录中的图片，不作为独立作品登记。没有相邻视频的图集仍保留这些图片。完整扫描和单文件入库使用同一判据。
+
+升级会修正以前登记为「其他文件」的媒体类型，并按现行规则移出旧的配套图片记录；文件本身保留，有评分、观看等个人记录或明确保留决定的配套图片不会被移出。结果可在「修复与迁移」查看。
+
 ### 同步方式
 
 扫描与采集卡片的主按钮是「同步新增文件」：枚举目录，登记尚未入库的文件，只为新增和待处理的影片补全资料和预览。已登记的路径不再逐个读取文件属性，已有影片不重复采集。它仍要枚举目录，但不能代替文件删除检查（见[资源同步](#资源同步)）。

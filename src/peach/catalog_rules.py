@@ -25,9 +25,13 @@ FC2_MAIN_PART, FC2_BONUS_PREFIX = "main", "bonus-"
 
 VIDEO_EXTENSIONS = frozenset({
     '.mp4', '.m4v', '.mkv', '.avi', '.wmv', '.mov', '.ts', '.flv', '.rmvb', '.mpg',
-    '.m2ts', '.strm', '.iso', '.webm',
+    '.m2ts', '.strm', '.iso', '.webm', '.mpeg', '.mpe', '.m2v', '.m2t', '.mts',
+    '.vob', '.asf', '.rm', '.ogv', '.3gp', '.3g2', '.f4v', '.divx',
 })
-AUDIO_EXTENSIONS = frozenset({'.mp3', '.flac', '.wav', '.m4a', '.ogg', '.opus'})
+AUDIO_EXTENSIONS = frozenset({'.mp3', '.flac', '.wav', '.m4a', '.ogg', '.opus',
+                              '.aac', '.wma', '.aif', '.aiff', '.ape', '.alac', '.mka', '.oga', '.ac3', '.dts'})
+IMAGE_EXTENSIONS = frozenset({'.jpg', '.jpeg', '.jpe', '.jfif', '.png', '.gif', '.bmp',
+                              '.webp', '.avif', '.tif', '.tiff', '.tbn', '.apng'})
 _EXTRA_SUFFIXES = {
     '-behindthescenes': 'behindthescenes', '-deleted': 'deleted', '-deletedscene': 'deleted',
     '-featurette': 'featurette', '-interview': 'interview', '-scene': 'scene',
@@ -342,7 +346,7 @@ _RELEASE_PREFIX_ALIASES = {
 }
 _DMM_LABEL_PREFIX = re.compile(r"^H_(?=\d)")
 _MEDIA_EXTENSION = re.compile(
-    r"\.(?:mp4|mkv|avi|wmv|mov|m4v|webm|ts|m2ts|mts|mpg|mpeg|flv|rm|rmvb|iso|strm)$",
+    '(?:' + '|'.join(re.escape(suffix) for suffix in sorted(VIDEO_EXTENSIONS)) + ')$',
     re.I,
 )
 _PROMO_DOMAIN = re.compile(
@@ -395,7 +399,7 @@ _UUID_LIKE = re.compile(
     r"[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}", re.I)
 #: 媒体、串流入口和图片共用番号提取；视频容器沿用展示层的后缀判据。
 _ASSET_EXTENSION = re.compile(
-    rf"(?:{_MEDIA_EXTENSION.pattern}|\.(?:jpg|jpeg|png|webp|gif|bmp)$)", re.I)
+    '(?:' + '|'.join(re.escape(suffix) for suffix in sorted(VIDEO_EXTENSIONS | IMAGE_EXTENSIONS)) + ')$', re.I)
 #: 文件名尾部的分卷、画质和重复计数；剥掉才能和目录名对齐。
 _FILE_NOISE = re.compile(
     r"(?:[-_. ]?(?:1080p?|720p?|2160p?|4k|fhd|hd|uc|sub|ch|c|u)"

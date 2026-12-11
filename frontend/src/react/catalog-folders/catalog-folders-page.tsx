@@ -1,4 +1,4 @@
-import { useContext, useDeferredValue, useEffect, useId, useLayoutEffect, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useContext, useDeferredValue, useEffect, useId, useLayoutEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useInRouterContext, useLocation } from 'react-router';
 import { useQueries, useQuery } from '@tanstack/react-query';
@@ -22,6 +22,8 @@ import { FolderRuleDialog } from './folder-rule-dialog';
 import { useFolderStickyOffset } from './use-folder-sticky-offset';
 import { folderHref, folderQuery, PURPOSES, type FolderPage, type FolderScope, type MediaFolder } from './catalog-folders';
 import { t } from '../../i18n';
+
+const CatalogSuggestions = lazy(() => import('../index/catalog-suggestions').then(module => ({ default: module.CatalogSuggestions })));
 
 export function FolderBrowseToggle() {
   return useInRouterContext() ? <FolderBrowseControl /> : null;
@@ -69,6 +71,7 @@ export function CatalogFolders({ treeTarget, headerTarget, enabled = true }: {
   const query = useQuery({ ...folderQuery(scope, key), enabled: active });
   const [drawer, setDrawer] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [suggesting, setSuggesting] = useState(false);
   const treeHost = treeTarget ?? document.getElementById('catalogFoldersTree');
   const headerHost = headerTarget ?? document.getElementById('catalogFolderHeader');
   useLayoutEffect(() => {
@@ -81,7 +84,7 @@ export function CatalogFolders({ treeTarget, headerTarget, enabled = true }: {
       if (!treeTarget) document.body.removeAttribute('data-folder-browse');
     };
   }, [active, treeHost, headerHost, treeTarget]);
-  useEffect(() => { setDrawer(false); setEditing(false) }, [key, active]);
+  useEffect(() => { setDrawer(false); setEditing(false); setSuggesting(false) }, [key, active]);
   if (!active || !treeHost || !headerHost || !actions) return null;
   const go = (id: string) => {
     setDrawer(false);
@@ -109,6 +112,7 @@ export function CatalogFolders({ treeTarget, headerTarget, enabled = true }: {
         <Checkbox size="sm" isSelected={params.get('folder_recursive') !== '0'}
           onChange={on => actions.navigate(folderHref(address, { folder_recursive: on ? null : '0' }))}>{t('catalog:catalogFolders.includeSubfolders')}</Checkbox>
         <span className="text-caption-1-regular text-text-tertiary">{data.rule ? `${PURPOSES[data.rule.purpose]}${data.rule.name ? ` · ${data.rule.name}` : ''}` : t('catalog:folderRule.purposeCategory')}</span>
+        <Button variant="secondary" size="small" onClick={() => setSuggesting(true)}>{t('catalog:classification.title')}</Button>
       </div> : null}
       {query.isPending ? <div data-skeleton="" aria-busy="true" aria-label={t('catalog:catalogFolders.loading')} className="folder-children">{Array.from({ length: 6 }, (_, i) => <span key={i} className="skeleton-sheen h-8 w-28 rounded-lg" />)}</div> : null}
       {data?.children.length ? <FolderChildren key={key} nodes={data.children} go={go} /> : null}
@@ -119,6 +123,11 @@ export function CatalogFolders({ treeTarget, headerTarget, enabled = true }: {
     </ModalFrame>
     {editing && data?.selected ? <FolderRuleDialog key={data.selected.id} folder={data.selected} rule={data.rule}
       revision={data.rules_revision} close={() => setEditing(false)} /> : null}
+    {suggesting && data?.selected ? <Suspense fallback={<ModalFrame isOpen onOpenChange={setSuggesting} width="form">
+      <div className="peach-react flex min-h-0 flex-col"><ModalHeader title={t('catalog:classification.title')} onClose={() => setSuggesting(false)} />
+      <div className="p-6" role="status">{t('catalog:classification.loading')}</div></div>
+    </ModalFrame>}><CatalogSuggestions folder={data.selected.id} recursive={params.get('folder_recursive') !== '0'}
+      close={() => setSuggesting(false)} /></Suspense> : null}
   </>;
 }
 

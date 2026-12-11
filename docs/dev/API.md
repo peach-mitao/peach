@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/dev/API.md sha256:b450c28db8ce -->
+<!-- translated-from: docs/zh-CN/dev/API.md sha256:d029370044e3 -->
 
 # API reference
 
@@ -92,6 +92,12 @@ The tables below list common endpoints by area, with a one-sentence purpose each
 | POST | `/api/reveal` | Open the file location on the computer running Peach; without a desktop environment, returns the server-side location and asset ID |
 
 The `library` in collection queries is the persistent `library_id`; an unknown ID gives empty results. Assets from `/api/items` and `/api/item` carry `root_id` and `library_id`; editions and parts still use their own asset IDs. Source rows from `/api/sources` give each root's `root_id`, `library_id`, status, and check time in `roots`; `offline_roots` lists roots confirmed offline, and `offline` appears only when all roots are offline. When media access fails because a root is offline, the response also carries the corresponding `root_id`.
+
+### Classification suggestions
+
+`GET /api/catalog-membership/suggestions?folder=<directory ID>&recursive=1` reads name evidence inside the selected directory; `recursive=0` excludes descendants. The response contains `groups`, `checked`, and `truncated`. Each group has `kind`, a nullable profile `id`, `name`, `tentative`, and `assets`. Each video has `id`, `name`, and `evidence`, where `source` is `filename` or `directory` and `value` is the matching original text. A request checks at most 2,000 videos and requires a valid directory within configured media roots.
+
+Reading suggestions creates no profiles, assignments, or approval records. Existing profile IDs enter the existing `/api/catalog-membership/preview` and `/api/catalog-membership` confirmation flow. New names require an explicit existing `operation=create` request. Final writes reuse the assignment plan's revision digest and conflict protection.
 
 ### File browsing
 

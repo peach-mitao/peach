@@ -1,4 +1,24 @@
 {
+  "classification": {
+    "title": "Classification suggestions",
+    "description": "Find performers and studios in directory and file names. Suggestions are saved only after you review and confirm the assignment.",
+    "loading": "Reading names in this directory…",
+    "summary": "Checked {{count, number}} videos and found {{groups, number}} suggestion groups.",
+    "truncated": "Only the first 2,000 videos were checked. Choose a smaller directory to review the rest.",
+    "empty": "No classification suggestions",
+    "emptyHint": "Create performer or studio profiles with aliases, or use labels such as “performer: Name” and “studio: Name”.",
+    "performer": "Performer",
+    "studio": "Studio",
+    "videos_one": "{{count, number}} video",
+    "videos_other": "{{count, number}} videos",
+    "tentative": "File name prefix; may be a title, so check it",
+    "filename": "File name",
+    "directory": "Directory",
+    "more_one": "{{count, number}} more video. You can deselect it in the next step.",
+    "more_other": "{{count, number}} more videos. You can deselect them in the next step.",
+    "select": "Select these videos",
+    "createAndSelect": "Create profile and select videos"
+  },
   "aiLibrary": {
     "reviewTranslation": "Review the text before saving the translation.",
     "translatedTitle": "Translated title",

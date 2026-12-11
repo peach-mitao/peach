@@ -54,10 +54,10 @@ from .scan_timings import ScanTimings
 from .fsutil import atomic_write_text
 from .user_messages import UserFacingError
 from .discovery_rules import system_directory, system_path
-from .catalog_rules import AUDIO_EXTENSIONS, VIDEO_EXTENSIONS, is_local_extra
+from .catalog_rules import AUDIO_EXTENSIONS, IMAGE_EXTENSIONS, VIDEO_EXTENSIONS, is_local_extra
 
 VIDEO = VIDEO_EXTENSIONS
-IMAGE = {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp"}
+IMAGE = IMAGE_EXTENSIONS
 AUDIO = AUDIO_EXTENSIONS
 ARCHIVE = {".zip", ".rar", ".7z", ".tar", ".gz"}
 
@@ -76,7 +76,9 @@ ARTWORK = frozenset({
     "landscape", "disc", "discart", "logo", "backdrop", "keyart",
 })
 #: 装一部片剧照的整个子目录，只在上一层有视频时算附属。
-ARTWORK_DIRS = frozenset({"extrafanart", "extrathumbs"})
+ARTWORK_DIRS = frozenset({"extrafanart", "extrathumbs", ".actors"})
+_ARTWORK_NAME = re.compile(r'(?:' + '|'.join(sorted(ARTWORK)) + r')(?:[-_. ]?\d+)?$', re.I)
+_ARTWORK_SUFFIX = re.compile(r'(.+?)[._-](' + _ARTWORK_NAME.pattern + r')', re.I)
 #: 截图工具的产物，看名字就能认出来，不必看同目录：`X_4x4_thumb.jpg`（拼版缩略图）、
 #: `X.mp4_thumbs.jpg`（MPC-HC 存缩略图）、`X.png.thumb.png`（图片的缩略图）。
 _DERIVED_THUMB = re.compile(
@@ -232,10 +234,10 @@ def is_sidecar(name: str, videos: frozenset[str], *, artwork_dir: bool = False,
     if not videos:
         return False
     lowered = stem.casefold()
-    if lowered in ARTWORK:
+    if lowered in videos or _ARTWORK_NAME.fullmatch(lowered):
         return True
-    head, dash, tail = lowered.rpartition("-")
-    return bool(dash) and tail in ARTWORK and head in videos
+    match = _ARTWORK_SUFFIX.fullmatch(lowered)
+    return bool(match and match[1] in videos)
 
 
 def check_scan_target(
@@ -401,9 +403,6 @@ def _sidecar_on_disk(name: str, directory: Path, *, ledger_path: str | None = No
     if directory.name.casefold() in ARTWORK_DIRS and video_stems(
             _directory_stats(directory.parent)):
         return True
-    stem = os.path.splitext(name)[0].casefold()
-    if stem not in ARTWORK and stem.rpartition("-")[2] not in ARTWORK:
-        return False
     return is_sidecar(name, video_stems(_directory_stats(directory)))
 
 

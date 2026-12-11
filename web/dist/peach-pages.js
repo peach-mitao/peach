@@ -2,7 +2,7 @@
 (function() {
 	try {
 		var e = typeof globalThis < "u" ? globalThis : typeof window < "u" ? window : typeof global < "u" ? global : typeof self < "u" ? self : {}, t = new e.Error().stack;
-		t && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[t] = "d221038a-2c72-4611-a4fe-727038e159d0", e._sentryDebugIdIdentifier = "sentry-dbid-d221038a-2c72-4611-a4fe-727038e159d0");
+		t && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[t] = "4a64fdb3-b428-46c0-ace3-6de131194288", e._sentryDebugIdIdentifier = "sentry-dbid-4a64fdb3-b428-46c0-ace3-6de131194288");
 	} catch {}
 })();
 var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescriptor, r = Object.getOwnPropertyNames, i = Object.getPrototypeOf, a = Object.prototype.hasOwnProperty, o = (e, t, n) => () => {
@@ -1519,6 +1519,26 @@ var ve = (e) => e === 0 || typeof e == "bigint" && !e, ye = (e) => !S(e) && type
 Ue.createInstance, Ue.dir, Ue.init, Ue.loadResources, Ue.reloadResources, Ue.use, Ue.changeLanguage, Ue.getFixedT, Ue.t, Ue.exists, Ue.setDefaultNamespace, Ue.hasLoadedNamespace, Ue.loadNamespaces, Ue.loadLanguages;
 // src/settings-key.ts
 var We = "peach.settings.v1", Ge = {
+	classification: {
+		title: "Classification suggestions",
+		description: "Find performers and studios in directory and file names. Suggestions are saved only after you review and confirm the assignment.",
+		loading: "Reading names in this directory…",
+		summary: "Checked {{count, number}} videos and found {{groups, number}} suggestion groups.",
+		truncated: "Only the first 2,000 videos were checked. Choose a smaller directory to review the rest.",
+		empty: "No classification suggestions",
+		emptyHint: "Create performer or studio profiles with aliases, or use labels such as “performer: Name” and “studio: Name”.",
+		performer: "Performer",
+		studio: "Studio",
+		videos_one: "{{count, number}} video",
+		videos_other: "{{count, number}} videos",
+		tentative: "File name prefix; may be a title, so check it",
+		filename: "File name",
+		directory: "Directory",
+		more_one: "{{count, number}} more video. You can deselect it in the next step.",
+		more_other: "{{count, number}} more videos. You can deselect them in the next step.",
+		select: "Select these videos",
+		createAndSelect: "Create profile and select videos"
+	},
 	aiLibrary: {
 		reviewTranslation: "Review the text before saving the translation.",
 		translatedTitle: "Translated title",
@@ -8484,7 +8504,7 @@ var We = "peach.settings.v1", Ge = {
 			"javdb-actor-records": "JavDB links on people pages",
 			"quality-resolution": "Quality bands",
 			"source-resolution-tags": "4K tags from sources",
-			"video-medium": "Reclassified as videos",
+			"video-medium": "Media types corrected",
 			"sidecar-assets": "NFO files and posters removed from the collection",
 			"avatar-faces": "Faces found on avatars",
 			"stale-filename-codes": "Misread codes cleared",
@@ -8555,8 +8575,8 @@ var We = "peach.settings.v1", Ge = {
 				title: "4K tags from sources"
 			},
 			"video-medium": {
-				summary: "WebM and other videos once filed as other files become videos again. Duration, previews, and metadata are filled in automatically.",
-				title: "Reclassified as videos"
+				summary: "Corrects videos, images, and audio previously filed as other files, keeping metadata and your activity.",
+				title: "Media types corrected"
 			},
 			"system-files": {
 				summary: "Moves NAS system thumbnails, macOS ._ files, and similar extras out of the collection. The files aren't deleted.",
@@ -10406,6 +10426,24 @@ var We = "peach.settings.v1", Ge = {
 		cannotUndo: " This can't be undone."
 	}
 }, et = {
+	classification: {
+		title: "归类建议",
+		description: "根据文件夹和文件名识别人物与厂牌。建议尚未保存，查看范围并确认后才归类。",
+		loading: "正在识别目录中的名字…",
+		summary: "已检查 {{count, number}} 个视频，发现 {{groups, number}} 组待确认建议。",
+		truncated: "本次只检查前 2,000 个视频。请选更小的子目录，继续核对其余视频。",
+		empty: "没有找到归类建议",
+		emptyHint: "可先建立人物或厂牌档案及别名，或使用「演员：姓名」「厂牌：名称」标记。",
+		performer: "人物",
+		studio: "厂牌",
+		videos: "{{count, number}} 个视频",
+		tentative: "文件名首段，可能是标题，请核对",
+		filename: "文件名",
+		directory: "目录",
+		more: "另有 {{count, number}} 个视频，可在下一步逐个取消选择。",
+		select: "选择这些视频",
+		createAndSelect: "新建档案并选择视频"
+	},
 	aiLibrary: {
 		reviewTranslation: "请核对文字后保存译文。",
 		translatedTitle: "译文标题",
@@ -16963,7 +17001,7 @@ var We = "peach.settings.v1", Ge = {
 			"javdb-actor-records": "人物页的 JavDB 入口",
 			"quality-resolution": "画质分档",
 			"source-resolution-tags": "来源的 4K 标签",
-			"video-medium": "改登记为视频",
+			"video-medium": "修正媒体类型",
 			"sidecar-assets": "移出馆藏的 NFO 与海报",
 			"avatar-faces": "补测头像人脸",
 			"stale-filename-codes": "清除误认的番号",
@@ -17034,8 +17072,8 @@ var We = "peach.settings.v1", Ge = {
 				title: "来源的 4K 标签"
 			},
 			"video-medium": {
-				summary: "WebM 等以前登记成其他文件的视频改回视频，进馆藏后自动补时长、预览与资料",
-				title: "改登记为视频"
+				summary: "按扩展名修正以前记为其他文件的视频、图片与音频，保留资料和个人记录",
+				title: "修正媒体类型"
 			},
 			"system-files": {
 				summary: "NAS 系统目录里的缩略图、macOS 的 ._ 附属文件等移出馆藏，文件本身不删",
@@ -63329,4 +63367,4 @@ Rt(), bR();
 var SR = document.getElementById("peach-page"), CR = SR ? xR[SR.dataset.page ?? ""] : void 0;
 SR && CR && (0, qt.createRoot)(SR).render(/* @__PURE__ */ (0, G.jsx)(X8, { children: /* @__PURE__ */ (0, G.jsx)(CR, { data: { ...SR.dataset } }) }));
 
-//# debugId=d221038a-2c72-4611-a4fe-727038e159d0
+//# debugId=4a64fdb3-b428-46c0-ace3-6de131194288

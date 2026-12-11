@@ -48,6 +48,13 @@ ENHANCEMENT_SUFFIX = r"(?:[\s_.\-]+" + ENHANCEMENT_MODEL + r")+$"
 #: 路径里出现就说明是 Peach 没接来源的体系（国产、网红）。
 OTHER_SYSTEM_MARKS = ("国产", "國產", "网红", "網紅", "兔子先生", "麻豆")
 
+#: 文件名标签与目录分类中的身份标记；只作为待确认建议的证据。
+CLASSIFICATION_ROLE_NAMES = {
+    '演员': 'performer', '艺人': 'performer', '出演者': 'performer',
+    'performer': 'performer', 'performers': 'performer', 'actor': 'performer', 'actors': 'performer',
+    '厂牌': 'studio', '片商': 'studio', 'studio': 'studio', 'studios': 'studio',
+}
+
 # ---- 网盘回执 ----
 
 #: 115 对违规内容的离线拦截：码或「违规」「敏感」字样。

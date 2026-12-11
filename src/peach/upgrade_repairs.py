@@ -506,6 +506,19 @@ def misfiled_videos(connection) -> list[int]:
         if medium_of(row[1]) == 'video' and not system_path(row[2])]
 
 
+def misfiled_media(connection) -> dict[str, list[int]]:
+    """新增扩展名对应的既有 other 行；保留人工记录与路径，只修正媒介。"""
+    from .discovery_rules import system_path
+    from .scan import medium_of
+    result = {'video': [], 'image': [], 'audio': []}
+    for asset_id, name, path in connection.execute(
+            "SELECT id,name,path FROM asset WHERE medium='other' AND disposal IS NULL ORDER BY id"):
+        medium = medium_of(name)
+        if medium in result and not system_path(path):
+            result[medium].append(asset_id)
+    return result
+
+
 def javdb_card_pages(contract):
     """本机缓存过的 javdb 搜索页：回填脚本的整页缓存，和补女优资料后继的取页缓存。"""
     for path in sorted((Path(contract.entry_links_root) / 'directory-links' / 'javdb').glob('*.html')):
@@ -1625,11 +1638,10 @@ class UpgradeRepairs:
         LOGGER.info('Sidecar files registered as works: removed %s ledger rows', len(removed))
 
     def _reclassify_videos(self) -> None:
-        """记成 other、按现行扩展名规则是视频的行（`misfiled_videos`）改成视频，只做一次。
+        """将以前记成 other 的视频、图片和音频按扩展名修正，每个规则版本只做一次。
 
-        WebM 以前不在视频扩展名里（#551），旧版扫描把它登记成 other，只有完整重扫才会改正。
-        改过的 id 记进回执，撤回时按它改回 other；这些影片并进本轮补修的 `media_ids`，由自动修复
-        补时长、预览与资料。出错只记日志，下次启动再试。
+        新增扩展名不要求完整重扫。按媒介分别记下修改的 id，视频并进本轮补修的
+        `media_ids` 补时长、预览与资料。出错只记日志，下次启动再试。
         """
         try:
             with self.contract.database.read_connection() as connection:
@@ -1641,12 +1653,14 @@ class UpgradeRepairs:
                 if connection.execute('SELECT 1 FROM ledger_upgrade_repair WHERE id=?',
                                       (VIDEO_MEDIUM_KEY,)).fetchone():
                     return
-                ids = misfiled_videos(connection)
-                connection.execute("UPDATE asset SET medium='video' WHERE id IN (SELECT value FROM json_each(?))",
-                                   (json.dumps(ids),))
+                media = misfiled_media(connection)
+                ids = media['video']
+                for medium, asset_ids in media.items():
+                    connection.execute("UPDATE asset SET medium=? WHERE id IN (SELECT value FROM json_each(?))",
+                                       (medium, json.dumps(asset_ids)))
                 connection.execute('INSERT INTO ledger_upgrade_repair(id,applied_at,result_json) VALUES(?,?,?)',
                                    (VIDEO_MEDIUM_KEY, str(time.time()),
-                                    json.dumps({'rule': upgrade_rules.VIDEO_MEDIUM, 'video': ids})))
+                                    json.dumps({'rule': upgrade_rules.VIDEO_MEDIUM, **media})))
                 stored = connection.execute('SELECT result_json FROM ledger_upgrade_repair WHERE id=?',
                                             (REVISION,)).fetchone()
                 if ids and stored:
@@ -1660,7 +1674,8 @@ class UpgradeRepairs:
         except Exception:
             LOGGER.exception('Video medium repair failed')
             return
-        LOGGER.info('Video medium: reclassified %s rows as video', len(ids))
+        LOGGER.info('Media types: reclassified %s video, %s image, %s audio rows',
+                    len(ids), len(media['image']), len(media['audio']))
 
     def _settle_resolution_tags(self) -> None:
         """解除刮削按来源 genre 挂上的分辨率标签（`settle_source_resolution_tags`），只做一次。

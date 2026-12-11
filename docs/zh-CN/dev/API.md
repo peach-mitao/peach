@@ -91,6 +91,12 @@
 
 馆藏查询的 `library` 是持久 `library_id`，未知 ID 得到空结果。`/api/items` 和 `/api/item` 的资产带 `root_id`、`library_id`，版本和分卷仍用各自的资产 ID。`/api/sources` 的来源行在 `roots` 里给出每个根目录的 `root_id`、`library_id`、状态和检测时间；`offline_roots` 列出确认离线的根目录，`offline` 只在全部根目录离线时出现。媒体访问因离线失败时，响应也带对应 `root_id`。
 
+### 归类建议
+
+`GET /api/catalog-membership/suggestions?folder=<目录ID>&recursive=1` 只读所选目录内的名字证据，`recursive=0` 排除子目录。响应包含 `groups`、`checked` 和 `truncated`；每组有 `kind`、可空的档案 `id`、`name`、`tentative` 和 `assets`，每个视频含 `id`、`name` 与 `evidence`（`source` 为 `filename` 或 `directory`，`value` 为命中的原文）。最多检查 2,000 个视频，范围必须是已配置媒体根内的有效目录。
+
+读取建议不创建档案、归属或批准记录。已有档案按 `id` 进入现有 `/api/catalog-membership/preview` 和 `/api/catalog-membership` 确认流程，新名字通过既有 `operation=create` 明确建档；最终写入复用归类计划的版本摘要和冲突保护。
+
 ### 文件浏览
 
 | 方法 | 路径 | 用途 |

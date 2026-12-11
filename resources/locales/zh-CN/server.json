@@ -419,7 +419,7 @@
       "javdb-actor-records": "人物页的 JavDB 入口",
       "quality-resolution": "画质分档",
       "source-resolution-tags": "来源的 4K 标签",
-      "video-medium": "改登记为视频",
+      "video-medium": "修正媒体类型",
       "sidecar-assets": "移出馆藏的 NFO 与海报",
       "avatar-faces": "补测头像人脸",
       "stale-filename-codes": "清除误认的番号",
@@ -490,8 +490,8 @@
         "title": "来源的 4K 标签"
       },
       "video-medium": {
-        "summary": "WebM 等以前登记成其他文件的视频改回视频，进馆藏后自动补时长、预览与资料",
-        "title": "改登记为视频"
+        "summary": "按扩展名修正以前记为其他文件的视频、图片与音频，保留资料和个人记录",
+        "title": "修正媒体类型"
       },
       "system-files": {
         "summary": "NAS 系统目录里的缩略图、macOS 的 ._ 附属文件等移出馆藏，文件本身不删",
