@@ -16,6 +16,8 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+- **Settings**: Detect and pair the userscript from private IPv4 HTTP addresses (#1041). / **配置**：支持通过局域网 IPv4 HTTP 地址检测和配对用户脚本（#1041）。
+
 ## [0.65.0] - 2026-12-06
 
 ### Added / 新增
