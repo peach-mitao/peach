@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/deploy/OPERATIONS.md sha256:690ffa2b749c -->
+<!-- translated-from: docs/zh-CN/deploy/OPERATIONS.md sha256:51a76e947b02 -->
 
 # Daily use and maintenance
 
@@ -65,6 +65,7 @@ If you have never saved push discovery settings, local file monitoring is on by 
 - Local monitoring uses system file events. When idle, it waits for events and doesn't walk the media directories on a schedule. Network drives aren't monitored recursively.
 - Paths that Peach was notified about but that were still being written continue registration after a restart.
 - Files added without a notification, or while the service was stopped, aren't scanned automatically. Use **Sync new files** to catch up.
+- In **Automatic discovery of new files**, you can enable collection after import and organizing after collection. Both are off by default and apply only to newly discovered local videos. Organizing uses the saved templates. If collection fails or the preview has skipped items or target conflicts, the batch stops; see Tasks for details. Completed moves retain an organizing receipt for rollback.
 
 When push discovery registers a new video, or a cloud download is imported and organized, open Peach pages show a notice. Select **Open** to go to that video. The notice can be up to 10 seconds late. Videos registered by a scan, **Sync new files**, or a bulk fill-in don't trigger a notice. If a cloud download task exists for the same code, the notice appears once more after it is organized. When 3 or more videos arrive in one round, they're combined into one notice. Notices are kept only in the service process's memory and aren't shown again after a restart.
 

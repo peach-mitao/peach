@@ -138,6 +138,8 @@ export interface PushDiscoveryState {
   enabled: boolean;
   watch_local: boolean;
   cloud: boolean;
+  auto_collect?: boolean;
+  auto_organize?: boolean;
   prefixes: PushDiscoveryPrefix[];
   /** 这台机器是数据库写入端才为真；只读端不起任何监听。 */
   available: boolean;

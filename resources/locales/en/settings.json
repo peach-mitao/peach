@@ -751,6 +751,10 @@
     "singleActress": "single-actress compilations"
   },
   "fileDiscovery": {
+    "autoCollect": "Fetch metadata after import",
+    "autoCollectHelp": "Fill in metadata for newly discovered local videos using the library's processing settings.",
+    "autoOrganize": "Organize after fetching",
+    "autoOrganizeHelp": "Organize new videos with saved templates; stop the batch if any item would be skipped.",
     "autoImport": "Import new files automatically",
     "autoImportHelp": "Import new files detected by the local watcher or reported by CloudDrive2.",
     "cloudNotify": "Receive CloudDrive2 notifications",

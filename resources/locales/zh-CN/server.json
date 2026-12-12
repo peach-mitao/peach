@@ -679,6 +679,7 @@
     "creator-identity": "创作者身份查找",
     "diagnostic-export": "诊断导出",
     "download-postprocess": "云下载后处理",
+    "auto-import": "新文件自动处理",
     "entity-avatar": "资料图片补全",
     "face-models": "人脸模型下载",
     "feed-check": "订阅源拉取",
@@ -1991,6 +1992,11 @@
       "integrityBefore": "整理前 ledger 校验失败：integrity={{integrity}}",
       "integrityAfter": "整理后 ledger 校验失败：integrity={{integrity}} new_foreign_keys={{count}}",
       "notIngested": "云下载任务尚未入库"
+    },
+    "autoImport": {
+      "collectFailed": "自动采集未完成，请在任务中心检查失败原因。",
+      "templateMissing": "请先为本机媒体库保存整理模板。",
+      "organizeFailed": "自动整理未完成，请查看整理回执。"
     },
     "subtitleMemory": {
       "invalidFields": "播放记忆字段无效",

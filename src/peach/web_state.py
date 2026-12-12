@@ -231,6 +231,7 @@ class WebContract:
         #: 后继调度（ADR-0040）。导入 `avatar_followup` 就是它的登记动作：调度器本身
         #: 不认识任何一种后继，登记表在 `followups.REGISTRY` 里。
         from . import avatar_followup  # noqa: F401  登记补头像后继
+        from . import web_auto_import_followup  # noqa: F401  登记新文件后处理
         from . import creator_identity_followup  # noqa: F401  登记创作者身份查找后继
         from . import download_postprocess  # noqa: F401  登记云下载后处理
         from . import feed_followup  # noqa: F401  登记新作资料采集后继

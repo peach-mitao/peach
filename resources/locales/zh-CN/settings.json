@@ -743,6 +743,10 @@
     "singleActress": "单人合集"
   },
   "fileDiscovery": {
+    "autoCollect": "入库后自动采集",
+    "autoCollectHelp": "为新发现的本机视频补全资料，遵循媒体库的处理方式。",
+    "autoOrganize": "采集后自动整理",
+    "autoOrganizeHelp": "使用已保存的模板整理新视频；计划存在跳过项时暂停整批。",
     "autoImport": "发现新文件后自动入库",
     "autoImportHelp": "处理本机监视或 CloudDrive2 通知发现的新文件。",
     "cloudNotify": "接收 CloudDrive2 通知",

@@ -145,6 +145,26 @@ class WindowsShapeTests(_ScanCase):
 class PosixShapeTests(_ScanCase):
     """macOS：账本里写 `R:\\media\\...`，遍历的是挂载点，读取侧按挂载表翻回去。"""
 
+    def test_new_video_followup_is_recorded_in_the_ingest_transaction(self):
+        (self.media / 'new.mp4').write_bytes(b'video')
+        options = dict(declared_roots={'local': ('R:\\media',)}, mounts={'local': (self.media,)}, windows=False)
+        def queue(connection, asset_id):
+            connection.execute('INSERT INTO auto_import_work(asset_id,collect,organize) VALUES(?,1,1)', (asset_id,))
+        item = scan.ingest_path(self.db, 'local', 'R:\\media\\new.mp4', on_new_video=queue, **options)
+        scan.ingest_path(self.db, 'local', 'R:\\media\\new.mp4', on_new_video=queue, **options)
+        with closing(sqlite3.connect(self.db)) as connection:
+            self.assertEqual(connection.execute('SELECT asset_id,collect,organize FROM auto_import_work').fetchall(),
+                             [(item.asset_id, 1, 1)])
+        (self.media / 'broken.mp4').write_bytes(b'video')
+        def fail(connection, asset_id):
+            queue(connection, asset_id)
+            raise RuntimeError('queue failed')
+        with self.assertRaisesRegex(RuntimeError, 'queue failed'):
+            scan.ingest_path(self.db, 'local', 'R:\\media\\broken.mp4', on_new_video=fail, **options)
+        with closing(sqlite3.connect(self.db)) as connection:
+            self.assertIsNone(connection.execute("SELECT id FROM asset WHERE name='broken.mp4'").fetchone())
+            self.assertEqual(connection.execute('SELECT COUNT(*) FROM auto_import_work').fetchone()[0], 1)
+
     def test_idle_work_queues_selected_new_local_media_from_scan_and_direct_ingest(self):
         from peach.loudness_background import LoudnessQueue
 

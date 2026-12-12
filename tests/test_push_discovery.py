@@ -1123,3 +1123,88 @@ class WebhookRouteTests(_ServiceCase):
     def test_an_unmapped_cloud_path_is_taken_but_never_written(self):
         self.assertEqual(self.post(secret=self.secret, path="/pikpak/a.mp4").status_code, 204)
         self.assertEqual(self.rows(), {})
+
+
+class AutomaticImportTests(_ServiceCase):
+    def test_new_local_videos_are_batched_and_old_events_do_not_requeue(self):
+        from peach import web_auto_import_followup
+        from peach.repository import LedgerDatabase
+        from peach.task_runs import TaskRunStore
+
+        service = self.service()
+        service.config = replace(service.config, auto_collect=True, auto_organize=True)
+        for name in ('ABC-101.mp4', 'ABC-102.mp4'):
+            (self.media / name).write_bytes(b'video')
+            self.assertTrue(service._ingest('local', self.ledger('local', name)))
+        self.assertTrue(service._ingest('local', self.ledger('local', 'ABC-101.mp4')))
+        database = LedgerDatabase(self.db)
+        store = TaskRunStore(database, host='test-host')
+        contract = SimpleNamespace(database=database, task_runs=store,
+                                   followups=SimpleNamespace(wake=mock.Mock()), cache_bust=mock.Mock())
+        web_auto_import_followup.dispatch(contract)
+        with database.read_connection() as connection:
+            rows = connection.execute('SELECT asset_id, run_id FROM auto_import_work ORDER BY asset_id').fetchall()
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0][1], rows[1][1])
+        self.assertIsNotNone(rows[0][1])
+        run_id = rows[0][1]
+        run = store.get(run_id)
+        handle = SimpleNamespace(run_id=run_id, saved={}, checkpoint=mock.Mock())
+        with mock.patch.object(web_auto_import_followup, '_collect') as collect, \
+                mock.patch.object(web_auto_import_followup, '_organize', return_value={'moved': 2}) as organize_batch:
+            result = web_auto_import_followup.run(contract, run.followup_key, handle)
+        self.assertEqual(result['assets'], 2)
+        self.assertEqual(collect.call_args.args[1], [row[0] for row in rows])
+        self.assertEqual(organize_batch.call_args.args[1], [row[0] for row in rows])
+        with database.read_connection() as connection:
+            self.assertEqual(connection.execute('SELECT count(*) FROM auto_import_work').fetchone()[0], 0)
+
+    def test_automatic_collection_is_off_by_default(self):
+        service = self.service()
+        (self.media / 'ABC-103.mp4').write_bytes(b'video')
+        service._ingest('local', self.ledger('local', 'ABC-103.mp4'))
+        with closing(sqlite3.connect(self.db)) as connection:
+            self.assertEqual(connection.execute('SELECT count(*) FROM auto_import_work').fetchone()[0], 0)
+
+    def test_failed_collection_does_not_organize_or_discard_work(self):
+        from peach import web_auto_import_followup
+        from peach.repository import LedgerDatabase
+        from peach.task_runs import TaskRunStore
+
+        service = self.service()
+        service.config = replace(service.config, auto_collect=True, auto_organize=True)
+        (self.media / 'ABC-104.mp4').write_bytes(b'video')
+        service._ingest('local', self.ledger('local', 'ABC-104.mp4'))
+        database = LedgerDatabase(self.db)
+        store = TaskRunStore(database, host='test-host')
+        contract = SimpleNamespace(database=database, task_runs=store,
+                                   followups=SimpleNamespace(wake=mock.Mock()), cache_bust=mock.Mock())
+        web_auto_import_followup.dispatch(contract)
+        with database.read_connection() as connection:
+            run_id = connection.execute('SELECT run_id FROM auto_import_work').fetchone()[0]
+        run = store.get(run_id)
+        handle = SimpleNamespace(run_id=run_id, saved={}, checkpoint=mock.Mock())
+        with mock.patch.object(web_auto_import_followup, '_collect', side_effect=RuntimeError('collection failed')), \
+                mock.patch.object(web_auto_import_followup, '_organize') as organize_batch:
+            with self.assertRaisesRegex(RuntimeError, 'collection failed'):
+                web_auto_import_followup.run(contract, run.followup_key, handle)
+        organize_batch.assert_not_called()
+        with database.read_connection() as connection:
+            self.assertEqual(connection.execute('SELECT count(*) FROM auto_import_work').fetchone()[0], 1)
+
+    def test_organize_preflight_blocks_the_entire_batch_for_unmanaged_target(self):
+        from peach import web_auto_import_followup
+        from peach.user_messages import UserRuntimeError
+
+        contract = SimpleNamespace(candidate_root=self.root)
+        handle = SimpleNamespace(run_id=12, saved={}, checkpoint=mock.Mock())
+        plan = {'blocked': False, 'rows': [{'action': 'rename', 'target_path': 'target.mp4'}]}
+        with mock.patch.object(web_auto_import_followup, 'organize_templates', return_value={'local': {'file': '{code}'}}), \
+                mock.patch.object(web_auto_import_followup, '_run_write', side_effect=lambda _c, _j, f: f(None)), \
+                mock.patch.object(web_auto_import_followup.organize, 'automatic_plan', return_value=plan), \
+                mock.patch.object(web_auto_import_followup.organize, '_media_path', return_value=self.media / 'target.mp4'), \
+                mock.patch.object(web_auto_import_followup.organize.media_io, 'file_stat', return_value=object()), \
+                mock.patch.object(web_auto_import_followup.organize, 'apply_plan') as apply:
+            with self.assertRaises(UserRuntimeError):
+                web_auto_import_followup._organize(contract, [1, 2], handle)
+        apply.assert_not_called()
