@@ -12,7 +12,8 @@ PROVIDER_EVIDENCE = 2
 PROVIDER_TEXT = 5
 OFFICIAL_COVER_CATALOG_MISSES = 1
 #: 欧美接口的坏响应曾被记成无结果；只释放该来源的旧缺失记录。
-WESTERN_SCENE_MISSES = 1
+#: 2：官方目录改从 members 子域查询，释放旧端点留下的缺失记录（#1045）。
+WESTERN_SCENE_MISSES = 2
 #: Prestige 新增带前缀 SKU 的检索，重新询问这一站的旧缺失记录。
 PRESTIGE_SKU_MISSES = 1
 #: 文件名番号判据放宽后（如 TMA 的 `T28-612`），账本里还没番号、按现行规则认得出的影片撤掉处理检查点重新处理。

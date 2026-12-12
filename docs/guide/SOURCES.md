@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/guide/SOURCES.md sha256:e613af912978 -->
+<!-- translated-from: docs/zh-CN/guide/SOURCES.md sha256:8ba47c4b81fa -->
 
 # Supported sources
 
@@ -84,6 +84,8 @@ When Peach stops asking:
 ### How Western videos are looked up
 
 During a scan, Peach reads the supported label, release date, and scene text from the file name. For Vixen Media Group labels, Peach searches the official catalog by title or by a performer's full stage name, filters by label, release date, and local text, and checks the official detail page once there's a single match. File names that contain the full name or full title are more likely to match uniquely. Existing covers and local companion posters come first; Peach downloads a verified official poster only when an image is missing.
+
+The Vixen catalog uses each label's public `members.<label>.com` API without a membership account. Empty responses, web pages, and invalid data are reported as fetch failures that you can retry later. After upgrading, Peach asks again about videos the old API did not find, keeping existing metadata and covers; you do not need to delete caches manually. If you still receive HTTP 403, check the site's connection mode in Sources before retrying failed items.
 
 After you enter a StashDB or ThePornDB API key in "Manage → Sources → Western titles", Peach can also fetch metadata and covers for other labels, querying the publisher's official site, StashDB, and ThePornDB in that order. ThePornDB also recognizes movie file names in the form "Label - Title (Year)". Queries send only the names and year needed for matching. The label, date, and name must each match uniquely, and the detail must return the same video.
 

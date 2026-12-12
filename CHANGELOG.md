@@ -16,6 +16,10 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+### Fixed / 修复
+
+- **Sourcing**: Use the current Vixen Group catalog API and report empty or invalid responses as retryable failures (#1045). / **采集**：Vixen 系列改用当前官方目录接口，空白或无效响应可重试，不再直接报 JSON 解析错误（#1045）。
+
 ## [0.65.0] - 2026-12-06
 
 ### Added / 新增

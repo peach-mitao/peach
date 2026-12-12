@@ -15,6 +15,7 @@ from PIL import Image, ImageDraw
 
 from peach import avatar_cover_face, avatar_picker, western_artwork as artwork, western_catalog, western_tpdb
 from peach.http import HttpResponse
+from peach.user_messages import UserValueError
 from peach.web_catalog import attach_artwork_fields
 from peach.web_state import WebContract
 from scripts import harvest_western_artwork, revert_auto_landing
@@ -154,6 +155,24 @@ class WesternSourceTests(unittest.TestCase):
         self.assertEqual(len(self.calls), 2)
         self.assertEqual(json.loads(self.calls[0].body)['variables']['site'], 'TUSHY')
 
+    def test_all_publishers_search_and_read_details_from_the_members_api(self):
+        for site in sorted(artwork.SITES):
+            with self.subTest(site=site):
+                scene = {**node(), 'images': {'poster': [
+                    {'src': f'https://cdn.{site}.com/full.jpg', 'width': 1920}]}}
+                result = artwork.official_scene(self.http([scene], scene), site, 'Lena Anderson', '2019-08-14')
+                self.assertEqual([call.url for call in self.calls], [f'https://members.{site}.com/graphql'] * 2)
+                self.assertEqual(result['source_url'], f'https://www.{site}.com/videos/cam-to-me')
+                self.assertEqual(result['image_url'], f'https://cdn.{site}.com/full.jpg')
+                self.assertEqual([json.loads(call.body)['variables']['site'] for call in self.calls], [site.upper()] * 2)
+
+    def test_empty_html_and_broken_json_are_reported_as_invalid_official_data(self):
+        for body in (b'', b'  \r\n', b'<html>Sign in</html>', b'{"data":', b'\xff', b'null', b'[]'):
+            with self.subTest(body=body), self.assertRaises(UserValueError) as raised:
+                artwork.official_scene(lambda *args, body=body: HttpResponse(200, {}, body, 'https://www.tushy.com/sfw'),
+                                       'tushy', 'Lena Anderson', '2019-08-14')
+            self.assertEqual(raised.exception.code, 'errors.westernArtwork.officialCoverInvalid')
+
     def test_wrong_date_or_shared_first_name_do_not_bind_a_scene(self):
         for wrong in (node('Lena Paul'), node(released='2019-08-15')):
             self.assertIsNone(artwork.official_scene(self.http([wrong]), 'tushy', 'Lena Anderson', '2019-08-14'))
@@ -238,6 +257,38 @@ class WesternSourceTests(unittest.TestCase):
         identity = artwork.scene_identity({'name': 'Tushy.19.08.14.Lena.Anderson.Cam.To.Me.1080p.mp4'})
         self.assertIsNone(artwork.collect_scene(self.http([]), identity))
 
+    def test_failed_response_can_retry_and_install_the_official_cover(self):
+        from peach.library_processing import _MissCache, _RemoteSession, misses_path
+        from peach.settings_file import PeachConfig
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            config = PeachConfig(root, root / 'config.toml', present=True)
+            row = {'id': 1, 'name': 'Tushy.19.08.14.Lena.Anderson.Cam.To.Me.1080p.mp4'}
+            identity = artwork.scene_identity(row)
+            provider = SimpleNamespace(transport=lambda *args: HttpResponse(200, {}, b''))
+            misses = _MissCache(misses_path(config))
+            session = _RemoteSession(config, lambda: provider, misses, retrying=False)
+            issue = Mock()
+            options = dict(update=Mock(), issue=issue, fetch_cover=True)
+            covers = root / 'covers'
+            self.assertEqual(session.collect(row, '', ['title'], covers, **options), ([], 0))
+            self.assertFalse(misses.fresh(artwork.SCENE_SOURCE, identity.cache_key))
+            self.assertTrue(issue.call_args.kwargs['retryable'])
+            image = io.BytesIO()
+            Image.new('RGB', (640, 480), 'gray').save(image, 'JPEG')
+            official = self.http([node()])
+            provider.transport = lambda request, *args: (HttpResponse(200, {'content-type': 'image/jpeg'}, image.getvalue())
+                                                         if request.method == 'GET' else official(request, *args))
+            entries, made = session.collect(row, '', ['title'], covers, **options)
+            self.assertEqual((len(entries), made), (1, 1))
+            target = covers / 'ASSET-ID-1.jpg'
+            with Image.open(target) as installed:
+                self.assertEqual(installed.size, (640, 480))
+            evidence = json.loads(target.with_suffix('.scraping.json').read_text(encoding='utf-8'))
+            self.assertEqual(evidence['content_id'], 'tushy:cam-to-me')
+            self.assertEqual(evidence['provider'], 'western-official')
+
     def test_upgrade_releases_only_old_western_misses_and_preserves_current_results(self):
         from peach.library_processing import _MissCache
 
@@ -249,7 +300,7 @@ class WesternSourceTests(unittest.TestCase):
             current = _MissCache(path)
             self.assertTrue(current.fresh(artwork.SCENE_SOURCE, 'western-example'))
             old = json.loads(path.read_text(encoding='utf-8'))
-            old.pop('western_scene_rules')
+            old['western_scene_rules'] = 1
             path.write_text(json.dumps(old), encoding='utf-8')
             upgraded = _MissCache(path)
             self.assertFalse(upgraded.fresh(artwork.SCENE_SOURCE, 'western-example'))

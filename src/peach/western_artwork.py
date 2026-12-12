@@ -247,14 +247,17 @@ def _graphql(http: HttpTransport, site: str, query: str, variables: dict) -> dic
     if site not in SITES:
         raise ValueError('unsupported publisher')
     variables = {**variables, 'site': site.upper()}
-    response = http(HttpRequest('POST', f'https://www.{site}.com/graphql',
+    response = http(HttpRequest('POST', f'https://members.{site}.com/graphql',
                                {'User-Agent': USER_AGENT, 'Content-Type': 'application/json',
                                 'Accept': 'application/json', 'Referer': f'https://www.{site}.com/'},
                                json.dumps({'query': query, 'variables': variables}).encode()),
                     TIMEOUT, PAGE_LIMIT)
     if response.status != 200:
         raise UserValueError('errors.westernArtwork.officialCoverHttp', {'status': response.status})
-    data = json.loads(response.body)
+    try:
+        data = json.loads(response.body)
+    except ValueError as error:
+        raise UserValueError('errors.westernArtwork.officialCoverInvalid') from error
     if not isinstance(data, dict) or data.get('errors') or not isinstance(data.get('data'), dict):
         raise UserValueError('errors.westernArtwork.officialCoverInvalid')
     return data['data']
