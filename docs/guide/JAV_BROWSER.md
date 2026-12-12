@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/guide/JAV_BROWSER.md sha256:7c411ba29473 -->
+<!-- translated-from: docs/zh-CN/guide/JAV_BROWSER.md sha256:2d9077b2fc15 -->
 
 # Add JAV from browser
 
@@ -30,7 +30,7 @@ CloudDrive2 reports separately for each cloud drive whether it can submit cloud 
 
 URL requirements:
 
-- The browser must trust Peach's HTTPS certificate. HTTP is allowed only for loopback addresses (`127.0.0.1`, `localhost`).
+- The browser must trust Peach's HTTPS certificate. HTTP supports loopback and private IPv4 addresses. LAN HTTP sends the pairing token unencrypted, as the confirmation explains.
 - Pairing requires access to local administration on the Peach host. The browser must be able to reach the Peach address used during pairing.
 
 After pairing, **Peach userscript** in Settings shows the detection result:
