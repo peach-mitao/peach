@@ -1,7 +1,7 @@
 (function() {
 	try {
 		var e = typeof globalThis < "u" ? globalThis : typeof window < "u" ? window : typeof global < "u" ? global : typeof self < "u" ? self : {}, t = new e.Error().stack;
-		t && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[t] = "dc249bca-7060-4825-9f0e-76aba0376b2e", e._sentryDebugIdIdentifier = "sentry-dbid-dc249bca-7060-4825-9f0e-76aba0376b2e");
+		t && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[t] = "4b3dfc27-a481-47f0-94db-ca1edfdd6321", e._sentryDebugIdIdentifier = "sentry-dbid-4b3dfc27-a481-47f0-94db-ca1edfdd6321");
 	} catch {}
 })();
 import { ActionSpinner as e, AnimatedNumber as t, BackgroundIssues as n, Button as r, Chip as i, CodeBlock as a, DataTableFooter as o, Disclosure as s, DownloadsPanel as c, EmptyState as l, Gg as u, HN as d, IndexSearch as f, IssueRow as p, LinkButton as m, NameLink as h, Note as g, OV as _, ProcessingMode as v, QueryErrorNote as y, RUNNING_POLL_MS as b, TASKS_KEY as x, TRIGGER_LABELS as S, TaskIcon as C, TaskProgress as w, TaskStage as T, __toESM as E, activityKind as D, apiGet as O, busyProps as k, cardClass as ee, codedText as A, confirmModal as j, controlTask as M, cx as N, elapsedText as te, errorMessage as P, fetchTasks as ne, fmtSize as re, foldByKind as ie, foldRoutine as ae, followupDetail as oe, followupTally as F, groupFollowups as se, hasResultProblems as I, i2 as ce, interfaceLanguage as le, isActive as L, isRoutine as ue, latestOfKind as de, momentText as R, pollInterval as fe, problemDestination as pe, progressLabel as me, progressText as he, readableErrorHeadline as z, require_jsx_runtime as ge, require_react as _e, runError as B, setTaskSpeed as ve, statusLabel as ye, summaryItems as be, t as V, taskIssues as xe, taskName as H, taskRunSectionsSkeleton as Se, taskSubject as U, uo as Ce, useMutation as W, useMutationState as we, useQuery as Te, useQueryClient as Ee, withBackoff as De } from "./peach-app.js";
@@ -487,7 +487,7 @@ function Ze({ run: e, followups: n, followupTotal: r }) {
 	let i = e.progress_total || 0, a = e.progress_current || 0, o = e.control?.state, s = o && o !== "running", c = s ? Ye[o] : me(e) || V("manage:taskCenter.inProgress"), l = i > 0 ? V("manage:taskCenter.progressItems", { progress: he(a, i) }) : "", u = `${o || e.status}:${e.progress_params?.stage || e.progress_code || ""}`, d = /* @__PURE__ */ (0, K.jsx)(T, {
 		phase: u,
 		children: c
-	}), f = te(e.elapsed_seconds), p = [S[e.trigger] || e.trigger, f && V("manage:taskCenter.runningFor", { elapsed: f })].filter(Boolean).join(" · ");
+	}), f = te(e.elapsed_seconds), p = [e.task_key === "auto-import" ? V("manage:taskTrigger.automatic") : S[e.trigger] || e.trigger, f && V("manage:taskCenter.runningFor", { elapsed: f })].filter(Boolean).join(" · ");
 	return /* @__PURE__ */ (0, K.jsx)(Z, {
 		run: e,
 		meta: p,
@@ -530,11 +530,11 @@ function Qe({ run: e, followups: t, runs: n, latest: r, followupTotal: a, follow
 		...e.result_summary,
 		name: ""
 	} : e.result_summary).filter((t) => t !== B(e) && t !== z(B(e))), g = xe(e), _ = pe(e, r), v = te(e.elapsed_seconds), y = n && n.length > 1 ? n[n.length - 1] : void 0, b = (y ? [
-		S[e.trigger] || e.trigger,
+		e.task_key === "auto-import" ? V("manage:taskTrigger.automatic") : S[e.trigger] || e.trigger,
 		V("manage:taskCenter.lastRuns", { count: n.length }),
 		`${R(y.finished_at)} – ${R(e.finished_at)}`
 	] : [
-		S[e.trigger] || e.trigger,
+		e.task_key === "auto-import" ? V("manage:taskTrigger.automatic") : S[e.trigger] || e.trigger,
 		R(e.finished_at),
 		v && V("manage:taskCenter.took", { elapsed: v })
 	]).filter(Boolean).join(" · ");
@@ -608,7 +608,7 @@ function Qe({ run: e, followups: t, runs: n, latest: r, followupTotal: a, follow
 }
 function $e({ runs: e, followups: n, counts: r }) {
 	let a = e[0], o = e[e.length - 1], s = F(r, e), c = Math.max(s.total, n.length), l = s.total ? s.settled : n.filter((e) => !L(e)).length, u = s.total ? s.failed : n.filter((e) => e.status === "failed" || e.status === "interrupted").length, d = V("manage:taskCenter.processedProgress", { progress: he(l, c) }), f = u ? V("manage:taskCenter.failedSuffix", { count: u }) : "", p = [
-		S[a.trigger] || a.trigger,
+		a.task_key === "auto-import" ? V("manage:taskTrigger.automatic") : S[a.trigger] || a.trigger,
 		e.length > 1 ? V("manage:taskCenter.batches", { count: e.length }) : "",
 		V("manage:taskCenter.startedAt", { time: R(o.started_at || o.finished_at) })
 	].filter(Boolean).join(" · ");
@@ -802,4 +802,4 @@ function tt() {
 }
 export { et as ActivityPage };
 
-//# debugId=dc249bca-7060-4825-9f0e-76aba0376b2e
+//# debugId=4b3dfc27-a481-47f0-94db-ca1edfdd6321

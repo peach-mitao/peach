@@ -349,6 +349,17 @@ def _plan(rows: list[dict], counts: dict[str, int], reasons: dict[str, int]) -> 
             "reason_codes": {reason: SKIP_REASON_CODES[reason] for reason in reasons if reason in SKIP_REASON_CODES}}
 
 
+def automatic_plan(connection: sqlite3.Connection, *, location: str, asset_ids: Sequence[int],
+                   file_template: str = '', dir_template: str = '', roots=None, online=None) -> dict:
+    """仅计划指定作品；任何作品不能整理时阻止自动执行整批。"""
+    ids = list(dict.fromkeys(asset_ids))
+    if not ids or any(type(value) is not int or value <= 0 for value in ids):
+        raise ValueError('automatic organize requires explicit asset ids')
+    plan = build_plan(connection, location=location, file_template=file_template,
+                      dir_template=dir_template, roots=roots, online=online, asset_ids=ids)
+    return {**plan, 'blocked': plan['counts']['skip'] > 0 or plan['counts']['total'] != len(ids)}
+
+
 def write_plan(path: Path | str, rows: Sequence[dict]) -> Path:
     """计划 CSV 是写给人看的：跳过原因按本机语言写成一句话。"""
     language = interface_text.local_language()
@@ -652,7 +663,7 @@ def _apply_planned_row(connection, row, worker, pending, save, cloud):
 
 def apply_plan(connection: sqlite3.Connection, rows: Sequence[dict], *,
                generated_root: Path | str, progress: Callable[..., None] | None = None,
-               stamp: str | None = None, cloud_writers=None) -> dict:
+               stamp: str | None = None, cloud_writers=None, stop_on_failure: bool = False) -> dict:
     """执行计划，逐条动文件并同步账本；失败的行单独报，不影响其余行。
 
     调用方必须在拿到可写连接之前完成 SQLite 备份（`scripting.open_for_write` 与
@@ -702,6 +713,8 @@ def apply_plan(connection: sqlite3.Connection, rows: Sequence[dict], *,
                 save()
                 if progress:
                     progress(checked=index, total=len(movable))
+                if outcome != "ok" and stop_on_failure:
+                    break
     finally:
         save()
     prune_batches(generated_root)

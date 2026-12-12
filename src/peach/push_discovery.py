@@ -310,8 +310,10 @@ class DiscoveryQueue:
         timeout: float = SETTLE_TIMEOUT_SECONDS, max_pending: int = MAX_PENDING,
         journal: Path | None = None, journal_seconds: float = JOURNAL_SECONDS,
         probe_many: Callable[[list[tuple[str, str]]], list] | None = None,
+        after_batch: Callable[[], None] | None = None,
     ):
         self.ingest = ingest
+        self.after_batch = after_batch
         self.probe = probe
         #: 一次探一批，按序回大小、None 或 OSError；给了就不再逐条调 `probe`。
         self.probe_many = probe_many
@@ -384,6 +386,8 @@ class DiscoveryQueue:
         done = 0
         for entry, size in zip(live, self._sizes(live)):
             done += self._advance(entry, now, size)
+        if done and self.after_batch:
+            self.after_batch()
         return done
 
     def _sizes(self, entries: list[_Pending]) -> list:
@@ -566,10 +570,13 @@ class PushDiscoveryConfig:
     #: CloudDrive2 通知通道。
     cloud: bool = True
     prefixes: tuple[CloudPrefix, ...] = ()
+    auto_collect: bool = False
+    auto_organize: bool = False
 
     def payload(self) -> dict:
         return {
             "enabled": self.enabled, "watch_local": self.watch_local, "cloud": self.cloud,
+            "auto_collect": self.auto_collect, "auto_organize": self.auto_organize,
             "prefixes": [{"prefix": entry.prefix, "root": entry.root}
                          for entry in self.prefixes],
         }
@@ -633,6 +640,8 @@ class PushDiscoverySettings:
             watch_local=payload.get("watch_local") is not False,
             cloud=payload.get("cloud") is not False,
             prefixes=prefixes,
+            auto_collect=payload.get("auto_collect") is True,
+            auto_organize=payload.get("auto_organize") is True,
         )
 
     def save(self, body: dict, declared_roots) -> PushDiscoveryConfig:
@@ -643,6 +652,8 @@ class PushDiscoverySettings:
             watch_local=body.get("watch_local") is not False,
             cloud=body.get("cloud") is not False,
             prefixes=_prefix_rows(body.get("prefixes"), declared_roots),
+            auto_collect=body.get("auto_collect") is True,
+            auto_organize=body.get("auto_collect") is True and body.get("auto_organize") is True,
         )
         atomic_write_text(
             self.path,
@@ -726,6 +737,7 @@ class PushDiscoveryService:
         debounce: float = DEBOUNCE_SECONDS, settle: float = SETTLE_SECONDS,
         ffprobe: Callable[[], object] | None = None,
         after_ingest: Callable[[], None] | None = None,
+        dispatch_automatic: Callable[[], None] | None = None,
     ):
         self.settings = PushDiscoverySettings(state_root)
         #: 取 ffprobe 的回调，登记完视频当场探时长用；每次现取，装上 FFmpeg 不必重启。
@@ -733,6 +745,10 @@ class PushDiscoveryService:
         #: 登记落库之后调一次。入库走 `scan` 自己的连接，不经过 `write_transaction`，
         #: 服务里的聚合缓存靠它作废，新文件才会立刻出现在统计与复核里。
         self.after_ingest = after_ingest
+        self.dispatch_automatic = dispatch_automatic
+        self._automatic_wake = threading.Event()
+        self._automatic_stop = threading.Event()
+        self._automatic_thread = None
         self.secret = WebhookSecret(secrets_root)
         self.db_path = Path(db_path)
         self.declared_roots = {key: tuple(value) for key, value in declared_roots.items()}
@@ -741,7 +757,8 @@ class PushDiscoveryService:
         self.config = self.settings.load(self.declared_roots)
         self.queue = DiscoveryQueue(
             self._ingest, self._probe, debounce=debounce, settle=settle,
-            journal=Path(state_root) / PENDING_FILENAME, probe_many=self._probe_many)
+            journal=Path(state_root) / PENDING_FILENAME, probe_many=self._probe_many,
+            after_batch=self._automatic_wake.set)
         self.local_channel = ChannelState()
         self._observer = None
         self._lock = threading.Lock()
@@ -812,8 +829,14 @@ class PushDiscoveryService:
     def _ingest(self, location: str, path: str, move_from=None, *, notify: bool = True) -> bool:
         from .record_rehome import reattach_in
         from .scan import ingest_path
-        result = ingest_path(self.db_path, location, path,
-                             declared_roots=self.declared_roots, mounts=self.mounts, move_from=move_from)
+        options = self.config
+        def remember(connection, asset_id):
+            if location == 'local' and notify and options.auto_collect:
+                connection.execute(
+                    'INSERT OR IGNORE INTO auto_import_work(asset_id,collect,organize) VALUES(?,1,?)',
+                    (asset_id, int(options.auto_organize)))
+        result = ingest_path(self.db_path, location, path, declared_roots=self.declared_roots,
+                             mounts=self.mounts, move_from=move_from, on_new_video=remember)
         # 附属文件按「处理完了」计：文件在，只是按规则不登记，不是「文件不在」。
         if result.found and not result.sidecar:
             self._measure(location, path)
@@ -933,12 +956,29 @@ class PushDiscoveryService:
     def start(self) -> None:
         if not (self.available and self.config.enabled):
             return
+        if self.dispatch_automatic and not (self._automatic_thread and self._automatic_thread.is_alive()):
+            self._automatic_stop = threading.Event()
+            self._automatic_wake.set()
+            self._automatic_thread = threading.Thread(target=in_background(self._automatic_loop), args=(self._automatic_stop,),
+                                                       name='PeachAutoImport', daemon=True)
+            self._automatic_thread.start()
         # 设置文件可能是从别处拷来的，或者密钥文件被删过：通道开着却没有密钥，webhook 就
         # 永远收不下任何请求，而页面上只写「还没有生成」，没人看得出该点哪里。开机补一份。
         self._ensure_secret()
         self.queue.restore(time.monotonic())
         self.queue.start()
         self._start_local()
+
+    def _automatic_loop(self, stopped):
+        while not stopped.is_set():
+            self._automatic_wake.wait(30)
+            self._automatic_wake.clear()
+            if stopped.is_set():
+                return
+            try:
+                self.dispatch_automatic()
+            except Exception:
+                LOGGER.exception('Automatic import dispatch failed')
 
     def _ensure_secret(self) -> None:
         if self.config.cloud:
@@ -998,6 +1038,11 @@ class PushDiscoveryService:
         return not opening.is_alive()
 
     def stop(self) -> None:
+        self._automatic_stop.set()
+        self._automatic_wake.set()
+        if self._automatic_thread is not None:
+            self._automatic_thread.join(timeout=5)
+            self._automatic_thread = None
         with self._local_lock:
             self._generation += 1
             observer, self._observer = self._observer, None

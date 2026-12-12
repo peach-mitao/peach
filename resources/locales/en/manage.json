@@ -1331,6 +1331,7 @@
     "withoutCode": "Unrecognized codes"
   },
   "taskTrigger": {
+    "automatic": "Automatic",
     "cli": "CLI",
     "manual": "Manual",
     "scheduled": "Scheduled",

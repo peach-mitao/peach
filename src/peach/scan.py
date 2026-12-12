@@ -412,6 +412,7 @@ def ingest_path(
     declared_roots: Mapping[str, Sequence[str]],
     mounts: Mapping[str, Sequence[str | Path]] | None = None,
     windows: bool | None = None, move_from: str | None = None,
+    on_new_video: Callable[[sqlite3.Connection, int], None] | None = None,
 ) -> IngestResult:
     """按扫描的同一口径登记一个文件。
 
@@ -485,6 +486,8 @@ def ingest_path(
             identities.observe(connection, location, stored_path, directory / name, stat)
         from .library_new_assets import enqueue
         enqueue(connection, inserted_ids)
+        if on_new_video is not None and new and medium == 'video' and not move_from:
+            on_new_video(connection, asset_id)
         connection.commit()
         if location == 'local' and new:
             from .loudness_background import LoudnessQueue

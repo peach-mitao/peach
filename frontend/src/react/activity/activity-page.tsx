@@ -242,7 +242,7 @@ function RunningRun({ run, followups, followupTotal }:
   const phase = `${control || run.status}:${run.progress_params?.stage || run.progress_code || ''}`;
   const stage = <TaskStage phase={phase}>{label}</TaskStage>;
   const elapsed = elapsedText(run.elapsed_seconds);
-  const meta = [TRIGGER_LABELS[run.trigger] || run.trigger, elapsed && t('manage:taskCenter.runningFor', { elapsed })]
+  const meta = [run.task_key === 'auto-import' ? t('manage:taskTrigger.automatic') : (TRIGGER_LABELS[run.trigger] || run.trigger), elapsed && t('manage:taskCenter.runningFor', { elapsed })]
     .filter(Boolean).join(' · ');
   return (
     <RunCard run={run} meta={meta} followups={followups} followupTotal={followupTotal}
@@ -295,9 +295,9 @@ function SettledRun(
   const elapsed = elapsedText(run.elapsed_seconds);
   const oldest = runs && runs.length > 1 ? runs[runs.length - 1] : undefined;
   const meta = (oldest
-    ? [TRIGGER_LABELS[run.trigger] || run.trigger, t('manage:taskCenter.lastRuns', { count: runs!.length }),
+    ? [run.task_key === 'auto-import' ? t('manage:taskTrigger.automatic') : (TRIGGER_LABELS[run.trigger] || run.trigger), t('manage:taskCenter.lastRuns', { count: runs!.length }),
        `${momentText(oldest.finished_at)} – ${momentText(run.finished_at)}`]
-    : [TRIGGER_LABELS[run.trigger] || run.trigger, momentText(run.finished_at),
+    : [run.task_key === 'auto-import' ? t('manage:taskTrigger.automatic') : (TRIGGER_LABELS[run.trigger] || run.trigger), momentText(run.finished_at),
        elapsed && t('manage:taskCenter.took', { elapsed })]).filter(Boolean).join(' · ');
   return (
     <RunCard run={run} meta={meta} error={runError(run)} followups={followups} followupTotal={followupTotal} controlled={runs}
@@ -359,7 +359,7 @@ function WorkingRun(
     : followups.filter((row) => row.status === 'failed' || row.status === 'interrupted').length;
   const progress = t('manage:taskCenter.processedProgress', { progress: progressText(settled, total) });
   const failure = failed ? t('manage:taskCenter.failedSuffix', { count: failed }) : '';
-  const meta = [TRIGGER_LABELS[run.trigger] || run.trigger,
+  const meta = [run.task_key === 'auto-import' ? t('manage:taskTrigger.automatic') : (TRIGGER_LABELS[run.trigger] || run.trigger),
     runs.length > 1 ? t('manage:taskCenter.batches', { count: runs.length }) : '',
     t('manage:taskCenter.startedAt', { time: momentText(oldest.started_at || oldest.finished_at) })].filter(Boolean).join(' · ');
   return (

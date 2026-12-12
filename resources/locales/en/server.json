@@ -679,6 +679,7 @@
     "creator-identity": "Creator identity lookup",
     "diagnostic-export": "Diagnostic export",
     "download-postprocess": "Cloud download post-processing",
+    "auto-import": "Automatic new-file processing",
     "entity-avatar": "Profile image fill-in",
     "face-models": "Face model download",
     "feed-check": "Subscription fetch",
@@ -1991,6 +1992,11 @@
       "integrityBefore": "Database check failed before organizing: integrity={{integrity}}",
       "integrityAfter": "Database check failed after organizing: integrity={{integrity}} new_foreign_keys={{count}}",
       "notIngested": "The cloud download hasn't been imported yet"
+    },
+    "autoImport": {
+      "collectFailed": "Automatic metadata fetching did not finish. Check Tasks for the cause.",
+      "templateMissing": "Save an organizing template for the local library first.",
+      "organizeFailed": "Automatic organizing did not finish. Check the organizing receipt."
     },
     "subtitleMemory": {
       "invalidFields": "Invalid playback memory fields",

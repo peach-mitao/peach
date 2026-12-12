@@ -855,6 +855,7 @@ def create_app(
         lambda: web_follow.w_follow_check(contract, {"automatic": True}),
         available=sync is None or not sync.read_only,
     )
+    from .web_auto_import_followup import dispatch as dispatch_auto_import
     push_discovery = PushDiscoveryService(
         state_root=settings.follow_state_root,
         secrets_root=settings.secrets_root,
@@ -864,6 +865,7 @@ def create_app(
         available=_writer(sync),
         ffprobe=resolver.ffprobe,
         after_ingest=contract.cache_bust,
+        dispatch_automatic=lambda: dispatch_auto_import(contract),
     )
     # 云下载：远端完成后的文件由推送发现登记，这里只对账与兜底定向登记。凭据只在本机。
     from .download_postprocess import enqueue as enqueue_download_postprocess

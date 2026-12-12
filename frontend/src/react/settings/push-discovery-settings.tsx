@@ -95,6 +95,7 @@ export function PushDiscoveryForm({ initial, receipt }: {
     if (!validation.check(event.currentTarget, errors)) return;
     const body = {
       enabled: state.enabled, watch_local: state.watch_local, cloud: state.cloud, prefixes: rows,
+      auto_collect: !!state.auto_collect, auto_organize: !!state.auto_organize,
     };
     void action.run('save', (signal) => apiSend<PushDiscoveryState>(SAVE_URL, body, 'POST', signal),
       (next) => settle(next, t('settings:shared.settingsSaved')), (cause) => setFailure(errorMessage(cause)));
@@ -131,6 +132,16 @@ export function PushDiscoveryForm({ initial, receipt }: {
             isDisabled={!state.available || !state.enabled}
             onChange={(watchLocal) => setState({ ...state, watch_local: watchLocal })} />
         </DiscoveryStatusRow>
+        <SettingsRow label={t('settings:fileDiscovery.autoCollect')} description={t('settings:fileDiscovery.autoCollectHelp')}>
+          <Switch aria-label={t('settings:fileDiscovery.autoCollect')} isSelected={!!state.auto_collect}
+            isDisabled={!state.available || !state.enabled || !state.watch_local}
+            onChange={(auto_collect) => setState({ ...state, auto_collect, auto_organize: auto_collect && state.auto_organize })} />
+        </SettingsRow>
+        <SettingsRow label={t('settings:fileDiscovery.autoOrganize')} description={t('settings:fileDiscovery.autoOrganizeHelp')}>
+          <Switch aria-label={t('settings:fileDiscovery.autoOrganize')} isSelected={!!state.auto_organize}
+            isDisabled={!state.available || !state.enabled || !state.watch_local || !state.auto_collect}
+            onChange={(auto_organize) => setState({ ...state, auto_organize })} />
+        </SettingsRow>
         <SettingsRow label={t('settings:fileDiscovery.cloudNotify')} description={t('settings:fileDiscovery.cloudNotifyHelp')}>
           <Switch aria-label={t('settings:fileDiscovery.cloudNotify')} isSelected={state.cloud}
             isDisabled={!state.available || !state.enabled}

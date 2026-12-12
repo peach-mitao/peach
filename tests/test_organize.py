@@ -227,6 +227,42 @@ class PlanTests(unittest.TestCase):
         self.addCleanup(lambda: __import__("shutil").rmtree(self.holder, ignore_errors=True))
         self.db_path = fresh_ledger(self.holder)
 
+    def test_automatic_plan_freezes_selected_ids_and_blocks_a_partial_batch(self):
+        _seed(self.db_path, [
+            dict(id=1, path='R:\\media\\one.mp4', name='one.mp4', code='ABC-001', studio='Studio'),
+            dict(id=2, path='R:\\media\\two.mp4', name='two.mp4', code='ABC-002'),
+            dict(id=3, path='R:\\media\\three.mp4', name='three.mp4', code='ABC-003', studio='Studio'),
+        ])
+        with closing(sqlite3.connect(self.db_path)) as connection:
+            plan = organize.automatic_plan(connection, location='local', roots=DECLARED, online=True,
+                                           asset_ids=[1, 2], file_template='{number}', dir_template='{studio}')
+            self.assertTrue(plan['blocked'])
+            self.assertEqual(plan['counts']['total'], 2)
+            self.assertEqual(plan['counts']['skip'], 1)
+            self.assertEqual({row['asset_id'] for row in plan['rows']}, {1, 2})
+            ready = organize.automatic_plan(connection, location='local', roots=DECLARED, online=True,
+                                            asset_ids=[1], file_template='{number}', dir_template='{studio}')
+            self.assertFalse(ready['blocked'])
+            missing = organize.automatic_plan(connection, location='local', roots=DECLARED, online=True,
+                                              asset_ids=[1, 999], file_template='{number}')
+            self.assertTrue(missing['blocked'])
+            before = list(connection.execute('SELECT id,path FROM asset ORDER BY id'))
+            self.assertEqual([tuple(row) for row in before], [
+                (1, 'R:\\media\\one.mp4'), (2, 'R:\\media\\two.mp4'), (3, 'R:\\media\\three.mp4')])
+            with self.assertRaises(ValueError):
+                organize.automatic_plan(connection, location='local', asset_ids=[])
+
+    def test_automatic_plan_blocks_collisions_with_unselected_items(self):
+        _seed(self.db_path, [
+            dict(id=1, path='R:\\media\\incoming.mp4', name='incoming.mp4', code='ABC-001'),
+            dict(id=2, path='R:\\media\\ABC-001.mp4', name='ABC-001.mp4', code='ABC-002'),
+        ])
+        with closing(sqlite3.connect(self.db_path)) as connection:
+            plan = organize.automatic_plan(connection, location='local', roots=DECLARED, online=True,
+                                           asset_ids=[1], file_template='{number}')
+        self.assertTrue(plan['blocked'])
+        self.assertEqual(plan['rows'][0]['reason'], organize.SKIP_TARGET_EXISTS)
+
     def test_online_root_does_not_hide_another_roots_offline_state(self):
         _seed(self.db_path, [
             dict(id=1, path='R:\\media\\a.mp4', name='a.mp4', code='ABC-001'),
