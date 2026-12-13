@@ -43,6 +43,8 @@ export interface Source {
   api_key_saved?: boolean;
   /** 这台机器上这个来源的请求由本机浏览器发、验证由它自己过（ADR-0065）；为真时不需要 Cookie。 */
   browser: boolean;
+  solver_available?: boolean;
+  solver_enabled?: boolean;
   cooldown_until?: number | null;
 }
 
@@ -53,6 +55,7 @@ export interface ScrapingData {
   sources: Source[];
   browser_mode?: BrowserMode;
   browser_available?: boolean;
+  solver_url?: string;
 }
 
 /** 来源页面、图片 CDN、作品样本或已保存的登录会话。 */

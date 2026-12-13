@@ -19,6 +19,7 @@ import { Button } from '@/components/base/buttons/button';
 import { LinkButton } from '@/components/base/buttons/link-button';
 import { Input } from '@/components/base/input/input';
 import { Select, SelectItem } from '@/components/base/select/select';
+import { Switch } from '@/components/base/switch/switch';
 
 import { apiSend, errorMessage } from '../../api';
 import { momentText } from '../activity/tasks';
@@ -85,6 +86,7 @@ function SourceCard({ source, browserAvailable, toast, open, onOpenChange }: {
   const javdb = source.source === 'javdb';
   const supportsBrowserLogin = browserAvailable && (javdb || source.browser_login === true);
   const [network, setNetwork] = useState(source.network);
+  const [solverEnabled, setSolverEnabled] = useState(source.solver_enabled ?? false);
   const [cookie, setCookie] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [cookieText, setCookieText] = useState('');
@@ -110,6 +112,7 @@ function SourceCard({ source, browserAvailable, toast, open, onOpenChange }: {
   const save = useMutation({
     mutationFn: (revoke: boolean) => apiSend<{ saved: Source }>(SCRAPING_SETTINGS_URL, {
       source: source.source, network, cookie, cookies_text: cookieText, revoke,
+      ...(source.solver_available ? { solver_enabled: solverEnabled } : {}),
       ...(apiKey ? { api_key: apiKey } : {}),
     }, 'POST', undefined, fileName && !revoke ? setTransfer : undefined),
     onSettled: () => setTransfer(null),
@@ -206,6 +209,10 @@ function SourceCard({ source, browserAvailable, toast, open, onOpenChange }: {
             {networkOptions(network).map(([key, name]) => <SelectItem key={key} id={key}>{name}</SelectItem>)}
           </Select>
         </SettingsRow>
+        {source.solver_available ? <SettingsRow label={t('manage:sourceSettings.solver')} description={t('manage:sourceSettings.solverHelp')}>
+          <Switch aria-label={t('manage:sourceSettings.solver')} isSelected={solverEnabled}
+            isDisabled={busy} onChange={setSolverEnabled} />
+        </SettingsRow> : null}
       </Rows>
       {source.cooldown_until && source.cooldown_until > Date.now() / 1000 ? (
         <Note tone="warning"><span className="inline-flex flex-wrap items-center gap-2"><StatusLabel tone="warning">{t('manage:sourceSettings.coolingDown')}</StatusLabel><span>{t('manage:sourceSettings.retryAfter', { time: new Date(source.cooldown_until * 1000).toLocaleString(interfaceLanguage) })}</span></span></Note>

@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/guide/SOURCES.md sha256:e613af912978 -->
+<!-- translated-from: docs/zh-CN/guide/SOURCES.md sha256:136ffa761f4c -->
 
 # Supported sources
 
@@ -114,6 +114,8 @@ When accessing a NAS remotely or using a headless deployment, enter credentials 
 ### Sites that need a local browser
 
 FC2PPV-DB and JAVten sit behind Cloudflare's bot check, so plain HTTP requests can't get in. Peach launches Chrome on the computer that runs it (Edge, opened in InPrivate, only when Chrome isn't installed) and opens the page with a separate browser profile. The check usually passes on its own in a few seconds to twenty-odd seconds. It doesn't need a cookie and doesn't read cookies from your everyday browser.
+
+Docker installations without a usable browser can optionally use a self-hosted FlareSolverr-compatible service. Enter its full API URL under Network and access (for example `http://flaresolverr:8191/v1`), then enable FC2PPV-DB, JAVten or みんなのAV individually on the sources page. An empty URL or disabled source retains the existing behavior. A usable local browser remains preferred. The service fetches pages through its own network connection, without the Peach proxy or saved login cookies. It sees requested URLs and returned content, so configure only a trusted service. FC2PPV-DB uses the site's fixed age confirmation marker. Check source diagnostics if the service cannot connect or verification fails; a service cannot guarantee that a site will admit a request.
 
 "Settings → Feeds → Collection browser" has two modes:
 

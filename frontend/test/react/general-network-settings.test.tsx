@@ -1,10 +1,49 @@
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
+import { QueryClientProvider } from '@tanstack/react-query';
 
 import { StartupSettings } from '../../src/react/settings/general-settings';
-import { PeachProxy } from '../../src/react/settings/network-settings';
+import { PeachProxy, SolverSettings } from '../../src/react/settings/network-settings';
+import { queryClient } from '../../src/react/query';
+import { SCRAPING_KEY } from '../../src/react/scraping/scraping';
 import { buttonNamed, choose, click, fetchMock, mount, sentBody, settle, submit, switches, type } from './render';
 
 const startup = { available: true, enabled: false, silent: true, message: '', desktop: false, desktop_message: '' };
+
+afterEach(() => queryClient.clear());
+
+it('过盾服务保存完整地址，失败保留输入与错误，清空后关闭', async () => {
+  queryClient.setQueryData(SCRAPING_KEY, { sources: [], solver_url: '' });
+  let saved = '';
+  let fail = true;
+  const writes: unknown[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (_path: string, init?: RequestInit) => {
+    if (init?.method === 'POST') {
+      const body = JSON.parse(String(init.body));
+      writes.push(body);
+      if (fail) return { ok: false, status: 400, json: async () => ({ error: '服务地址无效' }) };
+      saved = body.solver_url;
+    }
+    return { ok: true, status: 200, json: async () => ({ sources: [], solver_url: saved }) };
+  }));
+  const receipt = vi.fn();
+  const host = await mount(<QueryClientProvider client={queryClient}><SolverSettings receipt={receipt} /></QueryClientProvider>);
+  const input = host.querySelector<HTMLInputElement>('input')!;
+  await type(input, 'http://solver:8191/custom');
+  await submit(host.querySelector('form'));
+  await settle();
+  expect(receipt).not.toHaveBeenCalled();
+  expect(input.value).toBe('http://solver:8191/custom');
+  expect(host.textContent).toContain('服务地址无效');
+  fail = false;
+  await submit(host.querySelector('form'));
+  await settle();
+  expect(writes.at(-1)).toEqual({ solver_url: 'http://solver:8191/custom' });
+  expect(receipt).toHaveBeenCalledWith('已保存配置');
+  await type(input, '');
+  await submit(host.querySelector('form'));
+  await settle();
+  expect(writes.at(-1)).toEqual({ solver_url: '' });
+});
 
 it('开机自启：静默启动跟着开机自启解锁，保存发出三颗开关的实际值', async () => {
   const fetcher = fetchMock(200, {});

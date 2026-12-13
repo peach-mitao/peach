@@ -23,7 +23,7 @@ import httpx
 from .coded_text import Said, coded
 from .content_words import AGE_GATE_BUTTON, ONEPONDO_NAME
 from .follow_secrets import CredentialStore
-from . import browser_transport, peach_proxy
+from . import browser_transport, peach_proxy, solver_transport
 from .http import HttpRequest, HttpxTransport
 from .scripting import HostLimiter, USER_AGENT, host_under, hostname_of
 from .fsutil import atomic_write_text
@@ -70,10 +70,10 @@ SOURCES = {
     # `browser_gate`：新 profile 第一次进站会被送到年龄确认页（`/ja/age-verify?returnTo=…`），点那颗
     # 「18 岁以上」的按钮才回到要看的页；浏览器传输落到这个路径就替用户点。
     "fc2ppvdb": {"label": "FC2PPV-DB", "domains": ("fc2ppv-db.com",), "login": "https://fc2ppv-db.com/",
-                 "cookie": True, "session": True, "browser": True, "blocked_pause": 6 * 3600,
+                 "cookie": True, "session": True, "browser": True, "solver_fallback": True, "blocked_pause": 6 * 3600,
                  "browser_gate": {"path": "/age-verify", "button": AGE_GATE_BUTTON}},
     "javten": {"label": "JAVten", "domains": ("javten.com",), "login": "https://javten.com/",
-               "cookie": True, "session": True, "browser": True, "blocked_pause": 6 * 3600},
+               "cookie": True, "session": True, "browser": True, "solver_fallback": True, "blocked_pause": 6 * 3600},
     # 下架 FC2 的最后一档。作品页在 javarchive.com、封面转存在 javstore.net 上，两边算同一个
     # 来源。免登录可读，不收 Cookie，`robots.txt` 是全站放行。
     "javarchive": {"label": "JavArchive", "domains": ("javarchive.com", "javstore.net"),
@@ -107,7 +107,7 @@ SOURCES = {
     # 验证页时，改由本机浏览器取同一页验证；取到正常页就把这个来源固定到浏览器（`fixed_to_browser`），
     # 浏览器也没取到才照常冷却。不收 Cookie。
     "minnano-av": {"label": "みんなのAV", "domains": ("minnano-av.com",), "login": "https://www.minnano-av.com/",
-                   "blocked_pause": 6 * 3600, "browser_fallback": True},
+                   "blocked_pause": 6 * 3600, "browser_fallback": True, "solver_fallback": True},
 }
 _LOCK = threading.RLock()
 
@@ -209,7 +209,8 @@ def cooldown_path(root: Path, source: str) -> Path:
 #: 没有 `via` 的记录按 HTTP 客户端算。
 VIA_HTTP = "http"
 VIA_BROWSER = "browser"
-#: 来源设置里记「这个来源已固定走浏览器」的键，值是 `VIA_BROWSER`。只对登记了 `browser_fallback` 的来源有效。
+VIA_SOLVER = "solver"
+#: 成功验证后固定的取页方式：本机浏览器或用户显式启用的服务。
 FIXED_TRANSPORT = "transport"
 
 
@@ -229,18 +230,27 @@ def _record(root: Path, source: str) -> tuple[float, int, str]:
 
 
 def _state_for(root: Path, source: str, via: str) -> tuple[float, int]:
-    """走 `via` 这条路时该认的冷却：记录是另一条路写下的就作废（删掉），按 `(0, 0)` 从第一档重新数。"""
-    until, blocks, recorded = _record(root, source)
-    if recorded != via and (until or blocks):
-        with _LOCK:
-            cooldown_path(root, source).unlink(missing_ok=True)
+    """各传输路径各自保留冷却；读取旧版单路径记录。"""
+    try:
+        record = json.loads(cooldown_path(root, source).read_text(encoding="utf-8"))
+        selected = record if record.get("via", VIA_HTTP) == via else record.get("other_paths", {}).get(via, {})
+        return float(selected.get("until", 0)), int(selected.get("blocks", 0))
+    except (OSError, ValueError, TypeError, AttributeError):
         return 0.0, 0
-    return until, blocks
 
 
 def paused_until(root: Path, source: str) -> float:
     """来源还在冷却就返回到几点，否则 0。amane 桥那几站在起子进程前按它筛。"""
-    until, _ = cooldown_state(root, source)
+    if source not in SOURCES:
+        until, _ = cooldown_state(root, source)
+        return until if until > time.time() else 0.0
+    values = values_for(root, source)
+    browser = wants_browser(root, source) and browser_available(root, source)
+    http_until, _ = _state_for(root, source, VIA_HTTP)
+    use_solver = (not browser and SOURCES[source].get("solver_fallback") and values.get("solver_enabled")
+                  and solver_url(root) and (values.get(FIXED_TRANSPORT) == VIA_SOLVER or http_until > time.time()))
+    via = VIA_BROWSER if browser else VIA_SOLVER if use_solver else VIA_HTTP
+    until, _ = _state_for(root, source, via)
     return until if until > time.time() else 0.0
 
 
@@ -268,8 +278,36 @@ def pause_source(root: Path, source: str, *, refused: bool = False,
 def _pause(cooldown: Path, until: float, blocks: int = 0, via: str = VIA_HTTP) -> None:
     with _LOCK:
         cooldown.parent.mkdir(parents=True, exist_ok=True)
-        cooldown.write_text(json.dumps({"until": max(until, time.time() + 1), "blocks": blocks, "via": via}),
-                            encoding="utf-8")
+        try:
+            old = json.loads(cooldown.read_text(encoding="utf-8"))
+            other = dict(old.get("other_paths", {}))
+            previous = old.get("via", VIA_HTTP)
+            if previous != via:
+                other[previous] = {"until": old["until"], "blocks": old.get("blocks", 0)}
+            other.pop(via, None)
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            other = {}
+        atomic_write_text(cooldown, json.dumps({"until": max(until, time.time() + 1), "blocks": blocks,
+                                               "via": via, "other_paths": other}), mode=0o600)
+
+
+def _clear_cooldown(cooldown: Path, via: str) -> None:
+    with _LOCK:
+        try:
+            record = json.loads(cooldown.read_text(encoding="utf-8"))
+            other = dict(record.get("other_paths", {}))
+            if record.get("via", VIA_HTTP) != via:
+                other.pop(via, None)
+                record["other_paths"] = other
+            elif other:
+                current, value = other.popitem()
+                record = {**value, "via": current, "other_paths": other}
+            else:
+                cooldown.unlink(missing_ok=True)
+                return
+            atomic_write_text(cooldown, json.dumps(record), mode=0o600)
+        except (OSError, ValueError, TypeError, AttributeError):
+            return
 
 
 def source_for(url: str) -> str | None:
@@ -288,6 +326,27 @@ def values_for(root: Path, source: str) -> dict[str, str]:
     return dict(credential.values) if credential else {}
 
 
+def solver_url(root: Path) -> str:
+    item = _store(root).load("scraping-solver")
+    return str(item.values.get("url", "")) if item else ""
+
+
+def save_solver_url(root: Path, url: object) -> str:
+    if not isinstance(url, str):
+        raise UserValueError("errors.scrapingAccess.solverUrlInvalid")
+    url = url.strip()
+    if url and not solver_transport.valid_endpoint(url):
+        raise UserValueError("errors.scrapingAccess.solverUrlInvalid")
+    with _LOCK:
+        previous = solver_url(root)
+        atomic_write_text(_store(root).path_for("scraping-solver"), json.dumps({"url": url}), mode=0o600)
+        if url != previous:
+            for source, spec in SOURCES.items():
+                if spec.get("solver_fallback"):
+                    _clear_cooldown(cooldown_path(root, source), VIA_SOLVER)
+    return url
+
+
 def fixed_to_browser(root: Path, source: str) -> bool:
     """登记了 `browser_fallback` 的来源，是不是已经在这台机器上验证过浏览器能进、固定走浏览器。"""
     return (bool(SOURCES[source].get("browser_fallback"))
@@ -296,7 +355,19 @@ def fixed_to_browser(root: Path, source: str) -> bool:
 
 def wants_browser(root: Path, source: str) -> bool:
     """这个来源该不该走本机浏览器：登记了 `browser`，或 `browser_fallback` 已固定到浏览器。"""
-    return bool(SOURCES[source].get("browser")) or fixed_to_browser(root, source)
+    return (bool(SOURCES[source].get("browser")) or fixed_to_browser(root, source)
+            or (bool(SOURCES[source].get("solver_fallback"))
+                and values_for(root, source).get(FIXED_TRANSPORT) == VIA_SOLVER))
+
+
+def browser_available(root: Path, source: str) -> bool:
+    if browser_transport.find_browser() is None:
+        return False
+    options = ({"trust_env": False} if values_for(root, source).get("network") == "direct"
+               else peach_proxy.client_options(root))
+    proxy = options.get("proxy", "")
+    direct = not options.get("trust_env", True) and not proxy
+    return browser_transport.proxy_flags(direct=direct, proxy=proxy) is not None
 
 
 def _write_values(root: Path, source: str, values: dict[str, str]) -> None:
@@ -321,6 +392,24 @@ def _refused(response) -> bool:
     from .sources.base import challenge_page
 
     return response.status in {403, 429} or challenge_page(response.body)
+
+
+def _solver_needed(source: str, response) -> bool:
+    return _refused(response) or (source == "fc2ppvdb" and "/age-verify" in urlsplit(response.url).path)
+
+
+def _save_solver_choice(source: str, values: dict, body: dict) -> None:
+    if "solver_enabled" not in body:
+        return
+    enabled = body["solver_enabled"]
+    if not isinstance(enabled, bool) or (enabled and not SOURCES[source].get("solver_fallback")):
+        raise UserValueError("errors.scrapingAccess.solverSettingInvalid")
+    if enabled:
+        values["solver_enabled"] = "1"
+    else:
+        values.pop("solver_enabled", None)
+        if values.get(FIXED_TRANSPORT) == VIA_SOLVER:
+            values.pop(FIXED_TRANSPORT, None)
 
 
 def cookie_jar(values: dict[str, str], source: str) -> http.cookiejar.CookieJar:
@@ -372,6 +461,7 @@ def save(root: Path, source: str, body: dict) -> dict:
             peach_proxy.client_options(root)
             peach_proxy.save(root, inherited)
         values["network"] = mode
+        _save_solver_choice(source, values, body)
         values.pop("proxy", None)
         _save_api_key(root, source, values, body)
         if body.get("revoke"):
@@ -440,12 +530,14 @@ def describe(root: Path, source: str) -> dict:
     return {"source": source, **coded("label", SOURCES[source]["label"]),
             "login": SOURCES[source]["login"], "accepts_cookie": bool(SOURCES[source].get("cookie")),
             "browser_login": source == "fc2cmadb",
+            "solver_available": bool(SOURCES[source].get("solver_fallback")),
+            "solver_enabled": bool(values.get("solver_enabled")),
             "network": "direct" if values.get("network") == "direct" else "peach",
             "cookie_saved": bool(values.get("cookie") or values.get("cookies_text")),
             **key_status,
             "cooldown_until": until or None,
             # 这台机器上这个来源是不是由本机浏览器过验证：该走浏览器（`wants_browser`）且找得到浏览器。
-            "browser": wants_browser(root, source) and browser_transport.find_browser() is not None}
+            "browser": wants_browser(root, source) and browser_available(root, source)}
 
 
 def source_checks(root: Path, source: str) -> dict:
@@ -699,11 +791,17 @@ class SourceTransport:
         via = self._via(source)
         until, blocks = _state_for(self.root, key, via)
         if until > time.time():
-            raise _paused(source, "coolingDown", until)
+            solver = self._solver_for(source) if via == VIA_HTTP and source and request.method == "GET" else None
+            if solver is None:
+                raise _paused(source, "coolingDown", until)
+            return self._request_solver(source, solver, request, timeout, max_bytes)
         transport_key = "javdb:account" if self._javdb_fallback_request(request) and sends_cookie("javdb") else source
         if transport_key not in self.transports:
             self.transports[transport_key] = self._transport_for(source)
+        if via == VIA_SOLVER:
+            return self._request_solver(source, self.transports[source], request, timeout, max_bytes)
         self.requests += 1
+        request_started = time.monotonic()
         try:
             response = self.transports[transport_key](request, timeout, max_bytes)
         except httpx.TimeoutException:
@@ -718,11 +816,68 @@ class SourceTransport:
         if via == VIA_HTTP and source and SOURCES[source].get("browser_fallback") and _refused(response):
             verified = self._verify_in_browser(source, request, timeout, max_bytes)
             if verified is not None:
-                # HTTP 客户端那条路攒下的账不压到浏览器上：清掉，之后按浏览器那条路重新数。
-                cooldown.unlink(missing_ok=True)
+                # 成功只清除当前路径的冷却。
+                _clear_cooldown(cooldown, VIA_BROWSER)
                 response, via, blocks = verified, VIA_BROWSER, 0
         self.bytes += len(response.body)
+        if via == VIA_HTTP:
+            verified = self._solver_fallback(source, request, response, request_started, timeout, max_bytes)
+            if verified is not None:
+                return verified
         self._record_response(source, request, response, cooldown, blocks, via)
+        return response
+
+    def _solver_fallback(self, source, request, response, started, timeout, max_bytes):
+        if not source or request.method != "GET" or not _solver_needed(source, response):
+            return None
+        solver = self._solver_for(source)
+        if solver is None:
+            return None
+        pause_source(self.root, source, refused=response.status != 429,
+                     retry_after=_rate_limit_until(response.headers.get("retry-after", ""), time.time()) - time.time(),
+                     via=VIA_HTTP)
+        remaining = timeout - (time.monotonic() - started)
+        if remaining <= 0:
+            raise httpx.TimeoutException("Solver fallback timed out")
+        return self._request_solver(source, solver, request, remaining, max_bytes)
+
+    def _request_solver(self, source, solver, request, timeout, max_bytes):
+        """后备请求与固定请求共用预算、冷却、校验和成功固定。"""
+        from .processing_control import checkpoint
+        checkpoint('network')
+        spent = self.exhausted()
+        if spent:
+            raise SourceBudgetExhausted(spent)
+        if self.deadline:
+            timeout = min(timeout, self.deadline - time.monotonic())
+        if self.max_bytes:
+            max_bytes = min(max_bytes, self.max_bytes - self.bytes - 1)
+        until, blocks = _state_for(self.root, source, VIA_SOLVER)
+        if until > time.time():
+            raise _paused(source, "coolingDown", until)
+        replaced = self.transports.get(source)
+        if isinstance(replaced, HttpxTransport):
+            replaced.close()
+        self.transports[source] = solver
+        self.requests += 1
+        try:
+            response = solver(request, timeout, max_bytes)
+        except solver_transport.SolverChallengeUnsolved:
+            pause_source(self.root, source, refused=True, via=VIA_SOLVER)
+            raise SourcePaused("errors.scrapingAccess.solverChallenge") from None
+        self.bytes += len(response.body)
+        if source_for(response.url) != source:
+            raise solver_transport.SolverUnavailable("Solver returned a different source")
+        cooldown = cooldown_path(self.root, source)
+        if _solver_needed(source, response) and response.status not in {403, 429}:
+            pause_source(self.root, source, refused=True, via=VIA_SOLVER)
+            raise SourcePaused("errors.scrapingAccess.solverChallenge")
+        self._record_response(source, request, response, cooldown, blocks, VIA_SOLVER)
+        if response.status == 200:
+            with _LOCK:
+                values = values_for(self.root, source)
+                if values.get("solver_enabled") and solver_url(self.root) == solver.endpoint:
+                    _write_values(self.root, source, {**values, FIXED_TRANSPORT: VIA_SOLVER})
         return response
 
     def _record_response(self, source, request, response, cooldown, blocks, via):
@@ -740,11 +895,11 @@ class SourceTransport:
             # 裸 403 分不清原因：请求太频繁、出口被拦，或贴过的 Cookie（`cf_clearance`）过期都会这样回。
             # 只在这次真带了 Cookie 时把它列为可能之一，没带就不让人去贴；要登录、要过验证各有自己的报错。
             values = values_for(self.root, source)
-            sent = sends_cookie(source) and bool(values.get("cookie") or values.get("cookies_text"))
+            sent = via == VIA_HTTP and sends_cookie(source) and bool(values.get("cookie") or values.get("cookies_text"))
             raise _paused(source, "refusedCookie" if sent else "refused", until)
         if blocks and response.status < 400:
             # 这一趟通了，封已经解除：清掉记录，下次撞上从最短的一档重新起算。
-            cooldown.unlink(missing_ok=True)
+            _clear_cooldown(cooldown, via)
 
     @staticmethod
     def _refuse(source: str | None, url: str, response, cooldown: Path, blocks: int, via: str) -> None:
@@ -791,10 +946,28 @@ class SourceTransport:
 
     def _via(self, source: str | None) -> str:
         """这个来源这次走哪条路。该走浏览器的来源要先选出传输才知道（不发请求、不起进程）。"""
-        if self.allow_browser and source and source not in self.transports and wants_browser(self.root, source):
+        current = self.transports.get(source)
+        if isinstance(current, solver_transport.SolverTransport):
+            configured = self._solver_for(source)
+            if configured is None or configured.endpoint != current.endpoint:
+                self.transports.pop(source)
+                self.transports[source] = self._transport_for(source)
+        if (self.allow_browser and source and source not in self.transports
+                and (wants_browser(self.root, source) or values_for(self.root, source).get(FIXED_TRANSPORT) == VIA_SOLVER)):
             self.transports[source] = self._transport_for(source)
         transport = self.transports.get(source)
+        if isinstance(transport, solver_transport.SolverTransport):
+            return VIA_SOLVER
         return VIA_BROWSER if isinstance(transport, browser_transport.BrowserTransport) else VIA_HTTP
+
+    def _solver_for(self, source: str):
+        if not self.allow_browser or not SOURCES[source].get("solver_fallback"):
+            return None
+        if not values_for(self.root, source).get("solver_enabled") or not solver_url(self.root):
+            return None
+        if self._browser_for(source) is not None:
+            return None
+        return solver_transport.SolverTransport(solver_url(self.root))
 
     def _verify_in_browser(self, source: str, request: HttpRequest, timeout: float, max_bytes: int):
         """HTTP 客户端被拦后，由本机浏览器取同一页验证。
@@ -844,6 +1017,9 @@ class SourceTransport:
             browser = self._browser_for(source)
             if browser is not None:
                 return browser
+        if (self.allow_browser and source and values_for(self.root, source).get(FIXED_TRANSPORT) == VIA_SOLVER
+                and (solver := self._solver_for(source)) is not None):
+            return solver
         if source:
             client = client_for(self.root, source, session=sends_cookie(source), follow_redirects=False)
         else:

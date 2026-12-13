@@ -1951,6 +1951,9 @@
       "indexersChanged": "Indexer settings have changed. Refresh and try again."
     },
     "scrapingAccess": {
+      "solverUrlInvalid": "Enter the full HTTP(S) service URL without credentials or query parameters.",
+      "solverChallenge": "The solver could not complete source verification. This route is paused; check the service and retry later.",
+      "solverSettingInvalid": "This source does not support that solver setting.",
       "browserUnavailable": "This deployment has no supported scraping browser. Configure credentials for supported sources in Sources.",
       "unknownSource": "Unknown fetch source",
       "cookieFileFormat": "Cookie file must be in Netscape text format",
@@ -4599,6 +4602,7 @@
       "proxyWithCredentials": "The browser cannot use a proxy that requires authentication. Check the connection settings or configure credentials manually."
     },
     "sourceChecks": {
+      "solverUnavailable": "The solver service could not fetch the page. Check its address and status.",
       "sampleMatched": "Sample {{code}} was retrieved and matched.",
       "sampleMissing": "Sample {{code}} was not found. Check whether lookup is available for this source.",
       "sampleIncomplete": "The identity or title of sample {{code}} could not be verified.",
@@ -4639,7 +4643,8 @@
     },
     "scrapingAccess": {
       "makers": "Studio sites",
-      "unreachable": "Can't connect to the source. Check its network settings"
+      "unreachable": "Can't connect to the source. Check its network settings",
+      "solverTraffic": "The solver's remote browser traffic cannot be measured"
     },
     "feeds": {
       "kind": {

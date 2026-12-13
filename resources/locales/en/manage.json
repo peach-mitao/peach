@@ -937,6 +937,10 @@
     "skipping": "Skipping…"
   },
   "sourceSettings": {
+    "solver": "Solver service",
+    "solverHelp": "Use the configured service when requests are blocked and the local browser is unavailable.",
+    "solverOff": "Off",
+    "solverOn": "On",
     "sampleMatched": "Sample lookup passed",
     "sampleFailed": "Sample lookup failed",
     "browserVerification": "The browser on the computer running Peach completes human verification automatically and opens a window when a click is needed. No cookie required.",

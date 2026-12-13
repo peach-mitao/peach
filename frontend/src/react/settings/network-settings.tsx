@@ -3,6 +3,8 @@ import { useState, type FormEvent } from 'react';
 
 import { SettingsRow } from '@/components/application/settings/settings-rows';
 import { Button } from '@/components/base/buttons/button';
+import { Input } from '@/components/base/input/input';
+import { useQuery } from '@tanstack/react-query';
 
 import { apiSend } from '../../api';
 import { serverLabel } from '../../core/server-text';
@@ -20,6 +22,11 @@ import { ErrorText, Footer, Rows, Section, Stack } from './section';
 import { busyProps, useAction } from './use-action';
 import { t } from '../../i18n';
 import { useFieldValidation } from './field-validation';
+import { SCRAPING_KEY, SCRAPING_SETTINGS_URL, fetchSources } from '../scraping/scraping';
+import { queryClient } from '../query';
+import { QueryErrorNote } from '../components/query-error-note';
+import { solverSkeleton } from '../../configuration-skeleton';
+import { SectionSkeleton } from './section';
 
 export function NetworkSettings({ data, receipt, issues }: ConfigurationGroupProps) {
   /* 远程访问要求先设访问密码：访问方式跟着密码卡的保存结果走，关掉密码时服务端也会顺手停掉隧道。 */
@@ -42,9 +49,36 @@ export function NetworkSettings({ data, receipt, issues }: ConfigurationGroupPro
         data.tunnel && { id: 'network-tunnel', label: t('settings:remoteAccess.title'),
           content: <TunnelSettings revision={data.revision} initial={data.tunnel} receipt={receipt} blocked={tunnelBlocked} /> },
         data.peach_proxy && { id: 'peachProxy', label: t('settings:peachProxy.title'), content: <PeachProxy initial={data.peach_proxy} receipt={receipt} /> },
+        { id: 'solver', label: t('settings:solver.title'), content: <SolverSettings receipt={receipt} /> },
       ]} />
     </>
   );
+}
+
+export function SolverSettings({ receipt }: { receipt(message: string): void }) {
+  const query = useQuery({ queryKey: SCRAPING_KEY, queryFn: ({ signal }) => fetchSources(signal) });
+  if (query.error) return <QueryErrorNote titleKey="settings:solver.loadFailed" query={query} />;
+  return query.data ? <SolverForm initial={query.data.solver_url ?? ''} receipt={receipt} />
+    : <SectionSkeleton label={t('settings:solver.title')} html={solverSkeleton} />;
+}
+
+function SolverForm({ initial, receipt }: { initial: string; receipt(message: string): void }) {
+  const [url, setUrl] = useState(initial);
+  const action = useAction();
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void action.run('save', (signal) => apiSend(SCRAPING_SETTINGS_URL, { solver_url: url }, 'POST', signal), () => {
+      void queryClient.invalidateQueries({ queryKey: SCRAPING_KEY });
+      receipt(t('settings:shared.settingsSaved'));
+    });
+  };
+  return <Section title={t('settings:solver.title')} onSubmit={submit}>
+    <Stack><p className="text-body-2-regular text-text-secondary">{t('settings:solver.help')}</p>
+      <Input label={t('settings:solver.url')} value={url} onChange={setUrl} isDisabled={Boolean(action.busy)} placeholder="http://flaresolverr:8191/v1" />
+      {action.error ? <ErrorText>{action.error}</ErrorText> : null}
+    </Stack>
+    <Footer><Button type="submit" {...busyProps(action.busy === 'save')}>{t('settings:shared.saveSettings')}</Button></Footer>
+  </Section>;
 }
 
 export function PeachProxy({ initial, receipt }: { initial: PeachProxyState; receipt(message: string): void }) {

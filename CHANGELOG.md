@@ -20,6 +20,8 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ### Added / 新增
 
+- **Sourcing**: Optionally use a self-hosted solver for selected sources when no local browser is available (#608). / **采集**：本机浏览器不可用时，可为指定来源配置自建过盾服务（#608）。
+
 - **Settings**: Forgot the access password? Sign in with the access token, then use it as the current password to set a new one (#1019). / **配置**：忘记访问密码时可用访问口令登录，再以口令代替当前密码设置新密码（#1019）。
 - **Settings**: Send magnets to Transmission or aria2 and keep seeding after import; setup can read settings from a local BT client (#556). / **配置**：可将磁力交给 Transmission 或 aria2，入库后继续做种，首次设置可读取同机 BT 客户端配置（#556）。
 - **Settings**: Connect the userscript from Peach to look up your library, then choose a cloud or local download destination independently (#1010). / **配置**：在 Peach 中连接此浏览器即可查询馆藏，可单独选择网盘或本地下载渠道（#1010）。

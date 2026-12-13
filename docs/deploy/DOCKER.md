@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/deploy/DOCKER.md sha256:5d76f5c9ba8c -->
+<!-- translated-from: docs/zh-CN/deploy/DOCKER.md sha256:ac236fb113b3 -->
 
 # Docker deployment
 
@@ -347,6 +347,25 @@ What the folder picker does:
 The data directory and media folders are handled separately. Where the Docker data volume lives is decided by the host's container configuration. The web app only explains it and doesn't offer a migration option inside the container; see [Migrate the data directory](#migrate-the-data-directory).
 
 ## Check metadata sources and cover connections after installation
+
+### Optional FlareSolverr-compatible service
+
+Without a usable local browser, you can run a trusted FlareSolverr-compatible service on the same Compose network. It is optional and needs no published host port. Add this under your existing Compose `services`; the deployer maintains the image version:
+
+```yaml
+  flaresolverr:
+    image: ghcr.io/flaresolverr/flaresolverr:v3.5.0
+    restart: unless-stopped
+    environment:
+      LOG_LEVEL: warning
+      NO_PROXY: localhost,127.0.0.1
+```
+
+Start the service, enter `http://flaresolverr:8191/v1` under Settings → Network and access → Solver service, then enable and save the solver option for FC2PPV-DB, JAVten or みんなのAV under Sources and credentials. A usable local browser remains preferred. The service is tried after an HTTP refusal; successful sources continue fetching through it.
+
+The service manages its own network connection and browser session. Configure any required proxy using that service's documentation; Peach does not forward its proxy, login cookies or authorization headers. FC2PPV-DB receives only the site's fixed age confirmation marker. Verification failures may still cause a cooldown; access is not guaranteed. Clear the URL to disable the global fallback, or turn off an individual source. Existing media and source credentials are preserved. Command-line batch preflight does not start the service browser; individual page checks and actual fetching can use the fallback.
+
+### Check sources
 
 After you complete first-time setup or save a proxy or source cookies, open **Manage > Library tools > Sources** and click **Check all** under **Connection check**. The check runs in the background, and the page shows how many sources have been checked. Leaving the page doesn't stop it; when you come back, you still see the last results, and **Tasks** also keeps a record of the run.
 
