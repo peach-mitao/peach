@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/adr/README.md sha256:39de0006b787 -->
+<!-- translated-from: docs/zh-CN/adr/README.md sha256:486c1a6b4d33 -->
 
 # Architecture decision records (ADR)
 
@@ -163,6 +163,7 @@ Each ADR belongs to exactly one group. The "Relations" column only lists superse
 | [0059](0059-dmm-graphql-backs-up-r18dev-on-the-censored-chain.md) | DMM's GraphQL catalog backs up r18.dev on the censored chain | Accepted | Censored videos ask DMM's GraphQL catalog for metadata after r18.dev. | Revises 0048 |
 | [0060](0060-fc2-archives-behind-cloudflare-take-the-browser-cookie.md) | The FC2 chain adds FC2PPV-DB and JAVten, and sites behind Cloudflare get in with the browser's cookies | Accepted | The FC2 source chain adds FC2PPV-DB and JAVten, and sites behind Cloudflare borrow the browser's cookies. | Revises 0043; revised by 0065 |
 | [0065](0065-cloudflare-sources-load-in-the-local-browser.md) | Sources behind Cloudflare are opened in the local browser, which passes the challenge itself | Accepted | Sources behind Cloudflare are opened in a local Chromium-based browser, which passes the challenge on its own. | Revises 0060; revised by 0171 |
+| [0193](0193-optional-solver-fallback.md) | Optional solver fallback without a browser | Accepted | Selected sources may use a self-hosted service as a fallback. | Revises 0065 |
 | [0100](0100-censored-javdb-content-tags.md) | Censored content tags prefer JavDB | Accepted | Content tags for censored videos prefer JavDB's original terms. | — |
 | [0107](0107-cover-quality-and-javdb-evidence.md) | Official HD covers come first, and JavDB images are only review evidence | Accepted | Covers prefer official HD images; JavDB images are only review evidence and are never used as the actual cover. | — |
 | [0133](0133-short-serial-and-korean-mib-prefix-provenance.md) | Register letter prefixes where short and zero-padded numbers coexist, and check MIB prefixes by source | Accepted | Letter prefixes where the short and zero-padded numbers are two different videos are registered separately, and MIB prefixes are checked by source. | — |

@@ -1907,6 +1907,12 @@
     "requestsHelp": "How much one scan-and-fetch run asks of online sources; it stops at whichever limit comes first and the next run picks up the rest.",
     "saved": "Per-run fetch limits saved"
   },
+  "solver": {
+    "loadFailed": "Solver settings could not be loaded",
+    "title": "Solver service",
+    "url": "Full service API URL",
+    "help": "Optional. Leave empty to disable, then enable individual sources on the sources page. The service fetches pages itself, without the Peach proxy or saved login cookies. Use the full URL of a trusted local service, for example ending in /v1."
+  },
   "scrapingBrowser": {
     "headless": "No window",
     "mode": "Background scraping browser",

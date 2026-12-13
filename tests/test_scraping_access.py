@@ -21,6 +21,249 @@ from peach.web_scraping import q_scraping, w_scraping_check
 from peach import peach_proxy
 
 
+class SolverTransportTests(unittest.TestCase):
+    def test_only_opted_in_single_source_checks_allow_solver_startup_time(self):
+        from peach.scraping_access import save_solver_url, SourcePaused
+        from peach.source_checks import _page_timeout, _connection_failure, PAGE
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            save_solver_url(root, 'http://solver:8191/v1')
+            self.assertEqual(_page_timeout(root, 'javten', False), 10)
+            save(root, 'javten', {'solver_enabled': True})
+            with patch('peach.source_checks.browser_available', return_value=False):
+                self.assertEqual(_page_timeout(root, 'javten', False), 60)
+                self.assertEqual(_page_timeout(root, 'javten', True), 10)
+            with patch('peach.source_checks.browser_available', return_value=True):
+                self.assertEqual(_page_timeout(root, 'javten', False), 10)
+        failure = _connection_failure(SourcePaused('errors.scrapingAccess.solverChallenge'), PAGE)
+        self.assertEqual(failure['reason'], 'solver_challenge')
+        self.assertEqual(failure['message_code'], 'errors.scrapingAccess.solverChallenge')
+
+    def test_settings_roundtrip_and_disable_leave_other_credentials_untouched(self):
+        from peach.web_scraping import w_scraping_settings
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            contract = SimpleNamespace(follow_secrets_root=root)
+            save(root, 'javten', {'cookie': 'fixture=session'})
+            w_scraping_settings(contract, {'solver_url': 'http://solver:8191/custom'})
+            save(root, 'javten', {'solver_enabled': True})
+            self.assertEqual(q_scraping(contract, {})['solver_url'], 'http://solver:8191/custom')
+            with self.assertRaises(ValueError):
+                w_scraping_settings(contract, {'solver_url': 'http://secret:password@solver/v1'})
+            w_scraping_settings(contract, {'solver_url': ''})
+            self.assertEqual(q_scraping(contract, {})['solver_url'], '')
+            self.assertEqual(values_for(root, 'javten')['cookie'], 'fixture=session')
+            with patch('peach.browser_transport.find_browser', return_value=None):
+                self.assertIsNone(SourceTransport(root)._solver_for('javten'))
+
+    def test_fallback_consumes_request_budget_before_contacting_solver(self):
+        from peach.scraping_access import save_solver_url, SourceBudgetExhausted
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            save_solver_url(root, 'http://solver:8191/v1')
+            save(root, 'javten', {'solver_enabled': True})
+            transport = SourceTransport(root, max_requests=1)
+            transport.transports['javten'] = lambda *_: HttpResponse(403, {}, b'blocked')
+            with patch.object(transport, '_browser_for', return_value=None), \
+                    patch('peach.solver_transport.SolverTransport.__call__') as solver:
+                with self.assertRaises(SourceBudgetExhausted):
+                    transport(HttpRequest('GET', 'https://javten.com/', {}), 3, 1024)
+                solver.assert_not_called()
+            self.assertEqual(transport.requests, 1)
+            self.assertEqual(transport.bytes, len(b'blocked'))
+
+    def test_solver_rate_limit_preserves_retry_after_and_cools_only_solver(self):
+        from peach.scraping_access import save_solver_url, SourcePaused, _state_for
+        from peach.solver_transport import SolverTransport
+        response = SolverTransport._response({'status': 'ok', 'solution': {
+            'status': 429, 'url': 'https://javten.com/', 'response': '',
+            'headers': {'Retry-After': '120', 'Set-Cookie': 'private=secret'}}}, 200, 1024)
+        self.assertEqual(response.headers.get('retry-after'), '120')
+        self.assertNotIn('Set-Cookie', response.headers)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            save_solver_url(root, 'http://solver:8191/v1')
+            save(root, 'javten', {'solver_enabled': True})
+            transport = SourceTransport(root)
+            transport.transports['javten'] = lambda *_: HttpResponse(403, {}, b'blocked')
+            with patch.object(transport, '_browser_for', return_value=None), \
+                    patch('peach.solver_transport.SolverTransport.__call__', return_value=response):
+                with self.assertRaises(SourcePaused):
+                    transport(HttpRequest('GET', 'https://javten.com/', {}), 3, 1024)
+            self.assertAlmostEqual(_state_for(root, 'javten', 'solver')[0] - time.time(), 120, delta=2)
+            self.assertEqual(_state_for(root, 'javten', 'http')[1], 1)
+
+    def test_solver_challenge_timeout_has_no_local_browser_instruction(self):
+        from peach.solver_transport import SolverTransport, SolverChallengeUnsolved
+        from peach.scraping_access import save_solver_url, SourcePaused, _state_for
+        with self.assertRaises(SolverChallengeUnsolved):
+            SolverTransport._response({'status': 'error', 'message':
+                'Error: Error solving the challenge. Timeout after 60.0 seconds.'}, 500, 1024)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            save_solver_url(root, 'http://solver:8191/v1')
+            save(root, 'javten', {'solver_enabled': True})
+            transport = SourceTransport(root)
+            transport.transports['javten'] = lambda *_: HttpResponse(403, {}, b'blocked')
+            with patch.object(transport, '_browser_for', return_value=None), \
+                    patch('peach.solver_transport.SolverTransport.__call__', side_effect=SolverChallengeUnsolved):
+                with self.assertRaises(SourcePaused) as failure:
+                    transport(HttpRequest('GET', 'https://javten.com/', {}), 3, 1024)
+            self.assertEqual(failure.exception.code, 'errors.scrapingAccess.solverChallenge')
+            self.assertEqual(_state_for(root, 'javten', 'solver')[1], 1)
+
+    def test_real_local_http_service_receives_fc2_age_marker(self):
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from peach.solver_transport import SolverTransport
+        seen = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                seen.append((self.path, json.loads(self.rfile.read(int(self.headers['Content-Length'])))))
+                payload = json.dumps({'status': 'ok', 'solution': {'status': 200,
+                    'url': 'https://fc2ppv-db.com/ja/videos/1', 'response': '<h1>fixture</h1>'}}).encode()
+                self.send_response(200)
+                self.send_header('Content-Length', str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+            def log_message(self, *_args):
+                pass
+
+        server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            result = SolverTransport(f'http://127.0.0.1:{server.server_port}/custom/v1')(
+                HttpRequest('GET', 'https://fc2ppv-db.com/ja/videos/1', {'Cookie': 'private=secret'}), 3, 4096)
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join()
+        self.assertEqual(result.body, b'<h1>fixture</h1>')
+        self.assertEqual(seen[0][0], '/custom/v1')
+        self.assertEqual(seen[0][1]['cookies'], [{'name': 'age-verified', 'value': 'true'}])
+        self.assertNotIn('private=secret', str(seen))
+
+    def test_solver_does_not_override_an_available_browser(self):
+        from peach.scraping_access import save_solver_url
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            save_solver_url(root, 'http://solver:8191/v1')
+            save(root, 'javten', {'solver_enabled': True})
+            transport = SourceTransport(root)
+            with patch.object(transport, '_browser_for', return_value=object()), \
+                    patch('peach.solver_transport.SolverTransport') as solver:
+                self.assertIsNone(transport._solver_for('javten'))
+                solver.assert_not_called()
+
+    def test_solver_failure_is_not_recorded_as_a_site_refusal(self):
+        from peach.scraping_access import save_solver_url
+        from peach.solver_transport import SolverUnavailable
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            save_solver_url(root, 'http://solver:8191/v1')
+            save(root, 'javten', {'solver_enabled': True})
+            transport = SourceTransport(root)
+            transport.transports['javten'] = lambda *_: HttpResponse(403, {}, b'blocked')
+            with patch.object(transport, '_browser_for', return_value=None), \
+                    patch('peach.solver_transport.SolverTransport.__call__', side_effect=SolverUnavailable('offline')):
+                with self.assertRaises(SolverUnavailable):
+                    transport(HttpRequest('GET', 'https://javten.com/search', {}), 3, 1024)
+            from peach.scraping_access import _state_for
+            self.assertEqual(_state_for(root, 'javten', 'http')[1], 1)
+            self.assertEqual(_state_for(root, 'javten', 'solver'), (0, 0))
+
+    def test_http_cooldown_does_not_block_configured_solver(self):
+        from peach.scraping_access import _pause, cooldown_path, save_solver_url
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            save_solver_url(root, 'http://solver:8191/v1')
+            save(root, 'javten', {'solver_enabled': True})
+            _pause(cooldown_path(root, 'javten'), time.time() + 600, 2, 'http')
+            transport = SourceTransport(root)
+            page = HttpResponse(200, {}, b'page', 'https://javten.com/search')
+            with patch.object(transport, '_browser_for', return_value=None), \
+                    patch('peach.solver_transport.SolverTransport.__call__', return_value=page):
+                self.assertEqual(transport(HttpRequest('GET', 'https://javten.com/search', {}), 3, 1024), page)
+
+    def test_fc2_age_confirmation_is_a_fixed_noncredential_cookie(self):
+        from peach.solver_transport import SolverTransport
+        sent = []
+        def receive(request):
+            sent.append(json.loads(request.content))
+            return httpx.Response(200, json={'status': 'ok', 'solution': {
+                'status': 200, 'url': 'https://fc2ppv-db.com/ja/videos/1', 'response': '<h1>ok</h1>'}})
+        client = httpx.Client(transport=httpx.MockTransport(receive))
+        with patch('peach.solver_transport.httpx.Client', return_value=client):
+            SolverTransport('http://solver:8191/v1')(
+                HttpRequest('GET', 'https://fc2ppv-db.com/ja/videos/1', {'Cookie': 'private=secret'}), 5, 4096)
+        self.assertEqual(sent[0]['cookies'], [{'name': 'age-verified', 'value': 'true'}])
+        self.assertNotIn('private=secret', str(sent))
+
+    def test_solver_is_opt_in_and_used_only_after_http_refusal_without_browser(self):
+        from peach.scraping_access import save_solver_url, values_for
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            save_solver_url(root, 'http://solver:8191/v1')
+            save(root, 'javten', {'solver_enabled': True})
+            transport = SourceTransport(root)
+            page = HttpResponse(200, {}, b'page', 'https://javten.com/search')
+            transport.transports['javten'] = lambda *_: HttpResponse(403, {}, b'blocked')
+            with patch.object(transport, '_browser_for', return_value=None), \
+                    patch('peach.solver_transport.SolverTransport.__call__', return_value=page) as solver:
+                self.assertEqual(transport(HttpRequest('GET', 'https://javten.com/search', {}), 3, 1024), page)
+                self.assertEqual(transport(HttpRequest('GET', 'https://javten.com/search', {}), 3, 1024), page)
+            self.assertEqual(solver.call_count, 2)
+            self.assertEqual(values_for(root, 'javten')['transport'], 'solver')
+            save(root, 'javten', {'solver_enabled': False})
+            self.assertNotIn('solver_enabled', values_for(root, 'javten'))
+            self.assertNotIn('transport', values_for(root, 'javten'))
+
+    def test_cooldowns_do_not_erase_other_routes(self):
+        from peach.scraping_access import _pause, _state_for, cooldown_path
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            file = cooldown_path(root, 'javten')
+            for index, via in enumerate(('http', 'browser', 'solver'), 1):
+                _pause(file, time.time() + 100 * index, index, via)
+            for index, via in enumerate(('http', 'browser', 'solver'), 1):
+                self.assertEqual(_state_for(root, 'javten', via)[1], index)
+
+    def test_solver_protocol_never_forwards_headers_or_proxy(self):
+        from peach.solver_transport import SolverTransport
+        requests = []
+
+        def receive(request):
+            requests.append(request)
+            return httpx.Response(200, json={"status": "ok", "solution": {
+                "status": 200, "url": "https://javten.com/final", "response": "你好abcdef"}})
+
+        client = httpx.Client(transport=httpx.MockTransport(receive))
+        with patch('peach.solver_transport.httpx.Client', return_value=client) as factory:
+            result = SolverTransport('http://solver:8191/v1')(
+                HttpRequest('GET', 'https://javten.com/item', {'Cookie': 'secret', 'Authorization': 'secret'}), 5, 7)
+        self.assertEqual(result.status, 200)
+        self.assertEqual(result.url, 'https://javten.com/final')
+        self.assertEqual(result.body, '你好ab'.encode()[:8])
+        self.assertEqual(json.loads(requests[0].content), {
+            'cmd': 'request.get', 'url': 'https://javten.com/item', 'maxTimeout': 5000})
+        self.assertNotIn('secret', str(requests[0].headers))
+        self.assertFalse(factory.call_args.kwargs['trust_env'])
+
+    def test_invalid_endpoints_and_service_failure_are_rejected(self):
+        from peach.solver_transport import SolverTransport, SolverUnavailable, valid_endpoint
+        for endpoint in ('http://user:password@solver/v1', 'http://solver/v1?token=x',
+                         'ftp://solver/v1', 'http://solver:99999/v1'):
+            self.assertFalse(valid_endpoint(endpoint), endpoint)
+        client = httpx.Client(transport=httpx.MockTransport(lambda _: httpx.Response(200, json={'status': 'error'})))
+        with patch('peach.solver_transport.httpx.Client', return_value=client):
+            with self.assertRaises(SolverUnavailable):
+                SolverTransport('http://solver:8191/v1')(HttpRequest('GET', 'https://javten.com/', {}), 2, 1024)
+        with self.assertRaises(SolverUnavailable):
+            SolverTransport('http://solver:8191/v1')(HttpRequest('POST', 'https://javten.com/', {}), 2, 1024)
+
+
 class ScrapingAccessTests(unittest.TestCase):
     def test_stashdb_key_is_write_only_on_source_settings(self):
         from peach.scraping_access import describe, save, values_for
@@ -642,7 +885,7 @@ class ScrapingAccessTests(unittest.TestCase):
         from peach.user_agent import USER_AGENT
         shown = save(self.root, "fc2ppvdb", {"cookie": "cf_clearance=abc"})
         self.assertEqual(set(shown), {"source", "label", "login", "accepts_cookie", "network", "cookie_saved",
-                                      "browser", "browser_login", "cooldown_until"})
+                                      "browser", "browser_login", "cooldown_until", "solver_available", "solver_enabled"})
         self.assertFalse(shown["browser_login"])
         self.assertTrue(shown["cookie_saved"])
         self.assertFalse(shown["browser"], "没有浏览器的机器上这张卡照旧收 Cookie")
@@ -712,7 +955,7 @@ class ScrapingAccessTests(unittest.TestCase):
         self.assertFalse(cooldown.exists(), "浏览器断了是连接问题，不记来源的账")
 
     def test_a_pause_earned_on_the_direct_path_does_not_hold_back_the_browser(self):
-        """直连 403 攒下的冷却不压到浏览器那条路上：换了路就作废，浏览器撞验证没过从第一档重新数。"""
+        """直连和浏览器的冷却各自保留，不压到另一条路上。"""
         from peach import browser_transport
         from peach.scraping_access import FIRST_BLOCKED_PAUSE, SourcePaused
 
@@ -738,7 +981,7 @@ class ScrapingAccessTests(unittest.TestCase):
         opened = SourceTransport(self.root)
         opened.transports["fc2ppvdb"] = FakeBrowser(lambda request: HttpResponse(200, {}, b"page", request.url))
         self.assertEqual(opened(request, 1, 100).status, 200, "直连那一小时的冷却不拦浏览器")
-        self.assertFalse(cooldown.exists())
+        self.assertTrue(cooldown.exists())
 
         def unsolved(request):
             raise browser_transport.ChallengeUnsolved("fc2ppv-db.com 的人机验证在 160 秒内没有通过")
@@ -754,11 +997,11 @@ class ScrapingAccessTests(unittest.TestCase):
         with self.assertRaises(SourcePaused):
             challenged(request, 1, 100)
 
-        # 浏览器那条路写下的冷却，回到直连时同样作废：直连会被按自己的账重新判。
+        # 浏览器的冷却不妨碍直连；直连成功也不能清除浏览器的冷却。
         direct = SourceTransport(self.root)
         direct.transports["fc2ppvdb"] = lambda *args: HttpResponse(200, {}, b"page")
         self.assertEqual(direct(request, 1, 100).status, 200)
-        self.assertFalse(cooldown.exists())
+        self.assertEqual(json.loads(cooldown.read_text(encoding="utf-8"))["via"], "browser")
 
     def test_the_javdb_account_cookie_rides_only_on_requests_the_user_opened(self):
         """后台任务匿名取 JavDB，用户点开的页面才带登录账号；JavBus 年龄门的会话照带。"""
@@ -1086,7 +1329,9 @@ class BrowserFallbackTests(unittest.TestCase):
         self.assertEqual(len(http_calls), 1)
         self.assertEqual(browser.calls, [self.SEARCH, self.SEARCH])
         self.assertTrue(fixed_to_browser(self.root, "minnano-av"))
-        self.assertFalse(self.cooldown.exists(), "HTTP 客户端攒下的六次拒绝不压到浏览器上")
+        from peach.scraping_access import _state_for
+        self.assertEqual(_state_for(self.root, 'minnano-av', 'http')[1], 6)
+        self.assertEqual(_state_for(self.root, 'minnano-av', 'browser'), (0, 0))
 
         later = SourceTransport(self.root)
         with patch("peach.browser_transport.shared", return_value=browser), \

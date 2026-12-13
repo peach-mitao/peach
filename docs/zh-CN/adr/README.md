@@ -163,6 +163,7 @@ ADR 是历史记录：合入后正文保持原样，后来的变化由新的 ADR
 | [0059](0059-dmm-graphql-backs-up-r18dev-on-the-censored-chain.md) | DMM 的 GraphQL 目录在有码链上给 r18.dev 兜底 | 已采纳 | 有码作品在 r18.dev 之后问 DMM 的 GraphQL 目录补资料。 | 修订 0048 |
 | [0060](0060-fc2-archives-behind-cloudflare-take-the-browser-cookie.md) | FC2 链接上 FC2PPV-DB 与 JAVten，Cloudflare 后面的站用浏览器的 Cookie 进 | 已采纳 | FC2 来源链加入 FC2PPV-DB 与 JAVten，在 Cloudflare 后面的站借用浏览器的 Cookie。 | 修订 0043；被 0065 修订 |
 | [0065](0065-cloudflare-sources-load-in-the-local-browser.md) | Cloudflare 后面的来源由本机浏览器打开，验证由浏览器自己过 | 已采纳 | Cloudflare 后面的来源由本机 Chromium 系浏览器打开，验证由浏览器自己通过。 | 修订 0060；被 0171 修订 |
+| [0193](0193-optional-solver-fallback.md) | 无浏览器环境的可选过盾服务 | 已采纳 | 指定来源可使用用户自建服务后备。 | 修订 0065 |
 | [0100](0100-censored-javdb-content-tags.md) | 有码内容标签优先 JavDB | 已采纳 | 有码作品的内容标签优先采用 JavDB 的原词。 | — |
 | [0107](0107-cover-quality-and-javdb-evidence.md) | 官方高清封面优先，JavDB 图片仅作复核证据 | 已采纳 | 封面优先用官方高清图，JavDB 的图片只作复核证据，不作正式封面。 | — |
 | [0133](0133-short-serial-and-korean-mib-prefix-provenance.md) | 登记短号与补零号并存的字母段，按来源核对 MIB 前缀 | 已采纳 | 短号与补零号是两部片的字母段单独登记，MIB 前缀按来源核对。 | — |

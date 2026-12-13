@@ -856,6 +856,10 @@
     "skipping": "正在跳过"
   },
   "sourceSettings": {
+    "solver": "过盾服务",
+    "solverHelp": "请求被拦且本机浏览器不可用时使用已配置的服务。",
+    "solverOff": "关闭",
+    "solverOn": "开启",
     "sampleMatched": "样本查询成功",
     "sampleFailed": "样本查询未通过",
     "browserVerification": "运行 Peach 的电脑上的浏览器会自动完成人机验证，需要点击时弹出窗口；不需要 Cookie。",

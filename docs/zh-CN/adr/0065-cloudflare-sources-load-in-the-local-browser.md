@@ -6,6 +6,7 @@
 - 日期：2026-09-25
 - 修订：[ADR-0060](0060-fc2-archives-behind-cloudflare-take-the-browser-cookie.md)（第五条「UA 走整站、Cookie 由用户贴」与「后果」第二条「自动过验证不做」）
 - 被修订：[ADR-0171](0171-scraping-browser-window-or-headless.md)（第二条的上屏与「不用无头模式」、「后果」第三条：窗口不再自己上屏，另有无窗口模式可选）
+- 被修订：[ADR-0193](0193-optional-solver-fallback.md)（无浏览器时允许用户显式配置服务后备）
 - 依据：ADR-0060 的实测（两站只认浏览器过完验证发下的 `cf_clearance`）、`peach-reuse-first`（OpenAver 的做法作参照）
 - 关系：修订 [开发约定](../../../AGENTS.md) 「被 Cloudflare 拦的站一律放弃」那一条
 

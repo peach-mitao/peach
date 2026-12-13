@@ -12,13 +12,14 @@ from .catalog_rules import same_release_code
 from .jav_cover_fetch import DeadlineExceeded
 from .scraping_access import (
     JAVDB_WEB_HOSTS, KEY_SOURCES, SOURCES, SourcePaused, SourceRefused, SourceTransport,
-    record_source_check, values_for, with_account,
+    record_source_check, values_for, with_account, solver_url, browser_available,
 )
 from .sources.base import FailureReason, Session, SourceFailure
 from .sources.dmm import DmmSource
 from .sources.javbus import JavBusSource
 from . import western_catalog
 from .user_messages import UserValueError
+from .solver_transport import SolverUnavailable
 
 MOBILE_BROADBAND_HINT_CODE = "labels.sourceChecks.mobileBroadbandHint"
 #: 那句提示按 zh-CN 渲染的原文，封面比较的报错与测试按它核对。
@@ -51,7 +52,11 @@ def _connection_failure(exc, target, source=""):
         return {"ok": False, "kind": "auth", "reason": exc.reason,
                 "message": f"{exc.message}。", "message_code": exc.code, "message_params": dict(exc.params),
                 "error_type": type(exc).__name__}
-    if isinstance(exc, SourcePaused):
+    if isinstance(exc, SolverUnavailable):
+        detail, message = "solver", Said("labels.sourceChecks.solverUnavailable")
+    elif isinstance(exc, SourcePaused) and exc.code == 'errors.scrapingAccess.solverChallenge':
+        detail, message = "solver_challenge", Said(exc.code)
+    elif isinstance(exc, SourcePaused):
         detail, message = "cooldown", Said("labels.sourceChecks.cooldown")
     elif isinstance(exc, httpx.ProxyError):
         detail, message = "proxy", Said("labels.sourceChecks.proxy")
@@ -251,6 +256,15 @@ def _source_response(result, response, url, target):
         result.update(coded("message", _connection_message(detail, reason)))
 
 
+def _page_timeout(root, source, preflight):
+    """单来源服务检查留出浏览器启动时间；批量预检仍使用短预算。"""
+    if (not preflight and SOURCES[source].get('solver_fallback')
+            and values_for(root, source).get('solver_enabled') and solver_url(root)
+            and not browser_available(root, source)):
+        return 60
+    return 10
+
+
 def check_source(secrets_root, source, *, preflight=False, lookup=False, targets=None):
     """复用来源连接与图片 CDN 判据；安装检查只使用有界 HTTP 请求。"""
     if source not in SOURCES:
@@ -275,7 +289,7 @@ def check_source(secrets_root, source, *, preflight=False, lookup=False, targets
                 probe = PAGE_PROBES.get(source) if target == PAGE else None
                 request = probe() if probe else HttpRequest("GET", url, {"Range": "bytes=0-65535"})
                 url = request.url
-                response = transport(request, 10, 65536)
+                response = transport(request, _page_timeout(secrets_root, source, preflight), 65536)
                 _source_response(result, response, url, target)
             except Exception as exc:
                 result.update(_connection_failure(exc, target, source))

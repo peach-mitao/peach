@@ -1,4 +1,4 @@
-<!-- translated-from: docs/zh-CN/adr/0065-cloudflare-sources-load-in-the-local-browser.md sha256:970580d13ed6 -->
+<!-- translated-from: docs/zh-CN/adr/0065-cloudflare-sources-load-in-the-local-browser.md sha256:972457ad772d -->
 
 # ADR-0065: Sources behind Cloudflare are opened in the local browser, which passes the challenge itself
 
@@ -6,6 +6,7 @@
 
 - Status: Accepted
 - Date: 2026-09-25
+- Revised by: [ADR-0193](0193-optional-solver-fallback.md) (optional explicitly configured fallback when no browser is available)
 - Revises: [ADR-0060](0060-fc2-archives-behind-cloudflare-take-the-browser-cookie.md) (point 5, "the UA applies to the whole site, and the user pastes the cookie", and the second point under "Consequences", "passing the challenge automatically isn't done")
 - Revised by: [ADR-0171](0171-scraping-browser-window-or-headless.md) (bringing the window on screen and "no headless mode" in point 2, and the third point under "Consequences": the window no longer comes on screen by itself, and a windowless mode is available)
 - Basis: the measurements in ADR-0060 (both sites only accept the `cf_clearance` issued after a browser passes the challenge), `peach-reuse-first` (OpenAver's approach as a reference)

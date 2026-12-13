@@ -15,7 +15,7 @@ import type {
 } from '../../src/react/scraping/scraping';
 
 import {
-  buttonNamed, click, mount, mountRoot, pending, section, settle, submit, type,
+  buttonNamed, click, mount, mountRoot, pending, section, settle, submit, switches, type,
 } from './render';
 
 // 客户端是模块级的单例（所有 React 根共用一个），用例之间不清就互相喂数据。
@@ -131,6 +131,28 @@ it('首屏用 prefetch 缓存画出来源与任务，挂载时不重复请求', 
   expect(host.querySelector<HTMLAnchorElement>('a[href="/settings/network#peachProxy"]')?.textContent)
     .toContain('配置 Peach 代理');
   expect(host.querySelector<HTMLAnchorElement>('a[href="https://www.javbus.com/"]')?.target).toBe('_blank');
+});
+
+it('过盾服务按来源保存开关，关闭后仍可修改连接方式', async () => {
+  const supported = { source: 'fc2ppvdb', label: 'FC2PPV-DB', solver_available: true, solver_enabled: false };
+  const { host, calls } = await open({
+    ...quiet(supported),
+    'POST /api/scraping/settings': (body: { solver_enabled: boolean }) => ({ body: {
+      saved: source({ ...supported, solver_enabled: body.solver_enabled }),
+    } }),
+  });
+  const card = section(host, 'FC2PPV-DB')!;
+  const toggle = switches(card).find(input => input.getAttribute('aria-label') === '过盾服务')!;
+  expect(toggle.checked).toBe(false);
+  await click(toggle);
+  await submit(card);
+  await settle();
+  expect(calls.at(-1)?.body).toMatchObject({ source: 'fc2ppvdb', solver_enabled: true });
+  await click(toggle);
+  await submit(card);
+  await settle();
+  expect(calls.at(-1)?.body).toMatchObject({ source: 'fc2ppvdb', solver_enabled: false });
+  expect(card.querySelector('[aria-haspopup=listbox]')).not.toBeNull();
 });
 
 it('JavDB 的网站外链和浏览器连接并排保留', async () => {

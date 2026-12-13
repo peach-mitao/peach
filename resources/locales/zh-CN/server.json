@@ -1951,6 +1951,9 @@
       "indexersChanged": "索引器配置已变更，请刷新后重试。"
     },
     "scrapingAccess": {
+      "solverUrlInvalid": "请输入不含凭据或查询参数的 HTTP(S) 服务完整地址。",
+      "solverChallenge": "过盾服务未能完成来源验证，该服务路径已暂停；请检查服务状态后稍后重试。",
+      "solverSettingInvalid": "该来源不支持此过盾服务设置。",
       "browserUnavailable": "当前部署没有可用的采集浏览器。可在「来源和凭证」为支持的来源配置凭证。",
       "unknownSource": "未知采集来源",
       "cookieFileFormat": "Cookie 文件须为 Netscape 文本格式",
@@ -4599,6 +4602,7 @@
       "proxyWithCredentials": "浏览器无法使用带认证的代理。请检查连接方式或手动配置凭据。"
     },
     "sourceChecks": {
+      "solverUnavailable": "无法连接过盾服务或服务未能取页，请检查服务地址与状态。",
       "sampleMatched": "已查询并核对样本 {{code}}。",
       "sampleMissing": "未找到样本 {{code}}，请检查来源查询是否可用。",
       "sampleIncomplete": "样本 {{code}} 的身份或标题未能核对。",
@@ -4639,7 +4643,8 @@
     },
     "scrapingAccess": {
       "makers": "片商官网",
-      "unreachable": "无法连接来源，请检查该来源的网络设置"
+      "unreachable": "无法连接来源，请检查该来源的网络设置",
+      "solverTraffic": "过盾服务远端浏览器的流量无法计量"
     },
     "feeds": {
       "kind": {

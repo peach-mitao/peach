@@ -341,6 +341,9 @@ const downloads = () => {
 
 /* ---------- 网络与访问 ---------- */
 
+export const solverSkeleton = () => section(t('settings:solver.title'),
+  stack(help(t('settings:solver.help')) + inputField(t('settings:solver.url'))), button(t('settings:shared.saveSettings')));
+
 const ACCESS_HELP: Record<string, string> = {
   legacy: t('settings:accessPassword.legacyHelp'),
   locked: t('settings:accessPassword.lockedHelp'),
@@ -405,6 +408,7 @@ const network = () => {
   if (devices) groups.push([t('settings:signedInDevices.title'), devices]);
   if (shape?.apiToken) groups.push([t('settings:accessToken.title'), section(t('settings:accessToken.title'), stack(help(t('settings:accessToken.help'))))]);
   groups.push([t('settings:certificateTrust.title'), ''], [t('settings:remoteAccess.title'), remote], [t('settings:peachProxy.title'), proxy]);
+  groups.push([t('settings:solver.title'), solverSkeleton()]);
   return configurationGroupsSkeleton(groups);
 };
 
