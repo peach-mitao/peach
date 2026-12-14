@@ -1385,7 +1385,7 @@ wheels = [
 
 [[package]]
 name = "p115client"
-version = "0.0.9.7.9.13"
+version = "0.0.9.8.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cachedict" },
@@ -1428,9 +1428,9 @@ dependencies = [
     { name = "urllib3-future-request" },
     { name = "yarl" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/24/da/7c6e8436cfc1dc66a8c9ffa437cd29f48c12aa44a18114db7def69aa42cc/p115client-0.0.9.7.9.13.tar.gz", hash = "sha256:8baf5cf1dcf60be9984c51789fa292231c3441ffa6bb7c2e20fc76ca0cc3e355", size = 287227, upload-time = "2026-12-04T16:44:21.088Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/dc/80/4f786f6fb2bc85e108ebc31c9d92959bd7dc289778fc902a71ae60e0304a/p115client-0.0.9.8.3.tar.gz", hash = "sha256:489409b0a0bc4962b8f619dbcaa53db167215dab4538648ba79e78eb8d493ec0", size = 301873, upload-time = "2026-12-10T16:48:17.071Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ec/1c/e2fe3e684cb74eb6c0e35b0de3e044a3e9deb63ac4cf879600e8fb4c819d/p115client-0.0.9.7.9.13-py3-none-any.whl", hash = "sha256:8f70f740ed433a8a2112916b6c20b7cc83645fead2009b5204cbf5b94d4b5eea", size = 320944, upload-time = "2026-12-04T16:44:22.642Z" },
+    { url = "https://files.pythonhosted.org/packages/30/d3/5fea35cdf4ce3649ae4c04d2b2f5e28a1b2808e1729bb32c1e6f62f0684a/p115client-0.0.9.8.3-py3-none-any.whl", hash = "sha256:10a53dd6b7f902409944517ec3d4146d8f81f7f0fe15d693849de1cabca90208", size = 335612, upload-time = "2026-12-10T16:48:20.554Z" },
 ]
 
 [[package]]
@@ -1562,7 +1562,7 @@ requires-dist = [
     { name = "numpy", marker = "extra == 'vision'", specifier = "==2.5.5" },
     { name = "opencc", marker = "extra == 'naming'", specifier = "==1.4.2" },
     { name = "opencv-python-headless", marker = "extra == 'vision'", specifier = "==5.1.0.95" },
-    { name = "p115client", marker = "extra == 'maintenance-115'", specifier = "==0.0.9.7.9.13" },
+    { name = "p115client", marker = "extra == 'maintenance-115'", specifier = "==0.0.9.8.3" },
     { name = "pillow", specifier = "==13.0.0" },
     { name = "protobuf", specifier = "==7.36.2" },
     { name = "psutil", specifier = "==7.2.2" },
@@ -2086,16 +2086,16 @@ wheels = [
 
 [[package]]
 name = "python-concurrenttools"
-version = "0.1.9.2"
+version = "0.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "python-argtools" },
     { name = "python-asynctools" },
     { name = "python-decotools" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/48/c2/ebdff816b1f8a95ff268f16c52b41c75b96db80221ccc94e2a4cf4e252ea/python_concurrenttools-0.1.9.2.tar.gz", hash = "sha256:fe26876e95ca211aea33968b6e2a49246d4562cc0de6621e3208198a13866148", size = 10156, upload-time = "2026-12-02T10:23:03.846Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/0c/99/3b004d100378e12067df81895f7b15a93c47004c38a5a0c5e035f043129c/python_concurrenttools-0.2.0.tar.gz", hash = "sha256:572e740c2972ccf7e517e820565791c7540ba8768df52eb64f028a6bcb6632aa", size = 10239, upload-time = "2026-12-11T09:38:39.262Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/58/84/8ad3991936cdf6a3e8abfddb9294eb3a634c09f120d9f8eed73fa86097d4/python_concurrenttools-0.1.9.2-py3-none-any.whl", hash = "sha256:9441f15847d4a5547ef850d5f62d27f41392938f7259edf2f6d3bec78fc65f92", size = 13262, upload-time = "2026-12-02T10:23:05.292Z" },
+    { url = "https://files.pythonhosted.org/packages/d0/9c/aadd1fc004ba90749864cf2e692ebc8c486bfcda3864c4c8d70c916bc694/python_concurrenttools-0.2.0-py3-none-any.whl", hash = "sha256:413d27a29fb203e9e7981785b411065a09350a278f4858aa07d7cb3f14292cdd", size = 13332, upload-time = "2026-12-11T09:38:41.107Z" },
 ]
 
 [[package]]
