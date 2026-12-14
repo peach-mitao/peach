@@ -28,15 +28,15 @@ classifiers = [
 dependencies = [
   "ebmlite==3.4.1",
   "itsdangerous==2.2.0",
-  "filelock==4.3.3",
+  "filelock==4.5.0",
   "tldextract==5.4.0",
   "APScheduler==3.11.3",
   "beautifulsoup4==4.15.0",
   "bencode2==0.3.38",
   "browserexport==0.4.4",
   "pyahocorasick==2.3.1",
-  "curl_cffi==0.17.0",
-  "fastapi==0.165.2",
+  "curl_cffi==0.17.1",
+  "fastapi==0.167.0",
   # grpcio 与 protobuf 给云下载调 CloudDrive2 的 gRPC 接口（`downloads_clouddrive.py`）。
   # 消息代码由 grpcio-tools 1.84.0 生成后提交，它自带的 protoc 对应 protobuf 7.35.1，
   # 运行时 protobuf 必须同一大版本且不低于它。
@@ -46,21 +46,21 @@ dependencies = [
   "ifaddr==0.2.0",
   "m3u8==6.0.0",
   "pillow==13.0.0",
-  "protobuf==7.36.2",
+  "protobuf==7.37.0",
   "psutil==7.2.2",
   "pystray==0.19.5",
   # 配置页让手机扫码下载本机 CA（`routes_configuration.certificate_payload`）；只取模块矩阵，不走 Pillow 出图。
   "qrcode==8.2",
   "pydantic==2.14.4",
   "resvg-py==0.5.0",
-  "sentry-sdk==3.0.2",
+  "sentry-sdk==3.1.0",
   "socksio==1.0.0",
   "starlette==1.10.0",
   "torznab==0.2.1",
   "tzlocal==5.4.5",
-  "uvicorn==0.55.0",
+  "uvicorn==0.56.0",
   "watchdog==7.1.1",
-  "zeroconf==0.154.0",
+  "zeroconf==0.154.1",
   "smbprotocol==1.17.0",
   # 应用内更新校验发布签名（Ed25519，ADR-0137）。
   "cryptography==51.0.1",
@@ -77,9 +77,9 @@ peach-tray = "peach.error_reporting:tray_main"
 
 [project.optional-dependencies]
 dev = [
-    "filelock==4.3.3",
-    "httpx2==2.18.0",
-    "ruff==0.17.6",
+    "filelock==4.5.0",
+    "httpx2==2.18.1",
+    "ruff==0.17.7",
     "seiso==0.4.0",
 ]
 build = [
