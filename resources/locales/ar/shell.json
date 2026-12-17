@@ -1,0 +1,9 @@
+{
+  "shared": {
+    "all": "عرض الكل"
+  },
+  "notifications": {
+    "title": "الإشعارات",
+    "unread": "{{count}}"
+  }
+}
