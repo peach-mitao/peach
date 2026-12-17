@@ -1,1 +1,76 @@
-{}
+{
+  "aiLibrary": {
+    "oauthSharingOff": "Đã kết nối · Chia sẻ mạng LAN đang tắt",
+    "oauthLanSharing": "Cho phép các thiết bị trong mạng LAN của tôi sử dụng gói ChatGPT của tôi mà không cần đăng nhập vào Peach",
+    "oauthDeviceUse": "Đã kết nối. Bạn có thể sử dụng gói cước này trên thiết bị này.",
+    "nas": {
+      "manage": "Quản lý gói đăng ký NAS",
+      "openHelp": "Sử dụng URL loopback hoặc nhập địa chỉ HTTPS của Peach trên máy tính để bàn.",
+      "webAddress": "URL Peach trên NAS",
+      "webAddressHelp": "Nhập địa chỉ HTTPS bạn sử dụng cho Peach trên NAS của mình. Địa chỉ loopback cục bộ cũng hỗ trợ HTTP.",
+      "openPair": "Ghép nối trình duyệt Open NAS",
+      "openDesktop": "Mở ứng dụng Peach trên thiết bị này",
+      "pairHelp": "To change sharing or disconnect from this browser, generate a pairing code, approve it in Manage NAS subscription on your computer, then refresh the connection here. Access lasts 24 hours.",
+      "pairCode": "Mã ghép nối trình duyệt NAS",
+      "copyCode": "Sao chép mã ghép nối",
+      "getCode": "Tạo mã ghép nối",
+      "newCode": "Generate a new pairing code",
+      "sshHelp": "Nhập tên máy chủ NAS hoặc bí danh SSH đã được máy tính này tin cậy và có thể truy cập bằng khóa SSH. Sử dụng tên vùng chứa Peach hiển thị trong trình quản lý vùng chứa của bạn.",
+      "host": "Máy chủ hoặc bí danh SSH NAS",
+      "container": "Tên Peach container",
+      "read": "Kiểm tra kết nối NAS",
+      "connect": "Kết nối ChatGPT với NAS",
+      "disconnect": "Ngắt kết nối gói đăng ký NAS",
+      "removeBody": "Hủy đăng ký ChatGPT cho {{container}} trên {{host}}?",
+      "authorizeBrowser": "Ủy quyền trình duyệt NAS",
+      "approveHelp": "Chỉ cần dán mã do chính bạn tạo vào trang cài đặt NAS mục tiêu. Quá trình phê duyệt sẽ thay thế trình duyệt quản lý trước đó.",
+      "approved": "Trình duyệt đã được xác thực. Quay lại cài đặt NAS và làm mới kết nối.",
+      "awaitAuth": "Hoàn tất đăng nhập ChatGPT trong trình duyệt vừa mở.",
+      "desktopAddress": "Địa chỉ Peach trên máy tính để bàn"
+    },
+    "oauthRefreshTransfer": "Làm mới kết nối",
+    "usage": {
+      "organizationOther": "Sử dụng tổ chức khác"
+    },
+    "modelListed": "Đọc mô hình {{model}} từ danh mục.",
+    "recheck": "Kiểm tra lại mẫu"
+  },
+  "accessPassword": {
+    "currentHelp": "Quên mật khẩu? Thay vào đó, hãy nhập mã truy cập. Tạo mã truy cập bên dưới để sao chép."
+  },
+  "browserAdd": {
+    "connect": "Kết nối trình duyệt này",
+    "reconnect": "Kết nối lại",
+    "connected": "Trình duyệt này đã được kết nối",
+    "localDestination": "Địa phương · {{name}}",
+    "cloudDestination": "Đám mây · {{name}}",
+    "target": "Thư mục đích: {{path}}",
+    "pairFailed": "Quá trình kết nối chưa hoàn tất. Vui lòng kết nối lại trình duyệt này.",
+    "pairCancelled": "Kết nối bị hủy.",
+    "readOnly": "Tính năng ghép nối trình duyệt không khả dụng trên các phiên bản chỉ đọc.",
+    "lookupHelp": "Kết nối trình duyệt này để tìm kiếm sách trong thư viện của bạn. Không cần kênh tải xuống.",
+    "chooseChannel": "Chọn kênh tải xuống",
+    "clearChannel": "Xóa kênh mặc định"
+  },
+  "cloudDownload": {
+    "chooseMappedTarget": "Chọn thư mục 115 đã được ánh xạ",
+    "localNotFound": "Không tìm thấy dịch vụ CloudDrive2 cục bộ nào."
+  },
+  "localDownload": {
+    "client": "Ứng dụng BitTorrent",
+    "rpcSecret": "Khóa RPC aria2",
+    "clearSecret": "Xóa khóa đã lưu",
+    "detected": "Các trường có sẵn được điền từ cấu hình {{name}} cục bộ.",
+    "detectedDisabled": "Đã tìm thấy cài đặt cục bộ {{name}}. Vui lòng bật điều khiển từ xa trên máy khách trước khi kiểm tra kết nối.",
+    "reread": "Đọc lại cài đặt",
+    "credentialRemoved": "Thông tin đăng nhập đã lưu cho tài khoản này đã bị xóa",
+    "notFound": "Không tìm thấy cấu hình {{name}} cục bộ nào.",
+    "mappingPending": "Chọn thư viện trước khi bật tính năng tải xuống"
+  },
+  "cloudProxy": {
+    "passwordRemoved": "Mật khẩu proxy đã bị xóa"
+  },
+  "dockerUpdate": {
+    "tokenRecovery": "Khởi động lại Watchtower trong trình quản lý vùng chứa NAS, sau đó thử cập nhật lại trong Peach."
+  }
+}

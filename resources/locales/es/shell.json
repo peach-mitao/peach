@@ -1,7 +1,4 @@
 {
-  "snapshotStat": {
-    "about": "Acerca de {{label}}"
-  },
   "fileTransfer": {
     "dropHere": "Arrastra un archivo aquí",
     "oneFile": "Selecciona un solo archivo",
