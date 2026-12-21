@@ -84,6 +84,15 @@ class LedgerDatabase:
             ('infer_region', 2, lru_cache(maxsize=32768)(infer_region)),
             ('peach_normalize', 1, lru_cache(maxsize=32768)(normalize_entity_name)),
         )
+        self._extra_cache_roots = self.media_roots
+        self._is_local_extra = self._build_local_extra_fn(self.media_roots)
+
+    @staticmethod
+    def _build_local_extra_fn(roots):
+        @lru_cache(maxsize=32768)
+        def cached(name, path):
+            return sql_is_local_extra(name, path, roots)
+        return cached
 
     def connect(self, *, write: bool = False, timeout: float = 30) -> sqlite3.Connection:
         if write and self.corrupted:
@@ -97,9 +106,11 @@ class LedgerDatabase:
             target, timeout=timeout, check_same_thread=False, uri=not write,
         )
         connection.row_factory = sqlite3.Row
-        roots = self.media_roots
-        connection.create_function("peach_is_local_extra", 2,
-            lambda name, path: sql_is_local_extra(name, path, roots), deterministic=True)
+        roots = tuple(self.media_roots)
+        if roots != self._extra_cache_roots:
+            self._extra_cache_roots = roots
+            self._is_local_extra = self._build_local_extra_fn(roots)
+        connection.create_function("peach_is_local_extra", 2, self._is_local_extra, deterministic=True)
         # 产地推断要和 Python 侧同一份实现。SQL 里重写一遍前缀名单的话，账本筛出来的
         # 那批片和页面上标着的产地会从某一次改名单开始悄悄分家。
         # 标签归一化必须两边同一份。SQLite 自带的 lower() 只认 ASCII：西里尔、

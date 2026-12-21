@@ -84,6 +84,9 @@ _DERIVED_THUMB = re.compile(
     + r")_thumbs?|\.(?:" + "|".join(sorted(ext[1:] for ext in IMAGE)) + r")\.thumb)$",
     re.IGNORECASE)
 
+#: 单目录内每隔这么多条目过一次停点，避免逐文件节流并保留大目录内的取消响应。
+CHECKPOINT_ENTRY_STRIDE = 250
+
 # 同一路径上的文件回来了，标「已消失」的那一行就是它：清掉 `disposal`，不另起一行。
 # 回收站里的行是用户丢的，文件在不在都不改。
 _UPSERT = """INSERT INTO asset(location,path,name,medium,size,mtime,first_seen,last_seen)
@@ -91,6 +94,8 @@ _UPSERT = """INSERT INTO asset(location,path,name,medium,size,mtime,first_seen,l
              ON CONFLICT(location,path) DO UPDATE SET
                medium=excluded.medium, size=excluded.size, mtime=excluded.mtime, last_seen=excluded.last_seen,
                disposal=CASE WHEN asset.disposal='vanished' THEN NULL ELSE asset.disposal END"""
+_TOUCH_LAST_SEEN = """UPDATE asset SET last_seen=?
+                      WHERE location=? AND path=? AND (last_seen IS NULL OR last_seen<?)"""
 
 
 def _scan_stamps(scan_time=None, first_seen=None):
@@ -128,21 +133,31 @@ class ScanPathConflict(ScanTargetError):
                          {'ids': [str(value) for value in self.asset_ids], 'path': self.paths[0]})
 
 
-def _registered_paths(connection, location, root):
-    """既有路径按 Windows 语义分组，歧义记录单列供复核。"""
+def _registered_index(connection, location, root):
+    """既有路径按 Windows 语义分组，附带未变更判定的元数据快照，歧义记录单列供复核。"""
     from .media_folders import ascii_root_prefilter
     declared = PureWindowsPath(root)
     prefilter, params = ascii_root_prefilter(location, root, alias='asset')
     groups = {}
-    for asset_id, path in connection.execute(
-            "SELECT id,path FROM asset WHERE " + prefilter + " AND path IS NOT NULL ORDER BY id", params):
+    snapshots = {}
+    for asset_id, path, medium, size, mtime, disposal in connection.execute(
+            "SELECT id,path,medium,size,mtime,disposal FROM asset WHERE "
+            + prefilter + " AND path IS NOT NULL ORDER BY id", params):
         target = PureWindowsPath(path)
         if not target.is_relative_to(declared):
             continue
         key = str(target).casefold()
         groups.setdefault(key, []).append((asset_id, path))
-    return ({key: entries[0][1] for key, entries in groups.items() if len(entries) == 1},
-            {key: ScanPathConflict(entries) for key, entries in groups.items() if len(entries) > 1})
+        snapshots[key] = (medium, size, mtime, disposal)
+    registered = {key: entries[0][1] for key, entries in groups.items() if len(entries) == 1}
+    conflicts = {key: ScanPathConflict(entries) for key, entries in groups.items() if len(entries) > 1}
+    return registered, conflicts, {key: snapshots[key] for key in registered}
+
+
+def _registered_paths(connection, location, root):
+    """既有路径按 Windows 语义分组，歧义记录单列供复核。"""
+    registered, conflicts, _snapshots = _registered_index(connection, location, root)
+    return registered, conflicts
 
 
 def _open_ledger(db_path):
@@ -165,8 +180,9 @@ def _cannot_open(error: sqlite3.OperationalError) -> bool:
     return "unable to open database file" in str(error)
 
 
-def _upsert_records(connection, batch, registered, conflicts, *, registered_added=None):
+def _upsert_records(connection, batch, registered, conflicts, *, snapshots=None, registered_added=None):
     rows = []
+    touches = []
     inserted = {}
     for location, path, *values in batch:
         key = str(PureWindowsPath(path)).casefold()
@@ -179,9 +195,22 @@ def _upsert_records(connection, batch, registered, conflicts, *, registered_adde
             inserted.setdefault(location, []).append(path)
             if registered_added is not None:
                 registered_added.append(key)
-        stored = registered.setdefault(key, path)
+            stored = registered.setdefault(key, path)
+            rows.append((location, stored, *values))
+            continue
+        stored = registered[key]
+        snapshot = snapshots.get(key) if snapshots is not None else None
+        _name, medium, size, mtime, _first_seen, now = values
+        if snapshot is not None and snapshot[:3] == (medium, size, mtime) and snapshot[3] != 'vanished':
+            touches.append((now, location, stored, now))
+            continue
         rows.append((location, stored, *values))
-    connection.executemany(_UPSERT, rows)
+        if snapshots is not None:
+            snapshots[key] = (medium, size, mtime, None if snapshot and snapshot[3] == 'vanished' else (snapshot[3] if snapshot else None))
+    if touches:
+        connection.executemany(_TOUCH_LAST_SEEN, touches)
+    if rows:
+        connection.executemany(_UPSERT, rows)
     ids = []
     for location, paths in inserted.items():
         for offset in range(0, len(paths), 900):
@@ -564,9 +593,11 @@ def _walk(top: Path, pending: list[str] | None = None, *, onerror=lambda error: 
         yield from _walk_smb(top, pending, onerror, timings)
         return
     stack = pending if pending is not None else [os.fspath(top)]
+    queued = set(stack)
     while stack:
         checkpoint('scan')
         directory = stack.pop()
+        queued.discard(directory)
         if system_path(directory):
             continue
         try:
@@ -597,8 +628,10 @@ def _walk(top: Path, pending: list[str] | None = None, *, onerror=lambda error: 
             else:
                 files.append(entry)
         # 倒着压栈，弹出来就是字典序，进度行读起来和目录里看到的一致。
-        queued = set(stack)
-        stack.extend(path for path in sorted(subdirectories, reverse=True) if path not in queued)
+        for path in sorted(subdirectories, reverse=True):
+            if path not in queued:
+                stack.append(path)
+                queued.add(path)
         yield directory, sorted(files, key=lambda entry: entry.name)
 
 
@@ -617,11 +650,13 @@ def _walk_smb(top, pending, onerror, timings):
     from types import SimpleNamespace
     from .smb_transport import PATH_ERRNOS
     stack = pending if pending is not None else [str(top)]
+    queued = set(stack)
     transport = top._transport()
     try:
         while stack:
             checkpoint('scan')
             directory = stack.pop()
+            queued.discard(directory)
             if system_path(directory):
                 continue
             resource = top.joinpath(*_relative_directory(directory, top))
@@ -650,7 +685,10 @@ def _walk_smb(top, pending, onerror, timings):
                 else:
                     stat = SimpleNamespace(st_size=entry.size, st_mtime=entry.mtime, st_mtime_ns=entry.mtime_ns)
                     files.append(SimpleNamespace(name=entry.name, path=path, stat=lambda value=stat: value))
-            stack.extend(path for path in sorted(children, reverse=True) if path not in stack)
+            for path in sorted(children, reverse=True):
+                if path not in queued:
+                    stack.append(path)
+                    queued.add(path)
             yield directory, sorted(files, key=lambda entry: entry.name)
     finally:
         transport.close()
@@ -845,31 +883,39 @@ def _scan_file_stat(connection, identities, registered, observations, location, 
     return stat
 
 
-def _commit_scan_records(connection, batch, registered, conflicts, identities, observations, registered_added):
+def _commit_scan_records(connection, batch, registered, conflicts, identities, observations,
+                         registered_added, *, snapshots=None):
     from .library_new_assets import enqueue
-    inserted = _upsert_records(connection, batch, registered, conflicts, registered_added=registered_added)
+    inserted = _upsert_records(
+        connection, batch, registered, conflicts, snapshots=snapshots, registered_added=registered_added,
+    )
     _observe_identities(connection, identities, observations, registered)
     enqueue(connection, inserted)
-    connection.commit()
+    if connection.in_transaction:
+        connection.commit()
     batch.clear()
     observations.clear()
     return inserted
 
 
-def _commit_reopening(connection, db_path, batch, registered, conflicts, identities, observations, relocator):
+def _commit_reopening(connection, db_path, batch, registered, conflicts, identities, observations, relocator,
+                      *, snapshots=None, on_commit=None):
     """提交当前批次，返回（之后要用的连接, 新建的行 id）。
 
     开写事务时打不开事务侧文件就重开连接，按原样重试这一批。只在这一批是本事务第一批写入时
     重试：之前已有未提交的写入（大小写改名、身份接回）随回滚一起丢掉，重放这一批也补不回来，
     那种情况照原样报出。
     """
+    if not batch and not observations and not connection.in_transaction:
+        return connection, []
     for delay in (*REOPEN_DELAYS, None):
         pending = connection.in_transaction
         registered_added = []
         local = bool(batch and batch[0][0] == 'local')
         try:
             inserted = _commit_scan_records(connection, batch, registered, conflicts,
-                                            identities, observations, registered_added)
+                                            identities, observations, registered_added,
+                                            snapshots=snapshots)
         except sqlite3.OperationalError as error:
             if delay is None or pending or not _cannot_open(error):
                 # 重开过的连接调用方拿不到，在这里关掉；原连接关两次无妨。
@@ -884,11 +930,70 @@ def _commit_reopening(connection, db_path, batch, registered, conflicts, identit
             connection = _open_ledger(db_path)
             relocator.connection = connection
         else:
+            if on_commit is not None:
+                on_commit()
             _save_identities(identities)
             if local and inserted:
                 from .loudness_background import LoudnessQueue
                 LoudnessQueue(db_path).enqueue_assets(connection, inserted)
             return connection, inserted
+
+
+def _flush_directory_subtitles(connection, location, ledger_dir, here, conflicts, now, *, on_commit=None):
+    """只在该目录存在字幕文件时落库配对，避免空目录多发一次写事务。"""
+    if not here or not any(subtitles.subtitle_format(name) for name in here):
+        return 0, 0
+    tracks, orphans = _record_directory_subtitles(connection, location, ledger_dir, here, conflicts, now)
+    if connection.in_transaction:
+        connection.commit()
+        if on_commit is not None:
+            on_commit()
+    return tracks, orphans
+
+
+def _finalize_scan_ledger(connection, location, root, new_ids, now, *, new_only, on_commit=None):
+    from .media_folders import path_predicate
+    scope, parameters = path_predicate(location, root)
+    reattached = len(record_rehome.reattach(connection, new_ids, now=now))
+    acquired = len(wants.reconcile(connection, new_ids))
+    folder_rules.apply_new(connection, new_ids)
+    if connection.in_transaction:
+        connection.commit()
+        if on_commit is not None:
+            on_commit()
+    gone = 0 if new_only else connection.execute(
+        "SELECT COUNT(*) FROM asset a WHERE " + scope + " AND a.last_seen<?",
+        (*parameters, now)).fetchone()[0]
+    return reattached, acquired, gone
+
+
+def _append_unique(target: list[int], seen: set[int], ids) -> None:
+    for asset_id in ids:
+        if asset_id not in seen:
+            seen.add(asset_id)
+            target.append(asset_id)
+
+
+def _build_file_identities(db_path, location, root, *, declared_roots, mounts, windows, remote):
+    if location != 'local' or remote:
+        return None
+    from .file_identity import FileIdentityIndex
+    return FileIdentityIndex(
+        db_path,
+        resolve_native=_native_resolver(declared_roots, mounts, windows),
+        root_id=f'{location}:{PureWindowsPath(root)}'.casefold(),
+    )
+
+
+def _run_scan_junk_check(db_path, location, root, walk_root, ledger_root, new_ids, *,
+                         new_only, isolate_junk, timings):
+    if not isolate_junk:
+        return {'isolated': 0, 'review': 0}
+    return timings.call(
+        'junk_check', junk.isolate, db_path, roots=[(location, root)],
+        asset_ids=list(new_ids) if new_only else None,
+        content_path=lambda path: walk_root.joinpath(*PureWindowsPath(path).relative_to(ledger_root).parts),
+    )
 
 
 def _scan_location(
@@ -899,6 +1004,7 @@ def _scan_location(
     resume_state: dict | None = None,
     save_checkpoint: Callable[[dict], None] = lambda state: None,
     read_directory=None, onerror=lambda error: None, new_only=False, timings,
+    on_commit: Callable[[], None] | None = None, isolate_junk: bool = True,
 ) -> ScanResult:
     """遍历 `root`（数据库中的路径格式）对应的本机目录，把文件元数据 upsert 进 `asset`。
 
@@ -924,10 +1030,12 @@ def _scan_location(
     skipped = previous.get('sidecars', 0)
     tracks = previous.get('subtitles', 0)
     orphans = previous.get('orphan_subtitles', 0)
-    discovered = set(previous.get('new_ids', []))
+    discovered = list(dict.fromkeys(previous.get('new_ids', ())))
+    discovered_set = set(discovered)
     video_dirs = set(previous.get('video_dirs', []))
     pending = _pending_directories(previous, walk_root)
     batch: list[tuple] = []
+
     # 文件批次提交后保存文件名游标；同目录的配对资料随断点保留。
     def save_directory(directory=None, cursor=None, here=None):
         artwork_parents = {path_module.dirname(value) for value in [*pending, *([directory] if directory else [])]
@@ -937,21 +1045,16 @@ def _scan_location(
             mapping=mapping, scan_time=now, scan_first_seen=first_seen,
             timings=timings.snapshot(), pending=list(pending), files=files,
             total_bytes=total, sidecars=skipped, subtitles=tracks,
-            orphan_subtitles=orphans, new_ids=sorted(discovered), relocated_ids=sorted(relocator.moved),
+            orphan_subtitles=orphans, new_ids=list(discovered), relocated_ids=sorted(relocator.moved),
             video_dirs=sorted(video_dirs),
             current_directory=directory, cursor=cursor, here=dict(here or {})))
     # 写事务只在每批 upsert 到 commit 之间打开，遍历与 stat 都在两次 commit 之间，不持锁。
     connection = _open_ledger(db_path)
-    identities = None
+    identities = _build_file_identities(
+        db_path, location, root, declared_roots=declared_roots, mounts=mounts, windows=windows, remote=remote,
+    )
     try:
-        registered, conflicts = timings.call('ledger_index', _registered_paths, connection, location, root)
-        from .file_identity import FileIdentityIndex
-        if location == 'local' and not remote:
-            identities = FileIdentityIndex(
-                db_path,
-                resolve_native=_native_resolver(declared_roots, mounts, windows),
-                root_id=f'{location}:{ledger_root}'.casefold(),
-            )
+        registered, conflicts, snapshots = timings.call('ledger_index', _registered_index, connection, location, root)
         relocator = record_rehome.CodeRelocator(connection, location, root, walk_root,
                                                 moved=previous.get('relocated_ids', ()))
         observations = []
@@ -971,8 +1074,9 @@ def _scan_location(
             # 自顶向下遍历，上一层总是先于这一层出来，这时已经知道它有没有视频。
             artwork_dir = (path_module.basename(directory).casefold() in ARTWORK_DIRS
                            and path_module.dirname(directory) in video_dirs)
-            for entry in entries:
-                checkpoint('scan')
+            for entry_index, entry in enumerate(entries):
+                if entry_index and entry_index % CHECKPOINT_ENTRY_STRIDE == 0:
+                    checkpoint('scan')
                 name = entry.name
                 if cursor is not None and name <= cursor:
                     continue
@@ -1004,46 +1108,40 @@ def _scan_location(
                 if len(batch) >= BATCH_SIZE:
                     connection, inserted_ids = timings.call(
                         'ledger_write', _commit_reopening, connection, db_path, batch, registered, conflicts,
-                        identities, observations, relocator)
-                    discovered.update(inserted_ids)
+                        identities, observations, relocator, snapshots=snapshots, on_commit=on_commit)
+                    _append_unique(discovered, discovered_set, inserted_ids)
                     save_directory(directory, name, here)
                     report(interface_text.text("server:labels.scan.progress", {
                         "seconds": f"{time.time() - started:5.0f}", "files": f"{files:,}",
                         "size": f"{total / 1024 ** 4:.2f}"}, interface_text.local_language()))
             writing = time.monotonic()
-            connection, inserted_ids = _commit_reopening(connection, db_path, batch, registered, conflicts,
-                                                         identities, observations, relocator)
-            directory_tracks, directory_orphans = _record_directory_subtitles(
-                connection, location, ledger_root.joinpath(*relative), here, conflicts, now)
-            connection.commit()
+            connection, inserted_ids = _commit_reopening(
+                connection, db_path, batch, registered, conflicts, identities, observations, relocator,
+                snapshots=snapshots, on_commit=on_commit)
+            directory_tracks, directory_orphans = _flush_directory_subtitles(
+                connection, location, ledger_root.joinpath(*relative), here, conflicts, now, on_commit=on_commit)
             timings.record('ledger_write', writing)
-            discovered.update(inserted_ids)
+            _append_unique(discovered, discovered_set, inserted_ids)
             tracks += directory_tracks
             orphans += directory_orphans
             save_directory()
         connection, inserted_ids = timings.call(
             'ledger_write', _commit_reopening, connection, db_path, batch, registered, conflicts,
-            identities, observations, relocator)
-        discovered.update(inserted_ids)
-        from .media_folders import path_predicate
-        scope, parameters = path_predicate(location, root)
+            identities, observations, relocator, snapshots=snapshots, on_commit=on_commit)
+        _append_unique(discovered, discovered_set, inserted_ids)
         new_ids = tuple(sorted(discovered))
         writing = time.monotonic()
-        reattached = len(record_rehome.reattach(connection, new_ids, now=now))
-        acquired = len(wants.reconcile(connection, new_ids))
-        folder_rules.apply_new(connection, new_ids)
-        connection.commit()
+        reattached, acquired, gone = _finalize_scan_ledger(
+            connection, location, root, new_ids, now, new_only=new_only, on_commit=on_commit)
         timings.record('ledger_finalize', writing)
-        gone = 0 if new_only else connection.execute(
-            "SELECT COUNT(*) FROM asset a WHERE " + scope + " AND a.last_seen<?",
-            (*parameters, now)).fetchone()[0]
     finally:
         if identities is not None:
             identities.close()
         connection.close()
-    checked = timings.call('junk_check', junk.isolate, db_path, roots=[(location, root)],
-                           asset_ids=list(new_ids) if new_only else None,
-                           content_path=lambda path: walk_root.joinpath(*PureWindowsPath(path).relative_to(ledger_root).parts))
+    checked = _run_scan_junk_check(
+        db_path, location, root, walk_root, ledger_root, new_ids,
+        new_only=new_only, isolate_junk=isolate_junk, timings=timings,
+    )
     result = ScanResult(location, root, files, total, time.time() - started, gone,
                         tracks, orphans, skipped, new_ids, reattached, acquired,
                         checked['isolated'], checked['review'], len(conflicts), tuple(sorted(relocator.moved)),

@@ -1017,6 +1017,22 @@ class FileIdentityStoreTests(_ScanCase):
         LedgerDatabase(self.db).record_restored()
         self.assertFalse(file_identity.cache_path(self.db).exists())
 
+    def test_unchanged_rescan_touches_last_seen_and_notifies_commit_hook(self):
+        commits = []
+        options = dict(declared_roots={'local': ('R:\\media',)}, mounts={'local': (self.media,)}, windows=False)
+        self._scan('R:\\media', on_commit=lambda: commits.append(1), isolate_junk=False, **options)
+        self.assertGreaterEqual(len(commits), 1)
+        with closing(sqlite3.connect(self.db)) as connection:
+            connection.execute("UPDATE asset SET last_seen='2020-01-01 00:00:00'")
+            connection.commit()
+        commits.clear()
+        result, _ = self._scan('R:\\media', on_commit=lambda: commits.append(1), isolate_junk=False, **options)
+        self.assertEqual((result.files, result.gone), (3, 0))
+        self.assertGreaterEqual(len(commits), 1)
+        with closing(sqlite3.connect(self.db)) as connection:
+            seen = [row[0] for row in connection.execute("SELECT last_seen FROM asset")]
+        self.assertTrue(all(value > '2020-01-01 00:00:00' for value in seen))
+
 
 if __name__ == "__main__":
     unittest.main()

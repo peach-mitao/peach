@@ -2802,7 +2802,7 @@ class _SourceScan:
 
 def _scan_sources(config, db_path, *, locations, asset_ids, stage, guard, update, issue,
                   scan_checkpoints=None, save_checkpoint=lambda: None, initial_probed=0, incremental=False,
-                  allow_metered=False):
+                  allow_metered=False, on_commit=None, isolate_junk=True):
     """发现本趟可访问的来源根，按阶段登记文件并探测新视频。"""
     result = _SourceScan([], probed=initial_probed)
     def count_junk(checked):
@@ -2841,6 +2841,7 @@ def _scan_sources(config, db_path, *, locations, asset_ids, stage, guard, update
                             onerror=lambda error: issue(None, said_of(error), action='scanning_files'),
                             resume_state=scan_checkpoints.get(key), save_checkpoint=remember,
                             new_only=incremental, timings=timings,
+                            on_commit=on_commit, isolate_junk=isolate_junk,
                             progress=lambda files, size: update(
                                 **stage_fields('library.scanFiles'), scanned=result.scanned + files,
                                 scanned_bytes=result.scanned_bytes + size,
@@ -4091,8 +4092,10 @@ def process_library(config, db_path, candidate_root, cover_root, *, location='co
             sources = _scan_sources(config, db_path, locations=locations, asset_ids=scope_ids,
                                     stage=stage, guard=guard, update=update, issue=issue,
                                     scan_checkpoints=state['scan_checkpoints'],
-                                    save_checkpoint=lambda: flush_state(force=True), initial_probed=state['probed'],
-                                    incremental=incremental, allow_metered=allow_metered)
+                                    save_checkpoint=lambda: flush_state(), initial_probed=state['probed'],
+                                    incremental=incremental, allow_metered=allow_metered,
+                                    on_commit=judgement_database.after_commit, isolate_junk=False)
+            flush_state(force=True)
             if incremental:
                 from .library_new_assets import _active_videos
                 scope_ids = _active_videos(db_path, sorted(set(initial_ids) | set(sources.new_ids)))
