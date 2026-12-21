@@ -654,9 +654,17 @@ def _attributes(stat):
 
 
 def _identity_unused(name):
-    """扫描按名字就跳过、不登记的文件（NFO 与系统元数据），用不上文件身份。"""
+    """扫描按名字就跳过、不登记的文件（NFO、系统元数据、附属预告与拼版缩略图），用不上文件身份。"""
+    from .catalog_rules import is_local_extra
     from .discovery_rules import system_file
-    return name.casefold().endswith('.nfo') or system_file(name)
+    from .scan import _DERIVED_THUMB
+    lowered = name.casefold()
+    if lowered.endswith('.nfo') or lowered.endswith('.peach-quarantine') or system_file(name):
+        return True
+    if is_local_extra(name):
+        return True
+    stem = os.path.splitext(name)[0]
+    return bool(_DERIVED_THUMB.search(stem))
 
 
 def _local_directory(path, value, *, identity_stat=None):

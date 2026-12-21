@@ -48,7 +48,7 @@ from . import junk
 from . import sample_followup
 from .metadata_policy import SOURCE_SPECS, preferred_tag_source
 from .platform import translate_ledger_path as _local_ledger_path
-from .review_csv import read_rows_shared, write_rows
+from .review_csv import CandidateStage, read_rows_shared, write_rows
 from .scan import ScanRootUnreadable, scan_location
 from .fsutil import atomic_write_text
 from . import artifact_rules, upgrade_rules
@@ -2800,6 +2800,39 @@ class _SourceScan:
     new_ids: tuple[int, ...] = ()
 
 
+#: 并发探测多个独立存储根在线状态的线程上限，避免同时压垮同一台 NAS。
+ROOT_PROBE_WORKERS = 4
+
+
+def _probe_online_roots(targets, chosen_paths, *, retrying, issue):
+    """按声明顺序核对各来源根目录在线状态；多根时有界并发探测，问题回主线程串行登记。"""
+    if len(targets) <= 1:
+        return [_online_source_root(source, root, chosen_paths, retrying=retrying, issue=issue)
+                for source, root in targets]
+
+    def probe(source, root):
+        problems = []
+        translated = _online_source_root(
+            source, root, chosen_paths, retrying=retrying,
+            issue=lambda *args, **kwargs: problems.append((args, kwargs)),
+        )
+        return translated, problems
+
+    with ThreadPoolExecutor(max_workers=min(ROOT_PROBE_WORKERS, len(targets)),
+                            thread_name_prefix='PeachRootProbe') as executor:
+        futures = [
+            executor.submit(copy_context().run, probe, source, root)
+            for source, root in targets
+        ]
+        outcomes = [future.result() for future in futures]
+    roots = []
+    for translated_root, problems in outcomes:
+        for args, kwargs in problems:
+            issue(*args, **kwargs)
+        roots.append(translated_root)
+    return roots
+
+
 def _scan_sources(config, db_path, *, locations, asset_ids, stage, guard, update, issue,
                   scan_checkpoints=None, save_checkpoint=lambda: None, initial_probed=0, incremental=False,
                   allow_metered=False, on_commit=None, isolate_junk=True):
@@ -2812,6 +2845,7 @@ def _scan_sources(config, db_path, *, locations, asset_ids, stage, guard, update
     scan = asset_ids is None and stage in (ALL_STAGES, SCAN_STAGE)
     mounts = {key: tuple(str(value) for value in values) for key, values in config.mounts.items()}
     ffprobe = _ffprobe_path(config) if stage == SCAN_STAGE else None
+    targets = []
     for source, roots in locations.items():
         if stage == PREVIEWS_STAGE and source == 'online':
             continue
@@ -2820,49 +2854,51 @@ def _scan_sources(config, db_path, *, locations, asset_ids, stage, guard, update
             # 只补预览不碰开了流量保护的目录，连目录在不在线都不探，除非这一趟显式授权了计费读取。
             if stage == PREVIEWS_STAGE and not allow_metered and cost_for(source, root, config) == 'metered':
                 continue
-            translated_root = _online_source_root(
-                source, root, chosen_paths, retrying=asset_ids is not None, issue=issue)
-            if translated_root is None:
+            targets.append((source, root))
+    probed_roots = _probe_online_roots(targets, chosen_paths, retrying=asset_ids is not None, issue=issue)
+    for (source, root), translated_root in zip(targets, probed_roots):
+        guard.check()
+        if translated_root is None:
+            continue
+        result.online_roots.append(translated_root)
+        if scan:
+            key = f'{source}:{PureWindowsPath(root)}'.casefold()
+            def remember(value, key=key):
+                scan_checkpoints[key] = value
+                save_checkpoint()
+            try:
+                timings = ScanTimings()
+                with MountWorker() as reader:
+                    registered = scan_location(
+                        db_path, source, root, declared_roots=config.locations,
+                        mounts=mounts, report=lambda line: None,
+                        read_directory=partial(reader.scan_directory, file_identity=source == 'local',
+                                               timings=timings),
+                        onerror=lambda error: issue(None, said_of(error), action='scanning_files'),
+                        resume_state=scan_checkpoints.get(key), save_checkpoint=remember,
+                        new_only=incremental, timings=timings,
+                        on_commit=on_commit, isolate_junk=isolate_junk,
+                        progress=lambda files, size: update(
+                            **stage_fields('library.scanFiles'), scanned=result.scanned + files,
+                            scanned_bytes=result.scanned_bytes + size,
+                            checked=0, total=0, current_action='scanning_files'))
+            except ScanRootUnreadable as error:
+                # 在线探测之后根目录又列不出来：记成这个来源的问题，别的来源照常扫。
+                issue(None, said_of(error), action='reading_local')
                 continue
-            result.online_roots.append(translated_root)
-            if scan:
-                key = f'{source}:{PureWindowsPath(root)}'.casefold()
-                def remember(value, key=key):
-                    scan_checkpoints[key] = value
-                    save_checkpoint()
-                try:
-                    timings = ScanTimings()
-                    with MountWorker() as reader:
-                        registered = scan_location(
-                            db_path, source, root, declared_roots=config.locations,
-                            mounts=mounts, report=lambda line: None,
-                            read_directory=partial(reader.scan_directory, file_identity=source == 'local',
-                                                   timings=timings),
-                            onerror=lambda error: issue(None, said_of(error), action='scanning_files'),
-                            resume_state=scan_checkpoints.get(key), save_checkpoint=remember,
-                            new_only=incremental, timings=timings,
-                            on_commit=on_commit, isolate_junk=isolate_junk,
-                            progress=lambda files, size: update(
-                                **stage_fields('library.scanFiles'), scanned=result.scanned + files,
-                                scanned_bytes=result.scanned_bytes + size,
-                                checked=0, total=0, current_action='scanning_files'))
-                except ScanRootUnreadable as error:
-                    # 在线探测之后根目录又列不出来：记成这个来源的问题，别的来源照常扫。
-                    issue(None, said_of(error), action='reading_local')
-                    continue
-                result.scanned += registered.files
-                result.scanned_bytes += registered.total_bytes
-                result.junk_isolated += registered.junk_isolated
-                result.new_ids += registered.new_ids
-                if stage == SCAN_STAGE:
-                    result.probed += probe_unmeasured(
-                        db_path, ffprobe, source, root, config=config,
-                        on_junk=count_junk,
-                        asset_ids=[*registered.new_ids, *registered.relocated_ids] if incremental else None,
-                        report=lambda done, total: update(**stage_fields('library.probeMedia'),
-                            checked=result.probed + done, total=result.probed + total, probed=result.probed + done))
-                reattach_in(db_path, registered.new_ids)
-                update(scanned=result.scanned, probed=result.probed)
+            result.scanned += registered.files
+            result.scanned_bytes += registered.total_bytes
+            result.junk_isolated += registered.junk_isolated
+            result.new_ids += registered.new_ids
+            if stage == SCAN_STAGE:
+                result.probed += probe_unmeasured(
+                    db_path, ffprobe, source, root, config=config,
+                    on_junk=count_junk,
+                    asset_ids=[*registered.new_ids, *registered.relocated_ids] if incremental else None,
+                    report=lambda done, total: update(**stage_fields('library.probeMedia'),
+                        checked=result.probed + done, total=result.probed + total, probed=result.probed + done))
+            reattach_in(db_path, registered.new_ids)
+            update(scanned=result.scanned, probed=result.probed)
     return result
 
 
@@ -2924,6 +2960,16 @@ def _listing_progress(guard, update, checked, total):
                    current_asset_id=None, current_asset_name='', current_action='reading_local',
                    current_started_at=time.time(), current_deadline_at=None)
     return progress
+
+
+def _export_candidates_on_pause(values, on_pause):
+    if values.get('status') == 'paused':
+        on_pause[0]()
+
+
+def _close_candidate_stage(candidate_stage):
+    if candidate_stage is not None:
+        candidate_stage.close()
 
 
 def _keep_local_evidence(local_evidence):
@@ -3065,11 +3111,22 @@ def _collect_allowed(remote, traffic, row, code, missing, allowed, cover_root, c
     return found, covers
 
 
+def _junk_content_path(raw: str):
+    """把账本路径翻译成可读取的本机或挂载路径，用于广告副本内容哈希核对。"""
+    from .platform import is_unmapped
+    if not raw or is_unmapped(raw):
+        return None
+    return translate_ledger_path(raw)
+
+
 def _check_processing_junk(database, locations, online_roots, asset_ids, protected_ids, state, update):
     """只检查本趟可访问目录或显式选择，并把隔离与复核计数记进可恢复状态。"""
     roots = [(source, root) for source, paths in locations.items() for root in paths
              if translate_ledger_path(root) in online_roots]
-    checked = junk.isolate(database, asset_ids=asset_ids, roots=roots, protected_ids=protected_ids)
+    checked = junk.isolate(
+        database, asset_ids=asset_ids, roots=roots, protected_ids=protected_ids,
+        content_path=_junk_content_path,
+    )
     update(junk_isolated=state.get('junk_isolated', 0) + checked['isolated'],
            junk_review=checked['review'])
 
@@ -3114,7 +3171,7 @@ def _collection_rows(db_path, *, locations, online_roots, asset_ids):
     if asset_ids is not None:
         query += ' AND id IN (SELECT value FROM json_each(?))'
         parameters.append(json.dumps(asset_ids))
-    if locations:
+    if asset_ids is None and locations:
         from .media_folders import roots_predicate
         declared = [(loc, root) for loc, paths in locations.items() if loc != 'online' for root in paths]
         scope, scope_params = roots_predicate(declared, alias='asset', include_online='online' in locations)
@@ -4050,11 +4107,13 @@ def process_library(config, db_path, candidate_root, cover_root, *, location='co
         state['issues_log'] = str(log_path)
 
         flush_state = _ProcessingStateFile(path, state)
+        on_pause = [lambda: None]
 
         def update(**values):
             _require_writer(config, db_path)
             if not active():
                 raise UserInterruptedError('errors.libraryProcessing.stopped')
+            _export_candidates_on_pause(values, on_pause)
             checkpoint_values(values)
             state.update(values)
             estimate.update(state)
@@ -4083,6 +4142,7 @@ def process_library(config, db_path, candidate_root, cover_root, *, location='co
                                 retrying=retrying, recheck_existing=recheck_existing, routes=routes,
                                 database=judgement_database, budget=source_budget(judgement_database))
         flush_candidates = lambda force=False: None
+        candidate_stage = None
         local_evidence = None
 
         try:
@@ -4147,7 +4207,8 @@ def process_library(config, db_path, candidate_root, cover_root, *, location='co
             scoped_groups = lambda: _candidate_scope(groups, scope_ids)
             listing = _DirectoryIndex()
             local_evidence = _LocalEvidenceCache(config, db_path, cover_root, listing, state, path)
-            csv_dirty = False
+            candidate_stage = CandidateStage(output, FIELDS)
+            csv_dirty = candidate_stage.has_staged()
             csv_written_at = time.monotonic()
             csv_write_cost = 0.0
 
@@ -4156,12 +4217,14 @@ def process_library(config, db_path, candidate_root, cover_root, *, location='co
                 pause = max(CANDIDATE_FLUSH_SECONDS, csv_write_cost * CANDIDATE_FLUSH_COST_RATIO)
                 if csv_dirty and (force or time.monotonic() - csv_written_at >= pause):
                     started = time.monotonic()
-                    write_rows(output, FIELDS, groups.values(), atomic=True)
-                    csv_dirty = False
+                    csv_dirty = candidate_stage.flush(groups.values(), export=force, writer=write_rows)
                     csv_written_at = time.monotonic()
                     csv_write_cost = csv_written_at - started
+                    checkpoints.commit_metadata(flush_state)
                 if not csv_dirty:
                     checkpoints.commit_metadata(flush_state)
+
+            on_pause[0] = lambda: flush_candidates(force=True)
 
             def publish(row, code, local_fields, verify_existing, entries):
                 nonlocal csv_dirty
@@ -4175,6 +4238,7 @@ def process_library(config, db_path, candidate_root, cover_root, *, location='co
                 csv_dirty = True
                 selected = [groups[key] for field in LABELS
                             if (key := f"asset:{row['id']}:{field}") in groups]
+                candidate_stage.mark(selected)
                 landed = _apply_finished_candidates(database, candidate_root, active, [row['id']], selected)
                 state['auto_applied'] += landed['applied']
                 state['auto_rejected'] += landed['auto_rejected']
@@ -4298,6 +4362,7 @@ def process_library(config, db_path, candidate_root, cover_root, *, location='co
         finally:
             # 被打断也把已经攒下的候选写全：文件里要么是上一份完整的，要么是这一份完整的。
             flush_candidates(force=True)
+            _close_candidate_stage(candidate_stage)
             _keep_local_evidence(local_evidence)
             remote.close()
         if checkpoints.settles_new:

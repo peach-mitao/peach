@@ -135,5 +135,46 @@ class ReviewCsvTests(unittest.TestCase):
         self.assertEqual([p.name for p in self.root.iterdir() if p.name.startswith(".")], [])
 
 
+    def test_candidate_stage_flushes_incrementally_and_exports_atomically(self):
+        from peach.review_csv import CandidateStage, ReviewCsvError, read_candidates, read_rows_shared, stage_path
+
+        target = self.root / "library-metadata-field-candidates.csv"
+        fields = ("item_key", "code", "name")
+        stage = CandidateStage(target, fields)
+        self.addCleanup(stage.close)
+        first_batch = {"k0": {"item_key": "k0", "code": "ABC-0", "name": "首轮暂存"}}
+        stage.mark([first_batch["k0"]])
+        self.assertTrue(stage.flush(first_batch.values(), export=False))
+        self.assertTrue(stage.has_staged())
+        # 首次导出 CSV 之前，read_rows、read_rows_shared 与 read_candidates 均可见暂存行。
+        self.assertEqual([r["name"] for r in read_rows(target)], ["首轮暂存"])
+        cand_rows, _source, _skipped = read_candidates("metadata_fields", self.root)
+        self.assertEqual([r["name"] for r in cand_rows], ["首轮暂存"])
+
+        write_rows(target, fields, [{"item_key": "k1", "code": "ABC-1", "name": "旧"}], atomic=True)
+        groups = {
+            "k1": {"item_key": "k1", "code": "ABC-1", "name": "新"},
+            "k2": {"item_key": "k2", "code": "ABC-2", "name": "新增"},
+        }
+        stage.mark([groups["k1"], groups["k2"]])
+        self.assertTrue(stage.flush(groups.values(), export=False))
+        self.assertTrue(stage_path(target).is_file())
+        merged = {row["item_key"]: row["name"] for row in read_rows_shared(target)}
+        self.assertEqual(merged["k1"], "新")
+        self.assertEqual(merged["k2"], "新增")
+
+        # 即使暂存文件删除失败，事务清空表后也不会盖回后续 CSV 修改。
+        with mock.patch("peach.review_csv._remove_stage"):
+            self.assertFalse(stage.flush(groups.values(), export=True))
+        self.assertFalse(stage.has_staged())
+        write_rows(target, fields, [{"item_key": "k1", "code": "ABC-1", "name": "改后"}], atomic=True)
+        self.assertEqual({row["item_key"]: row["name"] for row in read_rows(target)}, {"k1": "改后"})
+
+        # 损坏的暂存文件必须报错，避免静默丢行。
+        stage_path(target).write_bytes(b"corrupt stage")
+        with self.assertRaises(ReviewCsvError):
+            read_rows(target)
+
+
 if __name__ == "__main__":
     unittest.main()

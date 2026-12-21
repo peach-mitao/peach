@@ -961,6 +961,7 @@ class FileIdentityStoreTests(_ScanCase):
         from peach import file_identity
 
         mountinfo = file_identity.parse_mountinfo(
+            "41 25 0:50 / /nas/media rw,relatime - autofs systemd-1 rw\n"
             "42 25 0:51 / /nas/media rw,relatime - cifs //198.51.100.10/media rw,vers=3.1.1,serverino\n"
             "43 25 0:52 / /nas/noino rw,relatime - cifs //198.51.100.10/noino rw,vers=3.1.1,noserverino\n"
             "44 25 8:1 / /local rw,relatime - ext4 /dev/nvme0n1p1 rw\n"
@@ -976,25 +977,46 @@ class FileIdentityStoreTests(_ScanCase):
         local_fp = file_identity.fingerprint(stat_a, native='/local/a.mp4', mountinfo=mountinfo)
         self.assertEqual(local_fp[0], 'dev:51')
 
-    def test_sqlite_store_relocates_across_remount_and_guards_offline_root(self):
+    def test_sqlite_store_relocates_across_root_rename_and_recovers_from_corrupt_cache(self):
         from peach import file_identity
 
-        second = self.root / 'other'
-        second.mkdir()
-        options = dict(declared_roots={'local': ('R:\\media', 'S:\\other')},
-                       mounts={'local': (self.media, second)}, windows=False)
+        renamed = self.root / 'media_renamed'
+        options = dict(declared_roots={'local': ('R:\\media',)},
+                       mounts={'local': (self.media,)}, windows=False)
         self._scan('R:\\media', **options)
         store_path = file_identity.cache_path(self.db)
         self.assertTrue(store_path.is_file())
         self.assertFalse(store_path.with_name('local-file-identities.json').exists())
+
+        with closing(sqlite3.connect(self.db)) as connection:
+            before_ids = dict(connection.execute("SELECT name, id FROM asset").fetchall())
 
         # 旧路径所属根不在线时不接回，防止脱盘误改指。
         with patch.object(file_identity, 'missing', wraps=file_identity.missing):
             self.assertFalse(file_identity.missing(self.root / 'offline' / 'a.mp4', root=self.root / 'offline'))
             self.assertTrue(file_identity.missing(self.media / 'absent.mp4', root=self.media))
 
+        # 整个根目录改名并同步更新配置后，旧资产仍沿原 ID 接回，不产生重复行。
+        self.media.rename(renamed)
+        try:
+            self._scan('R:\\media_renamed', declared_roots={'local': ('R:\\media_renamed',)},
+                       mounts={'local': (renamed,)}, windows=False)
+            with closing(sqlite3.connect(self.db)) as connection:
+                after_ids = dict(connection.execute("SELECT name, id FROM asset").fetchall())
+            self.assertEqual(after_ids, before_ids)
+        finally:
+            renamed.rename(self.media)
+
+        # 缓存文件损坏时自动重建，不中断扫描。
+        store_path.write_bytes(b'corrupt sqlite bytes')
+        result, _ = self._scan('R:\\media', **options)
+        self.assertEqual(result.files, 3)
+        with closing(sqlite3.connect(self.db)) as connection:
+            current_ids = [row[0] for row in connection.execute(
+                "SELECT id FROM asset WHERE path LIKE 'R:\\media\\%'"
+            )]
         with file_identity.FileIdentityIndex(self.db) as index:
-            self.assertEqual(index.prune_roots(['local:s:\\other']), 3)
+            self.assertEqual(index.prune_assets(current_ids), 3)
 
     def test_identity_cache_error_does_not_replay_committed_ledger_batch(self):
         from peach.file_identity import FileIdentityIndex
@@ -1017,7 +1039,7 @@ class FileIdentityStoreTests(_ScanCase):
         LedgerDatabase(self.db).record_restored()
         self.assertFalse(file_identity.cache_path(self.db).exists())
 
-    def test_unchanged_rescan_touches_last_seen_and_notifies_commit_hook(self):
+    def test_unchanged_rescan_touches_last_seen_skips_commit_hook_and_revives_vanished(self):
         commits = []
         options = dict(declared_roots={'local': ('R:\\media',)}, mounts={'local': (self.media,)}, windows=False)
         self._scan('R:\\media', on_commit=lambda: commits.append(1), isolate_junk=False, **options)
@@ -1028,10 +1050,28 @@ class FileIdentityStoreTests(_ScanCase):
         commits.clear()
         result, _ = self._scan('R:\\media', on_commit=lambda: commits.append(1), isolate_junk=False, **options)
         self.assertEqual((result.files, result.gone), (3, 0))
-        self.assertGreaterEqual(len(commits), 1)
+        self.assertEqual(commits, [])
         with closing(sqlite3.connect(self.db)) as connection:
             seen = [row[0] for row in connection.execute("SELECT last_seen FROM asset")]
-        self.assertTrue(all(value > '2020-01-01 00:00:00' for value in seen))
+            self.assertTrue(all(value > '2020-01-01 00:00:00' for value in seen))
+            # 扫描中途被标为 vanished 的行在未改大小时也应恢复，并触发提交通知。
+            connection.execute("UPDATE asset SET disposal='vanished' WHERE id=(SELECT MIN(id) FROM asset)")
+            connection.commit()
+        commits.clear()
+        self._scan('R:\\media', on_commit=lambda: commits.append(1), isolate_junk=False, **options)
+        self.assertGreaterEqual(len(commits), 1)
+        with closing(sqlite3.connect(self.db)) as connection:
+            disposals = [row[0] for row in connection.execute("SELECT disposal FROM asset")]
+        self.assertTrue(all(value is None for value in disposals))
+
+
+    def test_identity_unused_skips_extras_and_derived_thumbs(self):
+        from peach import media_io
+
+        self.assertTrue(media_io._identity_unused('ABC-123-trailer.mp4'))
+        self.assertTrue(media_io._identity_unused('ABC-123_4x4_thumb.jpg'))
+        self.assertTrue(media_io._identity_unused('ABC-123.nfo'))
+        self.assertFalse(media_io._identity_unused('ABC-123.mp4'))
 
 
 if __name__ == "__main__":
