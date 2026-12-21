@@ -16,6 +16,10 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+### Fixed / 修复
+
+- **Playback**: Keep subtitle appearance changes when switching videos while preserving per-video overrides (#1065). / **播放**：切换视频时保留字幕外观设置，同时继续保留单视频覆盖（#1065）。
+
 ## [0.65.0] - 2026-12-06
 
 ### Added / 新增

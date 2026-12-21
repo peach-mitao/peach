@@ -27,6 +27,10 @@ export function readCaptionStyle(): CaptionStyle {
     CAPTION_OPTIONS[key as CaptionKey].values.some(([value]) => value === saved[key as CaptionKey]) ? saved[key as CaptionKey] : fallback])) as CaptionStyle;
 }
 
+function writeCaptionStyle(patch: Partial<CaptionStyle>): void {
+  try { localStorage.setItem(KEY, JSON.stringify({ ...readCaptionStyle(), ...patch })) } catch { /* 当前会话保留外观 */ }
+}
+
 export function mountCaptionStyle(root: HTMLElement, video: HTMLVideoElement, signal: AbortSignal,
   memory?: ReturnType<typeof playerMemory>) {
   let style = readCaptionStyle();
@@ -78,14 +82,11 @@ export function mountCaptionStyle(root: HTMLElement, video: HTMLVideoElement, si
   if (memory) memory.restore(saved => {
     if (signal.aborted) return;
     if (saved.caption_style) {
-      const restored = { ...DEFAULTS, ...saved.caption_style };
-      for (const key of Object.keys(DEFAULTS) as CaptionKey[]) if (!touched.has(key)) style[key] = restored[key];
+      for (const key of Object.keys(DEFAULTS) as CaptionKey[]) {
+        const value = saved.caption_style[key];
+        if (!touched.has(key) && CAPTION_OPTIONS[key].values.some(([option]) => option === value)) style[key] = value!;
+      }
       paintStyle();
-    } else {
-      // 浏览器里保存的外观作为这部视频的初始值，服务端清单承载持久记忆。
-      let legacy = false;
-      try { legacy = !!localStorage.getItem(KEY) } catch { /* 使用默认外观 */ }
-      if (legacy && !touched.size) void memory.save({ caption_style: style }).catch(() => {});
     }
   });
   return {
@@ -93,8 +94,13 @@ export function mountCaptionStyle(root: HTMLElement, video: HTMLVideoElement, si
     set(key: CaptionKey, value: string) {
       if (!CAPTION_OPTIONS[key].values.some(([option]) => option === value)) return;
       touched.add(key); style = { ...style, [key]: value }; paintStyle();
+      writeCaptionStyle({ [key]: value });
       void memory?.save({ caption_style: { [key]: value } }).catch(() => {});
     },
-    reset() { (Object.keys(DEFAULTS) as CaptionKey[]).forEach(key => touched.add(key)); style = { ...DEFAULTS }; paintStyle(); void memory?.save({ caption_style: style }).catch(() => {}) },
+    reset() {
+      (Object.keys(DEFAULTS) as CaptionKey[]).forEach(key => touched.add(key));
+      style = { ...DEFAULTS }; paintStyle();
+      void memory?.save({ caption_style: style }).catch(() => {});
+    },
   };
 }

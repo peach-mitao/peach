@@ -7,7 +7,7 @@ import { mountPlayerRotation } from '../src/player/rotation';
 import { mountCaptionStyle } from '../src/player/subtitle-style';
 import { configurePlayer } from '../src/player/host';
 
-function mounted() {
+function mounted(id = 1) {
   const video = document.createElement('video'), events = new EventTarget();
   const tracks = Object.assign([] as TextTrack[], {
     addEventListener: events.addEventListener.bind(events),
@@ -17,7 +17,7 @@ function mounted() {
   const disposing: (() => void)[] = [];
   const root = document.createElement('div'); root.innerHTML = '<media-container></media-container>';
   let rate = 1;
-  const player = { peachItem: { id: 1 }, on: (_event: string, callback: () => void) => disposing.push(callback),
+  const player = { peachItem: { id }, on: (_event: string, callback: () => void) => disposing.push(callback),
     el: () => root, playbackRate: (next?: number) => next === undefined ? rate : (rate = next),
     isDisposed: () => false } as unknown as VjsPlayer;
   return { video, tracks, player,
@@ -26,7 +26,7 @@ function mounted() {
       tracks.push(track); events.dispatchEvent(new Event('addtrack')); return track;
     }, dispose: () => disposing.forEach(callback => callback()) };
 }
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); localStorage.clear() });
 
 describe('统一播放文件记忆', () => {
   const observer = () => vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
@@ -186,6 +186,107 @@ describe('自动中文字幕设置', () => {
       view.dispose();
     }
     expect(urls).toEqual(['/api/player/memory?video=item%3A1', '/api/player/memory?video=item%3A1&auto=zh']);
+  });
+});
+
+describe('字幕外观的浏览器默认值与单视频覆盖', () => {
+  it('修改一项外观会更新浏览器默认值，下一部没有覆盖的视频直接沿用', async () => {
+    const writes: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') { writes.push(JSON.parse(String(init.body))); return new Response('{}') }
+      return new Response('{"selected":null,"tracks":[]}');
+    }));
+    const first = mounted(1), firstCleanup = new AbortController();
+    const firstStyle = mountCaptionStyle(first.player.el(), first.video, firstCleanup.signal, playerMemory(first.player));
+    firstStyle.set('size', '200');
+    await vi.waitFor(() => expect(writes).toEqual([{ caption_style: { size: '200' } }]));
+    expect(JSON.parse(localStorage.getItem('peach.caption-style.v1')!)).toMatchObject({ size: '200' });
+    first.dispose(); firstCleanup.abort();
+
+    const second = mounted(2), secondCleanup = new AbortController();
+    const secondStyle = mountCaptionStyle(second.player.el(), second.video, secondCleanup.signal);
+    expect(secondStyle.current().size).toBe('200');
+    second.dispose(); secondCleanup.abort();
+  });
+
+  it('单视频只覆盖它保存过的字段，其他字段继续跟随浏览器默认值', async () => {
+    localStorage.setItem('peach.caption-style.v1', JSON.stringify({ color: 'yellow', size: '100' }));
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') return new Response('{}');
+      return new Response('{"selected":null,"tracks":[],"caption_style":{"size":"150"}}');
+    }));
+    const view = mounted(11), memory = playerMemory(view.player), cleanup = new AbortController();
+    const style = mountCaptionStyle(view.player.el(), view.video, cleanup.signal, memory);
+    await memory.load();
+    expect(style.current()).toMatchObject({ size: '150', color: 'yellow' });
+    view.dispose(); cleanup.abort();
+  });
+
+  it('在已有单视频覆盖里改一项，只把这一项提升为浏览器默认值', async () => {
+    localStorage.setItem('peach.caption-style.v1', JSON.stringify({ color: 'white', size: '100' }));
+    const writes: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') { writes.push(JSON.parse(String(init.body))); return new Response('{}') }
+      return new Response('{"selected":null,"tracks":[],"caption_style":{"size":"150"}}');
+    }));
+    const view = mounted(12), memory = playerMemory(view.player), cleanup = new AbortController();
+    const style = mountCaptionStyle(view.player.el(), view.video, cleanup.signal, memory);
+    await memory.load();
+    style.set('color', 'yellow');
+    await vi.waitFor(() => expect(writes).toEqual([{ caption_style: { color: 'yellow' } }]));
+    expect(JSON.parse(localStorage.getItem('peach.caption-style.v1')!)).toMatchObject({ color: 'yellow', size: '100' });
+    expect(style.current()).toMatchObject({ color: 'yellow', size: '150' });
+    view.dispose(); cleanup.abort();
+  });
+
+  it('重置当前视频时保留浏览器默认值，并把当前视频写回完整默认外观', async () => {
+    localStorage.setItem('peach.caption-style.v1', JSON.stringify({ size: '200', color: 'yellow' }));
+    const writes: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') { writes.push(JSON.parse(String(init.body))); return new Response('{}') }
+      return new Response('{"selected":null,"tracks":[]}');
+    }));
+    const view = mounted(13), memory = playerMemory(view.player), cleanup = new AbortController();
+    const style = mountCaptionStyle(view.player.el(), view.video, cleanup.signal, memory);
+    style.reset();
+    await vi.waitFor(() => expect(writes).toHaveLength(1));
+    expect(JSON.parse(localStorage.getItem('peach.caption-style.v1')!)).toMatchObject({ size: '200', color: 'yellow' });
+    expect(style.current()).toMatchObject({ size: '100', color: 'white' });
+    expect(writes[0]).toEqual({ caption_style: {
+      font: 'sans', size: '100', color: 'white', opacity: '100', background: 'black',
+      backgroundOpacity: '75', window: 'black', windowOpacity: '0', edge: 'shadow',
+    } });
+    view.dispose(); cleanup.abort();
+  });
+
+  it('服务端字幕外观的非法字段不会覆盖浏览器默认值', async () => {
+    localStorage.setItem('peach.caption-style.v1', JSON.stringify({ size: '200', color: 'yellow' }));
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      selected: null, tracks: [], caption_style: { size: 'not-a-size', color: 'cyan' },
+    }))));
+    const view = mounted(14), memory = playerMemory(view.player), cleanup = new AbortController();
+    const style = mountCaptionStyle(view.player.el(), view.video, cleanup.signal, memory);
+    await memory.load();
+    expect(style.current()).toMatchObject({ size: '200', color: 'cyan' });
+    view.dispose(); cleanup.abort();
+  });
+
+  it('字幕外观保存失败后可通过播放记忆重试保留未保存字段', async () => {
+    const writes: unknown[] = [];
+    let fail = true;
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method !== 'PUT') return new Response('{"selected":null,"tracks":[]}');
+      writes.push(JSON.parse(String(init.body)));
+      return fail ? new Response('{"error":"磁盘不可写"}', { status: 503 }) : new Response('{}');
+    }));
+    const view = mounted(15), memory = playerMemory(view.player), cleanup = new AbortController();
+    const style = mountCaptionStyle(view.player.el(), view.video, cleanup.signal, memory);
+    style.set('size', '300');
+    await vi.waitFor(() => expect(writes).toHaveLength(1));
+    fail = false;
+    await memory.retry();
+    expect(writes).toEqual([{ caption_style: { size: '300' } }, { caption_style: { size: '300' } }]);
+    view.dispose(); cleanup.abort();
   });
 });
 
