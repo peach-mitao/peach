@@ -709,6 +709,7 @@ def _health_payload(request, settings, resolver, browser_transport, *, details: 
                 "mdns_ipv6_addresses": list(getattr(mdns, "ipv6_addresses", ())),
                 "ledger_writer_origin": settings.review_writer_origin if read_only else None,
                 "attention": browser_transport.attention(),
+                "event_loop_lag_ms": app.state.runtime_diagnostics.event_loop_lag_ms(),
             } if details else {}),
             # 健康检查可能被公网探针访问，不能在这里回传随机 Tunnel URL。
             "tunnel": {"enabled": settings.tunnel_enabled, "state": tunnel_state.state},

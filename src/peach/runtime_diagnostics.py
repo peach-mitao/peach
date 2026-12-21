@@ -34,6 +34,7 @@ class RuntimeDiagnostics:
         self._lock = Lock()
         self._previous = {}
         self._sample_time = None
+        self._event_loop_lag_ms: float | None = None
 
     def collect(self):
         sampled = monotonic()
@@ -86,7 +87,15 @@ class RuntimeDiagnostics:
                 await asyncio.to_thread(self.collect)
             except (psutil.Error, OSError):
                 pass
+            expected = monotonic() + SAMPLE_SECONDS
             await asyncio.sleep(SAMPLE_SECONDS)
+            lag_ms = round(max(0.0, (monotonic() - expected) * 1000.0), 1)
+            with self._lock:
+                self._event_loop_lag_ms = lag_ms
+
+    def event_loop_lag_ms(self) -> float | None:
+        with self._lock:
+            return self._event_loop_lag_ms
 
     def first_body(self, **values):
         with self._lock:
