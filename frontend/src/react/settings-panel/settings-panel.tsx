@@ -30,6 +30,7 @@ import {
 import { AFTER_PLAYBACK_CHOICES, allowedSetting } from '@peach/appearance';
 
 import { INTERFACE_LANGUAGES, isInterfaceLanguageChoice, LANGUAGE_SELF_NAMES, t, type InterfaceLanguageChoice } from '../../i18n';
+import { JAV_RELEASE_SORT, SORTS } from '../../sort-preferences';
 import { PREFERENCE_SECTIONS, sectionId } from '../../history/settings-route';
 import { normalizeJavImage } from '../../jav-artwork';
 import { boundedPreference } from '../../number-setting';
@@ -72,12 +73,12 @@ const SECTIONS = [
   { id: 'content', route: 'content', title: PREFERENCE_SECTIONS.content, icon: 'ri-shield-check-line' },
 ] as const;
 
-const SORT_OPTIONS: readonly Choice[] = [
-  ['seed', t('settings:shared.random'), 'shuffle'], ['rating', t('settings:shared.rating'), 'star'],
-  ['o', t('settings:shared.climaxCount'), 'sperm'], ['plays', t('settings:shared.plays'), 'play'],
-  ['dur', t('settings:shared.duration'), 'clock'], ['size', t('settings:shared.fileSize'), 'hard-drive'],
-  ['new', t('settings:shared.dateAdded'), 'calendar'], ['played', t('settings:shared.lastWatched'), 'history'],
-];
+const SORT_ICONS: Readonly<Record<string, string>> = {
+  seed: 'shuffle', rating: 'star', o: 'sperm', plays: 'play', dur: 'clock',
+  size: 'hard-drive', new: 'calendar', played: 'history', release: 'calendar',
+};
+const SORT_OPTIONS: readonly Choice[] = [...SORTS, JAV_RELEASE_SORT]
+  .map(([value, label]): Choice => [value, label, SORT_ICONS[value]]);
 const afterPlaybackOptions = () => AFTER_PLAYBACK_CHOICES.map(mode => [mode, afterPlaybackLabel(mode), AFTER_PLAYBACK_ICONS[mode]] as const);
 const DIRECTION_OPTIONS: readonly Choice[] = [
   ['desc', t('settings:shared.descending'), 'arrow-down'], ['asc', t('settings:shared.ascending'), 'arrow-up'],

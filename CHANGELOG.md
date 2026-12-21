@@ -16,6 +16,10 @@ Entries are written for users to scan: one sentence each, saying where something
 
 ## [Unreleased]
 
+### Added / 新增
+
+- **Settings**: Choose release date as the global default sort, with newest releases first (#1044). / **配置**：全局默认排序可选择发行时间，最新发行在前（#1044）。
+
 ## [0.65.0] - 2026-12-06
 
 ### Added / 新增

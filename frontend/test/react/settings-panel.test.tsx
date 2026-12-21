@@ -317,6 +317,23 @@ describe('设置面板与壳的接缝', () => {
     expect(panel.hidden).toBe(true);
   });
 
+  it('默认排序可选发行时间，未改方向时最新发行在前，并可切到升序', async () => {
+    const current = await setup();
+    const panel = await open(current, '浏览与播放');
+    const sort = () => selectButton(panel, 'defaultSortSetting');
+    const direction = () => selectButton(panel, 'defaultSortDirectionSetting');
+    expect(sort()?.textContent).toBe('随机');
+    current.save.mockClear();
+    current.changed.mockClear();
+    await choose(sort(), '发行时间');
+    expect([current.value.defaultSort, current.value.defaultSortDirection]).toEqual(['release', '']);
+    expect(direction()?.textContent).toBe('降序');
+    expect([current.save.mock.calls.length, effects(current.changed)]).toEqual([1, ['defaultSort']]);
+    await choose(direction(), '升序');
+    expect([current.value.defaultSortDirection, effects(current.changed)]).toEqual(['asc', ['defaultSort', 'sortDirection']]);
+    await close(current);
+  });
+
   it('每一个开关只落一次盘、只报自己那一个效果名', async () => {
     const current = await setup();
     const panel = await open(current);

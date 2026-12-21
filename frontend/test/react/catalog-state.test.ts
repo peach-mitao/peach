@@ -35,6 +35,18 @@ describe('目录地址与默认范围', () => {
     expect(resolveSort('unknown', null, preferences, 'rating')).toEqual({ sort: 'rating', dir: 'desc' });
   });
 
+  it('发行时间可作为默认排序，地址显式排序仍优先，回首页保留默认降序', () => {
+    const releasePreferences = { defaultSort: 'release', defaultSortDirection: 'desc' };
+    expect(initialCatalogFilters({ pathname: '/', search: '' }, releasePreferences, seed))
+      .toMatchObject({ sort: 'release', dir: 'desc' });
+    expect(initialCatalogFilters({ pathname: '/', search: '?sort=rating&dir=asc' }, releasePreferences, seed))
+      .toMatchObject({ sort: 'rating', dir: 'asc' });
+    expect(initialCatalogFilters({ pathname: '/', search: '?sort=release&dir=asc' }, releasePreferences, seed))
+      .toMatchObject({ sort: 'release', dir: 'asc' });
+    expect(resetCatalogFilters({ ...initial('/'), sort: 'rating', dir: 'asc' }, releasePreferences, seed))
+      .toMatchObject({ sort: 'release', dir: 'desc' });
+  });
+
   it('分享地址包含 owner=none 与非默认方向，省略种子和缩略图开关', () => {
     const filters = initial('/watch-later', '?loc=115&owner=none&sort=new&dir=asc&seed=old&thumb=1&tag_match=all');
     const path = homePath(filters);

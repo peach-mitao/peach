@@ -7,11 +7,13 @@ import {
 it('随机无方向，首页偏好与其他排序分别解析', () => {
   expect(preferredDirection('seed', 'seed', 'asc')).toBe('');
   expect(preferredDirection('new', 'new', 'asc')).toBe('asc');
+  expect(preferredDirection('release', 'release', '')).toBe('desc');
   expect(preferredDirection('rating', 'new', 'asc')).toBe('desc');
 });
 
 it('可翻转的列从 desc 起，随机没有方向，发行时间使用独立排序键', () => {
-  expect([defaultSortDir('new'), defaultSortDir('seed'), defaultSortDir('unknown')]).toEqual(['desc', '', '']);
+  expect([defaultSortDir('new'), defaultSortDir('release'), defaultSortDir('seed'), defaultSortDir('unknown')])
+    .toEqual(['desc', 'desc', '', '']);
   expect(SORT_KEYS).toEqual(['seed', 'rating', 'o', 'plays', 'dur', 'size', 'new', 'played', 'release']);
   expect([sortDirWord('dur', 'asc'), sortDirWord('dur', 'desc'), sortDirWord('seed', 'asc')]).toEqual(['从短到长', '从长到短', '']);
   /* 列名中性，方向词按列各说各的：同一个 desc 在时间列上是「从新到旧」，在时长上是「从长到短」。 */
