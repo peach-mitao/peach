@@ -95,7 +95,11 @@ _UPSERT = """INSERT INTO asset(location,path,name,medium,size,mtime,first_seen,l
                medium=excluded.medium, size=excluded.size, mtime=excluded.mtime, last_seen=excluded.last_seen,
                disposal=CASE WHEN asset.disposal='vanished' THEN NULL ELSE asset.disposal END"""
 _TOUCH_LAST_SEEN = """UPDATE asset SET last_seen=?
-                      WHERE location=? AND path=? AND (last_seen IS NULL OR last_seen<?)"""
+                      WHERE location=? AND path=?
+                        AND (disposal IS NULL OR disposal<>'vanished')
+                        AND (last_seen IS NULL OR last_seen<?)"""
+_REVIVE_VANISHED = """UPDATE asset SET last_seen=?, disposal=NULL
+                      WHERE location=? AND path=? AND disposal='vanished'"""
 
 
 def _scan_stamps(scan_time=None, first_seen=None):
@@ -166,7 +170,9 @@ def _open_ledger(db_path):
     `PRAGMA journal_mode=WAL` 失败时不报错，只回实际模式；退回 delete 后每个写事务都要新建
     `-journal`，大批扫描更容易撞上 `unable to open database file`，所以记一条告警（#138）。
     """
+    from .repository import SCAN_CACHE_KIB, configure_connection
     connection = sqlite3.connect(db_path, timeout=30)
+    configure_connection(connection, write=True, cache_kib=SCAN_CACHE_KIB)
     mode = connection.execute("PRAGMA journal_mode=WAL").fetchone()[0]
     if str(mode).lower() != "wal":
         LOGGER.warning("Ledger journal mode is %s instead of wal; scan writes may fail to open the journal: %s",
@@ -183,7 +189,9 @@ def _cannot_open(error: sqlite3.OperationalError) -> bool:
 def _upsert_records(connection, batch, registered, conflicts, *, snapshots=None, registered_added=None):
     rows = []
     touches = []
+    revives = []
     inserted = {}
+    snapshot_updates = {}
     for location, path, *values in batch:
         key = str(PureWindowsPath(path)).casefold()
         if key in conflicts:
@@ -197,18 +205,25 @@ def _upsert_records(connection, batch, registered, conflicts, *, snapshots=None,
                 registered_added.append(key)
             stored = registered.setdefault(key, path)
             rows.append((location, stored, *values))
+            if snapshots is not None:
+                _name, medium, size, mtime, _first_seen, _now = values
+                snapshot_updates[key] = (medium, size, mtime, None)
             continue
         stored = registered[key]
         snapshot = snapshots.get(key) if snapshots is not None else None
         _name, medium, size, mtime, _first_seen, now = values
         if snapshot is not None and snapshot[:3] == (medium, size, mtime) and snapshot[3] != 'vanished':
             touches.append((now, location, stored, now))
+            revives.append((now, location, stored))
             continue
         rows.append((location, stored, *values))
         if snapshots is not None:
-            snapshots[key] = (medium, size, mtime, None if snapshot and snapshot[3] == 'vanished' else (snapshot[3] if snapshot else None))
+            new_disposal = None if snapshot and snapshot[3] == 'vanished' else (snapshot[3] if snapshot else None)
+            snapshot_updates[key] = (medium, size, mtime, new_disposal)
+    revived = 0
     if touches:
         connection.executemany(_TOUCH_LAST_SEEN, touches)
+        revived = connection.executemany(_REVIVE_VANISHED, revives).rowcount
     if rows:
         connection.executemany(_UPSERT, rows)
     ids = []
@@ -218,7 +233,7 @@ def _upsert_records(connection, batch, registered, conflicts, *, snapshots=None,
             ids.extend(row[0] for row in connection.execute(
                 'SELECT id FROM asset WHERE location=? AND path IN ('
                 + ','.join('?'*len(portion))+')', (location, *portion)))
-    return ids
+    return ids, bool(rows or revived > 0), snapshot_updates
 
 
 def medium_of(name: str) -> str:
@@ -509,8 +524,9 @@ def ingest_path(
                 registered[str(ledger_path).casefold()] = str(ledger_path)
         relocated = _relocate_ingested(connection, registered, location, ledger_path, here,
                                        declared_roots=declared_roots, mounts=mounts, windows=windows)
-        inserted_ids = _upsert_records(connection, [(location, str(ledger_path), name, medium,
-                                     stat.st_size, mtime, first_seen, now)], registered, conflicts)
+        inserted_ids, _mutated, _updates = _upsert_records(
+            connection, [(location, str(ledger_path), name, medium,
+                          stat.st_size, mtime, first_seen, now)], registered, conflicts)
         stored_path = registered[str(ledger_path).casefold()]
         if here is not None:
             tracks = _record_directory_subtitles(connection, location, ledger_dir, here, conflicts, now)[0]
@@ -886,16 +902,18 @@ def _scan_file_stat(connection, identities, registered, observations, location, 
 def _commit_scan_records(connection, batch, registered, conflicts, identities, observations,
                          registered_added, *, snapshots=None):
     from .library_new_assets import enqueue
-    inserted = _upsert_records(
+    inserted, mutated, snapshot_updates = _upsert_records(
         connection, batch, registered, conflicts, snapshots=snapshots, registered_added=registered_added,
     )
     _observe_identities(connection, identities, observations, registered)
     enqueue(connection, inserted)
     if connection.in_transaction:
         connection.commit()
+    if snapshots is not None and snapshot_updates:
+        snapshots.update(snapshot_updates)
     batch.clear()
     observations.clear()
-    return inserted
+    return inserted, mutated
 
 
 def _commit_reopening(connection, db_path, batch, registered, conflicts, identities, observations, relocator,
@@ -913,9 +931,10 @@ def _commit_reopening(connection, db_path, batch, registered, conflicts, identit
         registered_added = []
         local = bool(batch and batch[0][0] == 'local')
         try:
-            inserted = _commit_scan_records(connection, batch, registered, conflicts,
-                                            identities, observations, registered_added,
-                                            snapshots=snapshots)
+            inserted, mutated = _commit_scan_records(
+                connection, batch, registered, conflicts, identities, observations, registered_added,
+                snapshots=snapshots,
+            )
         except sqlite3.OperationalError as error:
             if delay is None or pending or not _cannot_open(error):
                 # 重开过的连接调用方拿不到，在这里关掉；原连接关两次无妨。
@@ -930,7 +949,7 @@ def _commit_reopening(connection, db_path, batch, registered, conflicts, identit
             connection = _open_ledger(db_path)
             relocator.connection = connection
         else:
-            if on_commit is not None:
+            if on_commit is not None and (pending or mutated or inserted):
                 on_commit()
             _save_identities(identities)
             if local and inserted:
@@ -961,6 +980,12 @@ def _finalize_scan_ledger(connection, location, root, new_ids, now, *, new_only,
         connection.commit()
         if on_commit is not None:
             on_commit()
+    if not new_only:
+        try:
+            connection.execute("PRAGMA analysis_limit=1000")
+            connection.execute("PRAGMA optimize")
+        except sqlite3.Error as error:
+            LOGGER.debug("Skipping post-scan PRAGMA optimize: %s", error)
     gone = 0 if new_only else connection.execute(
         "SELECT COUNT(*) FROM asset a WHERE " + scope + " AND a.last_seen<?",
         (*parameters, now)).fetchone()[0]
