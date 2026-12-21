@@ -609,6 +609,25 @@ class PurgeMissingTests(unittest.TestCase):
             rows = rm_sync.vanished_asset_rows(self.contract, "115")
         self.assertEqual([int(row["id"]) for row in rows], [2, 3])
 
+    def test_vanished_asset_rows_ignores_unmapped_unloaded_roots(self):
+        from peach.platform import UNMAPPED_ROOT
+
+        con = sqlite3.connect(self.db_path)
+        con.execute(
+            "INSERT INTO asset(id,location,path,name,medium,size) VALUES(99,'115','Z:\\unloaded\\old.mp4','old.mp4','video',10)"
+        )
+        con.commit()
+        con.close()
+
+        def translate_with_unmapped(raw):
+            if str(raw).startswith("Z:"):
+                return UNMAPPED_ROOT / "115" / "old.mp4"
+            return self._translate(raw)
+
+        with mock.patch.object(rm_sync, "translate_ledger_path", translate_with_unmapped):
+            rows = rm_sync.vanished_asset_rows(self.contract, "115")
+        self.assertEqual([int(row["id"]) for row in rows], [2, 3])
+
 
 class ResourceSyncCleanupTests(unittest.TestCase):
     """一次检查、一次执行：失效记录、空文件夹与孤儿缓存一起清。失效记录带个人记录的标已消失，

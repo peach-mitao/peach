@@ -31,6 +31,39 @@ def path_predicate(location: str, path: str, recursive: bool = True, alias: str 
     return clause + ')', params
 
 
+def roots_predicate(roots, *, alias: str = 'a', include_online: bool = False):
+    """把一组 `(location, root)` 拼成参数化 SQL 条件；空集合返回永假条件。"""
+    terms = [f"{alias}.location='online'"] if include_online else []
+    params: list = []
+    for location, root in roots:
+        clause, values = path_predicate(location, root, alias=alias)
+        terms.append(clause)
+        params.extend(values)
+    return ('(' + ' OR '.join(terms) + ')' if terms else '0'), params
+
+
+def ascii_root_prefilter(location: str, root: str, *, alias: str = 'a'):
+    """返回覆盖 `PureWindowsPath.casefold()` 语义的超集 SQL 前缀条件。
+
+    SQLite 的 `COLLATE NOCASE` 只折叠 ASCII 字母。根目录全为 ASCII 时可直接按完整前缀
+    筛选；含非 ASCII 段时退回其最长 ASCII 目录前缀，把精确的 Unicode `casefold` 判冲突留给调用方。
+    """
+    declared = PureWindowsPath(root)
+    ascii_parts = []
+    for part in declared.parts:
+        if not part.isascii():
+            break
+        ascii_parts.append(part)
+    if not ascii_parts:
+        return f'({alias}.location=?)', [location]
+    prefix = str(PureWindowsPath(*ascii_parts)).rstrip('\\') + '\\'
+    normalized = f"replace({alias}.path,'/',char(92))"
+    return (
+        f'({alias}.location=? AND ({normalized}=? COLLATE NOCASE OR substr({normalized},1,?)=? COLLATE NOCASE))',
+        [location, prefix.rstrip('\\'), len(prefix), prefix],
+    )
+
+
 def directory_index(connection, config, *, locations: str = '', library: str = '') -> dict[str, dict]:
     """列出数据库路径前缀及其已登记目录；同名目录按来源和完整路径保持独立。"""
     allowed = set(locations.split(',')) if locations else set(config.locations)
@@ -73,10 +106,13 @@ def directory_index(connection, config, *, locations: str = '', library: str = '
     # 同一目录下的文件走出来的是同一条链。七八万行逐行构造路径对象要好几秒，按目录前缀
     # 记下第一条算出的链，其余文件只累加计数。末段为空或 `.`、没有分隔符、UNC 形态的
     # 前缀不保证同前缀同父目录，逐行照算。
+    scope, scope_params = roots_predicate(declared, alias='asset')
     chains: dict[tuple[str, str], list | None] = {}
     rows = connection.execute(
         "SELECT location,path,medium FROM asset WHERE path IS NOT NULL AND path<>'' "
-        "AND COALESCE(disposal,'') NOT IN ('trash','vanished') ORDER BY id")
+        "AND COALESCE(disposal,'') NOT IN ('trash','vanished') AND " + scope + " ORDER BY id",
+        scope_params,
+    )
     for location, path, medium in rows:
         cut = max(path.rfind('\\'), path.rfind('/'))
         prefix = path[:cut]

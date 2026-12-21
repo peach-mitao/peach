@@ -3113,6 +3113,12 @@ def _collection_rows(db_path, *, locations, online_roots, asset_ids):
     if asset_ids is not None:
         query += ' AND id IN (SELECT value FROM json_each(?))'
         parameters.append(json.dumps(asset_ids))
+    if locations:
+        from .media_folders import roots_predicate
+        declared = [(loc, root) for loc, paths in locations.items() if loc != 'online' for root in paths]
+        scope, scope_params = roots_predicate(declared, alias='asset', include_online='online' in locations)
+        query += f' AND {scope}'
+        parameters.extend(scope_params)
     query += ' ORDER BY id'
     library_roots = tuple(root for roots in locations.values() for root in roots)
     with closing(sqlite3.connect(db_path, timeout=30)) as connection:

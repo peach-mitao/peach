@@ -130,10 +130,12 @@ class ScanPathConflict(ScanTargetError):
 
 def _registered_paths(connection, location, root):
     """既有路径按 Windows 语义分组，歧义记录单列供复核。"""
+    from .media_folders import ascii_root_prefilter
     declared = PureWindowsPath(root)
+    prefilter, params = ascii_root_prefilter(location, root, alias='asset')
     groups = {}
     for asset_id, path in connection.execute(
-            "SELECT id,path FROM asset WHERE location=? AND path IS NOT NULL ORDER BY id", (location,)):
+            "SELECT id,path FROM asset WHERE " + prefilter + " AND path IS NOT NULL ORDER BY id", params):
         target = PureWindowsPath(path)
         if not target.is_relative_to(declared):
             continue

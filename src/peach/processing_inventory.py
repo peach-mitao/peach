@@ -34,14 +34,25 @@ class InventoryPreview:
             from .library_processing import incremental_pending
             asset_ids = incremental_pending(config, db_path)
         self.meter = ProcessingTraffic(config, db_path, stage, scoped_assets(config, db_path, library_id, asset_ids))
-        with closing(sqlite3.connect(db_path)) as connection:
-            self.known = {(location, str(PureWindowsPath(path)).casefold()) for location, path
-                          in connection.execute('SELECT location,path FROM asset WHERE path IS NOT NULL')}
         self.rows = list(self.meter.plan.assets)
         self.discovered = []
         self.errors = 0
         self.complete = stage not in ('all', 'scan') or (asset_ids is not None and not incremental)
         self.meter.unknown_files = not self.complete
+        if self.complete:
+            self.known = set()
+        else:
+            from .media_folders import roots_predicate
+            declared = [(loc, root) for loc, paths in config.locations.items() if loc != 'online' for root in paths]
+            scope, scope_params = roots_predicate(declared, alias='asset') if declared else ('1', [])
+            with closing(sqlite3.connect(db_path)) as connection:
+                self.known = {
+                    (location, str(PureWindowsPath(path)).casefold())
+                    for location, path in connection.execute(
+                        'SELECT location,path FROM asset WHERE path IS NOT NULL AND ' + scope,
+                        scope_params,
+                    )
+                }
         self.iterator = self._files(config)
         self.at = time.monotonic()
         self.lock = threading.Lock()
