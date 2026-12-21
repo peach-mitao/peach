@@ -885,3 +885,81 @@ class SourceChecksCliTests(unittest.TestCase):
             self.assertEqual(cli.main(['check-sources', '--source', 'dmm', '--source', 'javdb', '--json']), 1)
         check.assert_called_once_with(active.return_value.directory.return_value, ['dmm', 'javdb'])
         self.assertEqual(__import__('json').loads(output.getvalue()), result)
+
+
+class UnloadedRootPruneTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name).resolve()
+        self.db = self.root / "ledger.db"
+        upgrade(self.db, MIGRATIONS)
+        with closing(sqlite3.connect(self.db)) as connection:
+            with connection:
+                connection.executemany(
+                    "INSERT INTO asset(id,location,path,name,medium,rating,disposal) VALUES(?,?,?,?,?,?,?)",
+                    [
+                        (1, "local", "R:\\active\\keep.mp4", "keep.mp4", "video", None, None),
+                        (2, "local", "S:\\old\\orphan1.mp4", "orphan1.mp4", "video", None, None),
+                        (3, "local", "S:\\old\\orphan2.mp4", "orphan2.mp4", "video", None, None),
+                        (4, "local", "S:\\old\\rated.mp4", "rated.mp4", "video", 5, None),
+                        (5, "local", "S:\\old\\trashed.mp4", "trashed.mp4", "video", None, "trash"),
+                        (6, "online", "https://example.test/v/1", "online.mp4", "video", None, None),
+                    ],
+                )
+        from peach import file_identity
+        from types import SimpleNamespace
+        self._has_identity_index = hasattr(file_identity.FileIdentityIndex, "prune_assets")
+        if self._has_identity_index:
+            with file_identity.FileIdentityIndex(self.db, root_id="local:s:\\old") as index:
+                stat = SimpleNamespace(st_dev=1, st_ino=200, st_size=10, st_mtime_ns=1, st_birthtime_ns=0)
+                index.observe(None, "local", "S:\\old\\orphan1.mp4", Path("orphan1.mp4"), stat, asset_id=2)
+                index.save()
+
+    def test_plan_and_apply_preserve_personal_records_and_reject_active_or_online_roots(self):
+        from peach import unloaded_roots
+
+        declared = {"local": ("R:\\active",)}
+        with self.assertRaises(ValueError):
+            unloaded_roots.plan_prune(self.db, "local", "R:\\active", declared_roots=declared)
+        with self.assertRaises(ValueError):
+            unloaded_roots.plan_prune(self.db, "online", "S:\\old", declared_roots=declared)
+        with self.assertRaises(ValueError):
+            unloaded_roots.plan_prune(self.db, "local", "S:\\", declared_roots=declared)
+        with self.assertRaises(PermissionError):
+            unloaded_roots.apply_prune(self.db, "local", "S:\\old", declared_roots=declared, is_writer=False)
+
+        preview = unloaded_roots.plan_prune(self.db, "local", "S:\\old", declared_roots=declared)
+        self.assertEqual((preview.matched, preview.to_delete, preview.to_mark_vanished, preview.preserved_trash),
+                         (4, 2, 1, 1))
+        self.assertTrue(preview.derived_artwork_unreferenced)
+
+        result = unloaded_roots.apply_prune(
+            self.db, "local", "S:\\old", declared_roots=declared, chunk_size=1, vacuum=True,
+        )
+        self.assertEqual(
+            (result.matched, result.deleted, result.marked_vanished, result.preserved_trash, result.identities_pruned),
+            (4, 2, 1, 1, 1 if self._has_identity_index else 0),
+        )
+        self.assertTrue(result.vacuumed)
+        self.assertIsNotNone(result.backup_path)
+        self.assertTrue(Path(result.backup_path).is_file())
+        with closing(sqlite3.connect(self.db)) as connection:
+            remaining = connection.execute("SELECT id, disposal FROM asset ORDER BY id").fetchall()
+            fts_ids = [row[0] for row in connection.execute("SELECT asset_id FROM asset_search ORDER BY asset_id")]
+        self.assertEqual(remaining, [(1, None), (4, "vanished"), (5, "trash"), (6, None)])
+        self.assertEqual(fts_ids, [1, 4, 5, 6])
+
+    def test_cli_prune_unloaded_defaults_to_dry_run(self):
+        config = settings_file.PeachConfig(
+            self.root, self.root / "config.toml", present=True,
+            locations={"local": ("R:\\active",)},
+        )
+        with mock.patch("peach.cli.settings_file.active", return_value=config), \
+                redirect_stdout(io.StringIO()) as output:
+            code = cli.main(["prune-unloaded", "--db", str(self.db), "--location", "local", "--root", "S:\\old"])
+        self.assertEqual(code, 0)
+        self.assertIn("matched=4 delete=2 mark_vanished=1", output.getvalue())
+        self.assertIn("preserved_trash=1", output.getvalue())
+        with closing(sqlite3.connect(self.db)) as connection:
+            self.assertEqual(connection.execute("SELECT count(*) FROM asset").fetchone()[0], 6)
