@@ -110,10 +110,12 @@ class LedgerDatabase:
         return connection
 
     def record_restored(self) -> None:
-        """经校验的恢复完成后重新允许写入。"""
+        """经校验的恢复完成后重新允许写入，并清空本机文件身份缓存。"""
         with self._integrity_lock:
             self._restore_generation += 1
             self.corrupted = False
+        from . import file_identity
+        file_identity.invalidate(self.db_path)
 
     @contextmanager
     def _track_integrity(self):

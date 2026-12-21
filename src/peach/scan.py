@@ -451,13 +451,21 @@ def ingest_path(
     if medium == "video" or subtitles.subtitle_format(name):
         here = _directory_stats(directory)
     connection = _open_ledger(db_path)
+    identities = None
     try:
         registered, conflicts = _registered_paths(connection, location, str(ledger_dir))
         if str(ledger_path).casefold() in conflicts:
             raise conflicts[str(ledger_path).casefold()]
         from .file_identity import FileIdentityIndex
         from .smb_media import SmbResource
-        identities = FileIdentityIndex(db_path) if location == 'local' and not isinstance(directory, SmbResource) else None
+        if location == 'local' and not isinstance(directory, SmbResource):
+            _loc, root_index, _tail = resolve_root(str(ledger_path), declared_roots)
+            root_declared = declared_roots[location][root_index] if _loc == location and root_index >= 0 else ''
+            identities = FileIdentityIndex(
+                db_path,
+                resolve_native=_native_resolver(declared_roots, mounts, windows),
+                root_id=f'{location}:{PureWindowsPath(root_declared)}'.casefold() if root_declared else '',
+            )
         if identities is not None:
             previous = None
             if move_from:
@@ -482,16 +490,17 @@ def ingest_path(
         acquired = len(wants.reconcile(connection, [asset_id] if new else []))
         folder_rules.apply_new(connection, [asset_id] if new else [])
         if identities is not None:
-            identities.observe(connection, location, stored_path, directory / name, stat)
+            identities.observe(connection, location, stored_path, directory / name, stat, asset_id=asset_id)
         from .library_new_assets import enqueue
         enqueue(connection, inserted_ids)
         connection.commit()
         if location == 'local' and new:
             from .loudness_background import LoudnessQueue
             LoudnessQueue(db_path).enqueue_assets(connection, inserted_ids)
-        if identities is not None:
-            identities.save()
+        _save_identities(identities)
     finally:
+        if identities is not None:
+            identities.close()
         connection.close()
     junk.isolate(db_path, asset_ids=[asset_id], content_path=lambda _: directory / name)
     return IngestResult(location, str(ledger_path), True, stat.st_size, tracks,
@@ -753,33 +762,93 @@ def _follow_case_rename(connection, registered, conflicts, location, ledger_root
         registered[key] = ledger_path
 
 
+def _native_resolver(declared_roots, mounts, windows):
+    """把账本中的 `(location, path)` 还原为 `(本机文件路径, 所属本机根目录)`，未挂载或已卸载返回 `(None, None)`。"""
+    from .smb_media import SmbResource
+
+    def resolve(location: str, ledger_path: str):
+        resolved_location, index, tail = resolve_root(ledger_path, declared_roots)
+        if resolved_location != location or index < 0:
+            return None, None
+        declared = declared_roots.get(location, ())
+        if index >= len(declared):
+            return None, None
+        try:
+            root_native = walk_root_for(
+                location, declared[index], declared_roots=declared_roots,
+                mounts=mounts or {}, windows=windows,
+            )
+        except ScanTargetError:
+            return None, None
+        if isinstance(root_native, SmbResource):
+            return None, None
+        return root_native.joinpath(*tail), root_native
+
+    return resolve
+
+
+def _save_identities(identities) -> None:
+    """在账本提交后独立落盘文件身份缓存；缓存写入失败不影响已提交的账本批次。"""
+    if identities is None:
+        return
+    try:
+        identities.save()
+    except (sqlite3.Error, OSError) as error:
+        LOGGER.warning("Could not save file identity cache: %s", error)
+
+
+def _observe_identities(connection, identities, observations, registered) -> None:
+    """批量查出资产 ID 并写入待保存的身份观测，避免逐文件查询数据库。"""
+    if identities is None or not observations:
+        return
+    resolved = [(location, registered.get(path.casefold(), path), native, stat)
+                for location, path, native, stat in observations]
+    by_location: dict[str, list[str]] = {}
+    for location, stored, _native, _stat in resolved:
+        by_location.setdefault(location, []).append(stored)
+    asset_ids: dict[tuple[str, str], int] = {}
+    for location, paths in by_location.items():
+        unique = list(dict.fromkeys(paths))
+        for offset in range(0, len(unique), 900):
+            portion = unique[offset:offset + 900]
+            for asset_id, stored in connection.execute(
+                'SELECT id, path FROM asset WHERE location=? AND path IN ('
+                + ','.join('?' * len(portion)) + ')',
+                (location, *portion),
+            ):
+                asset_ids[(location, stored)] = int(asset_id)
+    for location, stored, native, stat in resolved:
+        aid = asset_ids.get((location, stored))
+        if aid is not None:
+            identities.observe(connection, location, stored, native, stat, asset_id=aid)
+
+
 def _scan_file_stat(connection, identities, registered, observations, location, ledger_path, directory, entry, *,
                     direct, relocate=lambda path: None):
     """读取本次文件快照，接回已移动的身份或同番号的旧行，并积累提交后的身份观测。"""
     stat = entry.stat()
+    key = ledger_path.casefold()
     if identities is not None:
         native = Path(directory) / entry.name
         if direct and not stat.st_ino:
             stat = native.stat()
-        if identities.relocate(connection, location, ledger_path, native, stat):
-            registered[ledger_path.casefold()] = ledger_path
+        if key not in registered and identities.relocate(
+            connection, location, ledger_path, native, stat, known_registered=False
+        ):
+            registered[key] = ledger_path
         observations.append((location, ledger_path, native, stat))
-    if (ledger_path.casefold() not in registered and medium_of(entry.name) == "video"
+    if (key not in registered and medium_of(entry.name) == "video"
             and relocate(ledger_path) is not None):
-        registered[ledger_path.casefold()] = ledger_path
+        registered[key] = ledger_path
     return stat
 
 
 def _commit_scan_records(connection, batch, registered, conflicts, identities, observations, registered_added):
     from .library_new_assets import enqueue
     inserted = _upsert_records(connection, batch, registered, conflicts, registered_added=registered_added)
-    if identities is not None:
-        for location, path, native, stat in observations:
-            identities.observe(connection, location, registered.get(path.casefold(), path), native, stat)
+    _observe_identities(connection, identities, observations, registered)
     enqueue(connection, inserted)
     connection.commit()
-    if identities is not None:
-        identities.save()
     batch.clear()
     observations.clear()
     return inserted
@@ -813,6 +882,7 @@ def _commit_reopening(connection, db_path, batch, registered, conflicts, identit
             connection = _open_ledger(db_path)
             relocator.connection = connection
         else:
+            _save_identities(identities)
             if local and inserted:
                 from .loudness_background import LoudnessQueue
                 LoudnessQueue(db_path).enqueue_assets(connection, inserted)
@@ -870,10 +940,16 @@ def _scan_location(
             current_directory=directory, cursor=cursor, here=dict(here or {})))
     # 写事务只在每批 upsert 到 commit 之间打开，遍历与 stat 都在两次 commit 之间，不持锁。
     connection = _open_ledger(db_path)
+    identities = None
     try:
         registered, conflicts = timings.call('ledger_index', _registered_paths, connection, location, root)
         from .file_identity import FileIdentityIndex
-        identities = FileIdentityIndex(db_path) if location == 'local' and not remote else None
+        if location == 'local' and not remote:
+            identities = FileIdentityIndex(
+                db_path,
+                resolve_native=_native_resolver(declared_roots, mounts, windows),
+                root_id=f'{location}:{ledger_root}'.casefold(),
+            )
         relocator = record_rehome.CodeRelocator(connection, location, root, walk_root,
                                                 moved=previous.get('relocated_ids', ()))
         observations = []
@@ -960,6 +1036,8 @@ def _scan_location(
             "SELECT COUNT(*) FROM asset a WHERE " + scope + " AND a.last_seen<?",
             (*parameters, now)).fetchone()[0]
     finally:
+        if identities is not None:
+            identities.close()
         connection.close()
     checked = timings.call('junk_check', junk.isolate, db_path, roots=[(location, root)],
                            asset_ids=list(new_ids) if new_only else None,

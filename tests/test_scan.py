@@ -954,5 +954,69 @@ class SystemMetadataTests(_ScanCase):
         self.assertTrue(all((self.media / name).is_file() for name in names))
 
 
+class FileIdentityStoreTests(_ScanCase):
+    """本机文件身份 SQLite 缓存：增量读写、CIFS 卷标识、脱盘保护、失败隔离与失效清理。"""
+
+    def test_cifs_serverino_uses_stable_share_key_and_noserverino_disables_fingerprint(self):
+        from peach import file_identity
+
+        mountinfo = file_identity.parse_mountinfo(
+            "42 25 0:51 / /nas/media rw,relatime - cifs //198.51.100.10/media rw,vers=3.1.1,serverino\n"
+            "43 25 0:52 / /nas/noino rw,relatime - cifs //198.51.100.10/noino rw,vers=3.1.1,noserverino\n"
+            "44 25 8:1 / /local rw,relatime - ext4 /dev/nvme0n1p1 rw\n"
+        )
+        stat_a = SimpleNamespace(st_dev=51, st_ino=(1 << 63) + 7, st_size=100, st_mtime_ns=999, st_birthtime_ns=0)
+        stat_b = SimpleNamespace(st_dev=999, st_ino=(1 << 63) + 7, st_size=100, st_mtime_ns=999, st_birthtime_ns=0)
+        fp_a = file_identity.fingerprint(stat_a, native='/nas/media/a.mp4', mountinfo=mountinfo)
+        fp_b = file_identity.fingerprint(stat_b, native='/nas/media/a.mp4', mountinfo=mountinfo)
+        self.assertEqual(fp_a, fp_b)
+        self.assertEqual(fp_a[0], 'smb://198.51.100.10/media:/')
+        self.assertEqual(fp_a[1], str((1 << 63) + 7))
+        self.assertIsNone(file_identity.fingerprint(stat_a, native='/nas/noino/a.mp4', mountinfo=mountinfo))
+        local_fp = file_identity.fingerprint(stat_a, native='/local/a.mp4', mountinfo=mountinfo)
+        self.assertEqual(local_fp[0], 'dev:51')
+
+    def test_sqlite_store_relocates_across_remount_and_guards_offline_root(self):
+        from peach import file_identity
+
+        second = self.root / 'other'
+        second.mkdir()
+        options = dict(declared_roots={'local': ('R:\\media', 'S:\\other')},
+                       mounts={'local': (self.media, second)}, windows=False)
+        self._scan('R:\\media', **options)
+        store_path = file_identity.cache_path(self.db)
+        self.assertTrue(store_path.is_file())
+        self.assertFalse(store_path.with_name('local-file-identities.json').exists())
+
+        # 旧路径所属根不在线时不接回，防止脱盘误改指。
+        with patch.object(file_identity, 'missing', wraps=file_identity.missing):
+            self.assertFalse(file_identity.missing(self.root / 'offline' / 'a.mp4', root=self.root / 'offline'))
+            self.assertTrue(file_identity.missing(self.media / 'absent.mp4', root=self.media))
+
+        with file_identity.FileIdentityIndex(self.db) as index:
+            self.assertEqual(index.prune_roots(['local:s:\\other']), 3)
+
+    def test_identity_cache_error_does_not_replay_committed_ledger_batch(self):
+        from peach.file_identity import FileIdentityIndex
+
+        options = dict(declared_roots={'local': ('R:\\media',)}, mounts={'local': (self.media,)}, windows=False)
+        with patch.object(FileIdentityIndex, 'save', side_effect=sqlite3.OperationalError('unable to open database file')), \
+                self.assertLogs('peach.scan', level='WARNING') as logs:
+            result, _ = self._scan('R:\\media', **options)
+        self.assertEqual(result.files, 3)
+        self.assertEqual(len(self._paths()), 3)
+        self.assertTrue(any('file identity cache' in line for line in logs.output))
+
+    def test_record_restored_invalidates_identity_cache(self):
+        from peach import file_identity
+        from peach.repository import LedgerDatabase
+
+        options = dict(declared_roots={'local': ('R:\\media',)}, mounts={'local': (self.media,)}, windows=False)
+        self._scan('R:\\media', **options)
+        self.assertTrue(file_identity.cache_path(self.db).is_file())
+        LedgerDatabase(self.db).record_restored()
+        self.assertFalse(file_identity.cache_path(self.db).exists())
+
+
 if __name__ == "__main__":
     unittest.main()
