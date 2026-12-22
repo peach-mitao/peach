@@ -214,6 +214,22 @@ class MigrationTests(unittest.TestCase):
         self.assertTrue(plan(self.db, MIGRATIONS)[1])
         self.assertFalse(self.db.exists())
 
+    def test_discover_caches_by_file_signatures_and_invalidates_on_edit(self):
+        from unittest import mock
+        from peach import migrations
+
+        sample = self.root / "cached-migrations"
+        sample.mkdir()
+        first = sample / "0000_init.sql"
+        first.write_text("SELECT 1;\n", encoding="utf-8")
+        initial = migrations.discover(sample)
+        with mock.patch.object(Path, "read_text", side_effect=AssertionError("命中缓存不应重读文件")):
+            again = migrations.discover(sample)
+        self.assertEqual(again, initial)
+        first.write_text("SELECT 1; -- changed\n", encoding="utf-8")
+        updated = migrations.discover(sample)
+        self.assertNotEqual(updated[0].checksum, initial[0].checksum)
+
     def test_disposal_reason_migration_preserves_assets_tags_and_unknown_reasons(self):
         prior = self.root.resolve() / 'prior'
         prior.mkdir()

@@ -168,6 +168,8 @@ def _missing_resource_ids(
     directories: dict[str, tuple[Path, dict[str, list[int]]]] = {}
     for row in rows:
         path = translate_ledger_path(row["path"])
+        if is_unmapped(path):
+            continue
         _parent, expected = directories.setdefault(_directory_key(path.parent), (path.parent, {}))
         expected.setdefault(path.name.casefold(), []).append(int(row["id"]))
 
@@ -224,12 +226,22 @@ def vanished_asset_rows(
 
     目录枚举出来的名单还要逐条 `stat` 复核一遍才作数，理由见 `_confirm_vanished`。
     """
+    query = (
+        "SELECT id,path,snapshot_path,disposal FROM asset "
+        "WHERE path IS NOT NULL AND location=? AND COALESCE(disposal,'')<>?"
+    )
+    params: list = [location, VANISHED]
+    from . import settings_file
+    config = settings_file.active()
+    if config.mounts.get(location):
+        from .media_folders import roots_predicate
+        roots = [(location, root) for root in config.locations.get(location, ())]
+        scope, scope_params = roots_predicate(roots, alias="asset")
+        query += f" AND {scope}"
+        params.extend(scope_params)
+    query += " ORDER BY id"
     with contract.read_connection() as connection:
-        rows = connection.execute(
-            "SELECT id,path,snapshot_path,disposal FROM asset "
-            "WHERE path IS NOT NULL AND location=? AND COALESCE(disposal,'')<>? ORDER BY id",
-            (location, VANISHED),
-        ).fetchall()
+        rows = connection.execute(query, params).fetchall()
     missing, _unreadable = _missing_resource_ids(rows, unreadable_dirs, visited)
     gone = set(missing)
     return _confirm_vanished([row for row in rows if int(row["id"]) in gone], visited)

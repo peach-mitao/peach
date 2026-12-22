@@ -150,6 +150,34 @@ class LedgerRevisionTests(unittest.TestCase):
         insert_asset(self.db_path, 91)
         self.assertGreater(self.contract.ledger_revision(), before)
 
+    def test_bounded_read_pool_reuses_connections_and_drains_on_restore(self):
+        database = LedgerDatabase(self.db_path, pool_size=2)
+        self.addCleanup(database.close)
+        connect = database.connect
+        opened = []
+
+        def counted(*args, **kwargs):
+            opened.append(1)
+            return connect(*args, **kwargs)
+
+        with mock.patch.object(database, "connect", counted):
+            with database.read_connection() as first:
+                self.assertEqual(first.execute("PRAGMA cache_size").fetchone()[0], -16384)
+                first.row_factory = None
+                half_read = first.execute("SELECT id FROM asset")
+                half_read.fetchone()
+            with database.read_connection() as second:
+                self.assertIs(second, first)
+                self.assertIs(second.row_factory, sqlite3.Row)
+            self.assertEqual(len(opened), 1)
+            with closing(sqlite3.connect(self.db_path)) as writer:
+                busy, _log, _ckpt = writer.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+                self.assertEqual(busy, 0)
+            database.record_restored()
+            with database.read_connection() as third:
+                self.assertIsNot(third, first)
+            self.assertEqual(len(opened), 2)
+
     def test_catalog_totals_are_shared_across_sort_seeds_and_refresh_after_writes(self):
         from peach import web_catalog
         insert_asset(self.db_path, 1)

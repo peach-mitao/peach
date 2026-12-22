@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import logging
+import queue
 import sqlite3
 import threading
 import time
+import weakref
 from contextlib import closing, contextmanager, nullcontext
 from dataclasses import dataclass
 from functools import lru_cache
@@ -62,14 +64,70 @@ def in_background(target):
     return run
 
 
+@contextmanager
+def background_writes():
+    """在当前调用作用域内将账本提交标为后台写入，退出时还原原标记以防复用线程池串标。"""
+    previous = getattr(_WRITER, "background", False)
+    _WRITER.background = True
+    try:
+        yield
+    finally:
+        _WRITER.background = previous
+
+
 def writing_in_background() -> bool:
     return getattr(_WRITER, "background", False)
+
+
+#: 只读连接缓存上限（KiB），避免多连接放大常驻内存。
+READ_CACHE_KIB = 16384
+#: 扫描等大批量写入连接的页面缓存上限（KiB）。
+SCAN_CACHE_KIB = 65536
+#: 写入连接 WAL 日志回收上限（字节），约束扫描后的日志文件膨胀。
+JOURNAL_SIZE_LIMIT_BYTES = 64 * 1024 * 1024
+#: Web 实例默认复用的只读连接池上限。
+DEFAULT_READ_POOL_SIZE = 8
+
+
+class _ReadConnection(sqlite3.Connection):
+    """跟踪只读借用期间创建的游标，归还连接池前统一关闭，避免未读尽游标钉住 WAL。"""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._tracked_cursors: weakref.WeakSet[sqlite3.Cursor] = weakref.WeakSet()
+
+    def cursor(self, *args, **kwargs):
+        cursor = super().cursor(*args, **kwargs)
+        self._tracked_cursors.add(cursor)
+        return cursor
+
+    def close_open_cursors(self) -> None:
+        for cursor in list(self._tracked_cursors):
+            try:
+                cursor.close()
+            except sqlite3.Error:
+                pass
+        self._tracked_cursors.clear()
+
+
+def configure_connection(
+    connection: sqlite3.Connection, *, write: bool = False, cache_kib: int = READ_CACHE_KIB,
+) -> sqlite3.Connection:
+    """统一配置 SQLite 会话参数；只读连接不发任何写入或检查点 PRAGMA，保持副本只读语义。"""
+    try:
+        connection.execute(f"PRAGMA cache_size=-{int(cache_kib)}")
+        if write:
+            connection.execute(f"PRAGMA journal_size_limit={JOURNAL_SIZE_LIMIT_BYTES}")
+    except BaseException:
+        connection.close()
+        raise
+    return connection
 
 
 class LedgerDatabase:
     """Shared SQLite connection and transaction boundary for one Peach app."""
 
-    def __init__(self, db_path: Path, *, media_roots=()):
+    def __init__(self, db_path: Path, *, media_roots=(), pool_size: int = 0):
         self.db_path = Path(db_path)
         self.media_roots = tuple(media_roots)
         self.write_lock = threading.Lock()
@@ -78,12 +136,24 @@ class LedgerDatabase:
         self._restore_generation = 0
         self._holder = ("", time.monotonic())
         self.after_commit = lambda: None
+        self._pool_size = max(0, int(pool_size))
+        self._read_pool: queue.LifoQueue[tuple[int, tuple, sqlite3.Connection]] | None = (
+            queue.LifoQueue(maxsize=self._pool_size) if self._pool_size else None
+        )
         self._sql_rules = (
             ('is_jav_code', 1, lru_cache(maxsize=32768)(is_jav_code)),
             ('normalise_code_key', 1, lru_cache(maxsize=32768)(normalise_code_key)),
             ('infer_region', 2, lru_cache(maxsize=32768)(infer_region)),
             ('peach_normalize', 1, lru_cache(maxsize=32768)(normalize_entity_name)),
         )
+        self._extra_cache = (self.media_roots, self._build_local_extra_fn(self.media_roots))
+
+    @staticmethod
+    def _build_local_extra_fn(roots):
+        @lru_cache(maxsize=32768)
+        def cached(name, path):
+            return sql_is_local_extra(name, path, roots)
+        return cached
 
     def connect(self, *, write: bool = False, timeout: float = 30) -> sqlite3.Connection:
         if write and self.corrupted:
@@ -93,27 +163,63 @@ class LedgerDatabase:
             if write
             else readonly_uri(self.db_path.resolve())
         )
-        connection = sqlite3.connect(
-            target, timeout=timeout, check_same_thread=False, uri=not write,
-        )
-        connection.row_factory = sqlite3.Row
-        roots = self.media_roots
-        connection.create_function("peach_is_local_extra", 2,
-            lambda name, path: sql_is_local_extra(name, path, roots), deterministic=True)
-        # 产地推断要和 Python 侧同一份实现。SQL 里重写一遍前缀名单的话，账本筛出来的
-        # 那批片和页面上标着的产地会从某一次改名单开始悄悄分家。
-        # 标签归一化必须两边同一份。SQLite 自带的 lower() 只认 ASCII：西里尔、
-        # 罗马数字 Ⅱ 这类字符它原样放过，而写入时用的是 Python 的 casefold，
-        # 于是「隐藏这个标签」写进去的值和查询时算出的值对不上，隐藏静默失效。
-        for name, arity, function in self._sql_rules:
-            connection.create_function(name, arity, function, deterministic=True)
+        kwargs = dict(timeout=timeout, check_same_thread=False, uri=not write)
+        if not write:
+            kwargs["factory"] = _ReadConnection
+        connection = sqlite3.connect(target, **kwargs)
+        try:
+            connection.row_factory = sqlite3.Row
+            configure_connection(connection, write=write)
+            roots = tuple(self.media_roots)
+            cached_roots, extra_fn = self._extra_cache
+            if roots != cached_roots:
+                extra_fn = self._build_local_extra_fn(roots)
+                self._extra_cache = (roots, extra_fn)
+            connection.create_function("peach_is_local_extra", 2, extra_fn, deterministic=True)
+            # 产地推断要和 Python 侧同一份实现。SQL 里重写一遍前缀名单的话，账本筛出来的
+            # 那批片和页面上标着的产地会从某一次改名单开始悄悄分家。
+            # 标签归一化必须两边同一份。SQLite 自带的 lower() 只认 ASCII：西里尔、
+            # 罗马数字 Ⅱ 这类字符它原样放过，而写入时用的是 Python 的 casefold，
+            # 于是「隐藏这个标签」写进去的值和查询时算出的值对不上，隐藏静默失效。
+            for name, arity, function in self._sql_rules:
+                connection.create_function(name, arity, function, deterministic=True)
+        except BaseException:
+            connection.close()
+            raise
         return connection
 
+    def enable_read_pool(self, pool_size: int = DEFAULT_READ_POOL_SIZE) -> None:
+        """在服务生命周期内启用有界只读连接池，退出时由 `close()` 排空关闭。"""
+        size = max(0, int(pool_size))
+        if size == self._pool_size:
+            return
+        self.close()
+        self._pool_size = size
+        self._read_pool = queue.LifoQueue(maxsize=size) if size else None
+
+    def close(self) -> None:
+        """排空并关闭池中全部只读连接，释放文件句柄与 WAL 读快照。"""
+        pool = self._read_pool
+        if pool is None:
+            return
+        while True:
+            try:
+                _gen, _roots, connection = pool.get_nowait()
+            except queue.Empty:
+                return
+            try:
+                connection.close()
+            except sqlite3.Error:
+                pass
+
     def record_restored(self) -> None:
-        """经校验的恢复完成后重新允许写入。"""
+        """经校验的恢复完成后重新允许写入，并清空只读连接池与本机文件身份缓存。"""
         with self._integrity_lock:
             self._restore_generation += 1
             self.corrupted = False
+        self.close()
+        from . import file_identity
+        file_identity.invalidate(self.db_path)
 
     @contextmanager
     def _track_integrity(self):
@@ -126,12 +232,63 @@ class LedgerDatabase:
                     # 恢复前打开的读连接可能仍读到旧文件。
                     if generation == self._restore_generation:
                         self.corrupted = True
+                self.close()
             raise
+
+    def _borrow_read(self) -> tuple[int, tuple, sqlite3.Connection]:
+        roots = tuple(self.media_roots)
+        generation = self._restore_generation
+        pool = self._read_pool
+        if pool is not None:
+            while True:
+                try:
+                    cached_gen, cached_roots, connection = pool.get_nowait()
+                except queue.Empty:
+                    break
+                if cached_gen == generation and cached_roots == roots and not self.corrupted:
+                    connection.row_factory = sqlite3.Row
+                    return cached_gen, cached_roots, connection
+                try:
+                    connection.close()
+                except sqlite3.Error:
+                    pass
+        return generation, roots, self.connect()
+
+    def _return_read(self, generation: int, roots: tuple, connection: sqlite3.Connection) -> None:
+        pool = self._read_pool
+        if (pool is None or self.corrupted
+                or generation != self._restore_generation or roots != tuple(self.media_roots)):
+            connection.close()
+            return
+        try:
+            if isinstance(connection, _ReadConnection):
+                connection.close_open_cursors()
+            connection.row_factory = sqlite3.Row
+            # 显式结束读事务，释放 WAL 读位点，避免阻塞检查点回收。
+            connection.rollback()
+        except sqlite3.Error:
+            connection.close()
+            return
+        try:
+            pool.put_nowait((generation, roots, connection))
+        except queue.Full:
+            connection.close()
 
     @contextmanager
     def read_connection(self):
-        with self._track_integrity(), closing(self.connect()) as connection:
-            yield connection
+        with self._track_integrity():
+            generation, roots, connection = self._borrow_read()
+            failed = False
+            try:
+                yield connection
+            except BaseException:
+                failed = True
+                raise
+            finally:
+                if failed:
+                    connection.close()
+                else:
+                    self._return_read(generation, roots, connection)
 
     @contextmanager
     def write_transaction(self, *, notify: bool = True, timeout: float | None = None):

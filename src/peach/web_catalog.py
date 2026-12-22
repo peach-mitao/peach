@@ -80,12 +80,12 @@ def _download_source_names(contract: WebContract) -> tuple[tuple[int, tuple[str,
 
 
 def group_inputs(contract: WebContract) -> tuple:
-    """分组快照在 `GROUP_TABLES` 之外的输入：版次还看种子名。
+    """分组快照在 `GROUP_TABLES` 之外的输入：版次还看种子名与当前媒体库根范围。
 
-    缓存里用到 `video_work_key` 的计算也要带上它，否则下载绑定改了版次分组，
+    缓存里用到 `video_work_key` 的计算也要带上它，否则下载绑定或根目录变化后，
     按作品计的数不会跟着变。
     """
-    return (_download_source_names(contract),)
+    return (_download_source_names(contract), catalog_root_predicate(contract))
 
 
 def _group_cached(contract: WebContract, key: str, fn):
@@ -424,30 +424,34 @@ def _translation_filter(languages, trash):
     ], languages
 
 
-def catalog_root_predicate(contract):
+def catalog_root_predicate(contract, *, locations=None):
     config = settings_file.active()
     # 独立账本（例如 serve --db）沿用自身范围，避免套用默认账本的媒体根目录。
     if contract.db_path.absolute() != (config.directory('database') / 'ledger.db').absolute():
         return "1", []
-    return media_libraries.catalog_predicate(config)
+    return media_libraries.catalog_predicate(config, locations=locations)
 
 
 def _catalog_storage_filters(contract, args, *, trash):
     from .web_folders import folder_filter
 
     where, parameters = folder_filter(contract, args)
-    if location_filter := args.get("loc"):
-        locations = [item for item in location_filter.split(",") if item]
+    location_filter = args.get("loc")
+    locations = [item for item in location_filter.split(",") if item] if location_filter else None
+    scoped = False
+    if library := args.get("library"):
+        clause, values = media_libraries.predicate(settings_file.active(), library, locations=locations)
+        where.append(clause)
+        parameters.extend(values)
+        scoped = clause != "1"
+    elif not trash:
+        clause, values = catalog_root_predicate(contract, locations=locations)
+        where.append(clause)
+        parameters.extend(values)
+        scoped = clause != "1"
+    if locations and not scoped:
         where.append("a.location IN (%s)" % ",".join("?" * len(locations)))
         parameters.extend(locations)
-    if library := args.get("library"):
-        clause, values = media_libraries.predicate(settings_file.active(), library)
-        where.append(clause)
-        parameters.extend(values)
-    elif not trash:
-        clause, values = catalog_root_predicate(contract)
-        where.append(clause)
-        parameters.extend(values)
     return where, parameters
 
 
@@ -517,16 +521,18 @@ def catalog_filter(contract: WebContract, args):
     trash = args.get("state") == "trash"
     # 普通馆藏仍是视频表面；回收站必须展示所有文件类型，否则从垃圾复核移入的
     # 图片、网址快捷方式等会变成不可见、不可恢复，只能被「清空回收站」直接删掉。
-    where, par = ([] if trash else [VISIBLE_CATALOG_ASSET]), []
+    where, par = ([] if trash else ["a.medium='video' AND a.disposal IS NULL"]), []
+    storage_where, storage_parameters = _catalog_storage_filters(contract, args, trash=trash)
+    where.extend(storage_where)
+    par.extend(storage_parameters)
+    if not trash:
+        where.append("NOT peach_is_local_extra(a.name,a.path)")
     columns = column_filters(args.get('column_filters'), {'people', 'library', 'tags', *SCALAR_COLUMN_EXPRESSIONS},
                              CATALOG_RANGE_KINDS)
     if columns:
         conditions, parameters = _column_filter_predicate(contract, columns)
         where.extend(conditions)
         par.extend(parameters)
-    storage_where, storage_parameters = _catalog_storage_filters(contract, args, trash=trash)
-    where.extend(storage_where)
-    par.extend(storage_parameters)
     if trash:
         where.append("a.disposal='trash'")
     entity_where, entity_parameters = _catalog_entity_filters(contract, args)
@@ -633,7 +639,9 @@ def _catalog_totals(contract: WebContract, where, parameters, args):
     return contract.cached_until_changed(
         repr(('catalog-totals', tuple(where), tuple(parameters))), read,
         tuple(contract.database.media_roots), *group_inputs(contract),
-        tables=CATALOG_TOTAL_TABLES + (('asset',) if args.get('state') in {'fresh', 'played'} else ()),
+        tables=CATALOG_TOTAL_TABLES + (
+            ('asset',) if args.get('state') in {'fresh', 'played'} or args.get('thumb') == '1' else ()
+        ),
         allow_stale=False)
 
 
@@ -973,7 +981,7 @@ def _edition_label(row: dict, tags: tuple[str, ...] = (), source_names: tuple[st
     return _edition_badge(row.get('name'), row.get('code'), tuple(tags), tuple(source_names))
 
 
-@lru_cache(maxsize=16384)
+@lru_cache(maxsize=65536)
 def _edition_badge(name, code, tags: tuple[str, ...], source_names: tuple[str, ...]) -> str:
     # 分组快照每次重算都要判一遍；判据只看这四样，按它们记住。
     badges = jav_edition_badges(name, code, tags, source_names)
@@ -1000,22 +1008,29 @@ def _catalog_group_rows(contract: WebContract) -> list[dict]:
 
 
 def _read_group_rows(contract: WebContract) -> list[dict]:
+    root_clause, root_params = catalog_root_predicate(contract)
     with contract.read_connection() as connection:
         rows = [dict(row) for row in connection.execute(
             "SELECT id,name,path,code,size,duration,width,height,ctx_orient,disposal,catalog_title,field_owners "
-            "FROM asset "
-            "WHERE medium='video' "
-            "AND COALESCE(disposal,'')<>'vanished' AND NOT peach_is_local_extra(name,path) ORDER BY id",
+            "FROM asset a "
+            f"WHERE a.medium='video' AND {root_clause} "
+            "AND COALESCE(a.disposal,'')<>'vanished' AND NOT peach_is_local_extra(a.name,a.path) ORDER BY a.id",
+            root_params,
         )]
         if not rows:
             return []
         # 版次判据同时看文件名和标签（`无码` 可能只登记在标签上），所以标签要一起取。
         tags: dict[int, list[str]] = {}
-        for row in connection.execute(
-                "SELECT ae.asset_id aid, e.canonical_name name FROM asset_entity ae "
-                "JOIN entity e ON e.id=ae.entity_id "
-                "WHERE e.kind='tag'"):
-            tags.setdefault(int(row["aid"]), []).append(str(row["name"]))
+        asset_ids = [int(row["id"]) for row in rows]
+        for offset in range(0, len(asset_ids), 900):
+            batch = asset_ids[offset:offset + 900]
+            marks = ",".join("?" * len(batch))
+            for row in connection.execute(
+                    "SELECT ae.asset_id aid, e.canonical_name name FROM asset_entity ae "
+                    "JOIN entity e ON e.id=ae.entity_id "
+                    f"WHERE e.kind='tag' AND ae.asset_id IN ({marks})",
+                    batch):
+                tags.setdefault(int(row["aid"]), []).append(str(row["name"]))
     sources = dict(_download_source_names(contract))
     coded = []
     for row in rows:
@@ -1037,19 +1052,35 @@ def _edition_groups(contract: WebContract, codes) -> dict[str, list[dict]]:
     ).items() if code in keys}
 
 
+def _catalog_version_partitions(contract: WebContract) -> dict[str, tuple[list[dict], list[dict]]]:
+    """按规范番号共享一次 `partition_versions` 分区结果，避免版次组与分卷组各算一遍。"""
+    def derive():
+        candidates: dict[str, list[dict]] = {}
+        for row in _catalog_group_rows(contract):
+            code = normalise_code_key(row.get('code'))
+            if code:
+                candidates.setdefault(code, []).append(row)
+        partitions: dict[str, tuple[list[dict], list[dict]]] = {}
+        for code, items in candidates.items():
+            if len(items) < 2:
+                continue
+            all_versions = partition_versions(items)
+            if all(row.get('disposal') is None for row in items):
+                live_versions = all_versions
+            else:
+                live = [row for row in items if row.get('disposal') is None]
+                live_versions = partition_versions(live) if len(live) >= 2 else []
+            partitions[code] = (all_versions, live_versions)
+        return partitions
+    return _group_cached(contract, 'catalog-version-partitions', derive)
+
+
 def _derive_edition_groups(contract: WebContract) -> dict[str, list[dict]]:
-    candidates: dict[str, list[dict]] = {}
-    for row in _catalog_group_rows(contract):
-        if row.get('disposal') is None:
-            candidates.setdefault(normalise_code_key(row.get("code")), []).append(row)
     groups: dict[str, list[dict]] = {}
-    for code, items in candidates.items():
-        if len(items) < 2:
+    for code, (_, live_versions) in _catalog_version_partitions(contract).items():
+        if not live_versions or not foldable_versions(live_versions):
             continue
-        versions = partition_versions(items)
-        if not foldable_versions(versions):
-            continue
-        versions.sort(key=lambda version: (
+        versions = sorted(live_versions, key=lambda version: (
             EDITION_ORDER.index(version['signature'][0])
             if version['signature'][0] in EDITION_ORDER else len(EDITION_ORDER), version['id']))
         labels = version_label_parts(versions)
@@ -1128,16 +1159,8 @@ def multipart_groups(contract: WebContract) -> dict[str, list[dict]]:
     （`_live_parts`）。裸名首卷没有标记，由 `ordered_multipart_items` 定夺。
     """
     def derive():
-        candidates: dict[str, list[dict]] = {}
-        for row in _catalog_group_rows(contract):
-            code = normalise_code_key(row['code'])
-            if code:
-                candidates.setdefault(code, []).append(row)
         groups = {}
-        for code, items in candidates.items():
-            if len(items) < 2:
-                continue
-            versions = partition_versions(items)
+        for code, (versions, _) in _catalog_version_partitions(contract).items():
             for version in versions:
                 if version['multipart']:
                     key = code if len(versions) == 1 else f"{code}:{version['id']}"
@@ -1810,12 +1833,16 @@ FACETS_TABLES = GROUP_TABLES + ("asset", "entity_alias", "asset_tag_preference",
                                 "watch_queue", "follow_item", "follow_source")
 
 
-def _release_year_facets(contract, connection, scope, values, state, filters, asset_id):
+def _release_year_facets(contract, connection, scope, values, state, filters, asset_id, *, base_scope=None, base_params=None):
     """年份选项遵循其它筛选，但不被已选年份收窄。"""
     if filters is not None and asset_id is None:
         conditions, parameters = catalog_filter(contract, {**filters, 'state':state, 'year':''})
-        scope += 'AND ' + ' AND '.join(conditions) + ' '
-        values = [*values, *parameters]
+        if base_scope is not None:
+            scope = 'AND ' + ' AND '.join(conditions) + ' ' + base_scope
+            values = [*parameters, *(base_params or ())]
+        else:
+            scope += 'AND ' + ' AND '.join(conditions) + ' '
+            values = [*values, *parameters]
     unknown = {'label': interface_text.text('server:labels.webCatalog.unknownYear'),
                'label_code': 'labels.webCatalog.unknownYear'}
     return [dict(k=row['k'] or 'none', **({'label': row['k']} if row['k'] else unknown), n=row['n'])
@@ -1865,19 +1892,22 @@ def _column_facets(contract, connection, scope, scope_params, column, column_que
             "next_offset": column_offset + len(items) if more else None}
 
 
-def _facet_scope(contract, connection, jav, state, filters, asset_id, scope_kind, scope_name):
+def _facet_scope(contract, connection, jav, state, filters, asset_id, scope_kind, scope_name,
+                 *, include_root_scope: bool = True):
     """筛选选项的根范围沿用作品、实体、媒体库与可见性约束。"""
-    scope = (PRESENT_ASSET_CLAUSE + (JAV_ASSET_CLAUSE if jav else "")
-             + state_clause(state))
+    scope = ""
     scope_params: list[object] = []
-    if filters and filters.get("library") and asset_id is None:
-        library_clause, library_params = media_libraries.predicate(settings_file.active(), filters["library"])
-        scope += "AND " + library_clause + " "
-        scope_params.extend(library_params)
-    elif asset_id is None and not (scope_kind or scope_name) and state != "trash":
-        library_clause, library_params = catalog_root_predicate(contract)
-        scope += "AND " + library_clause + " "
-        scope_params.extend(library_params)
+    if include_root_scope:
+        if filters and filters.get("library") and asset_id is None:
+            library_clause, library_params = media_libraries.predicate(settings_file.active(), filters["library"])
+            scope += "AND " + library_clause + " "
+            scope_params.extend(library_params)
+        elif asset_id is None and not (scope_kind or scope_name) and state != "trash":
+            library_clause, library_params = catalog_root_predicate(contract)
+            scope += "AND " + library_clause + " "
+            scope_params.extend(library_params)
+    scope += (PRESENT_ASSET_CLAUSE + (JAV_ASSET_CLAUSE if jav else "")
+              + state_clause(state))
     if asset_id is not None:
         scope += "AND a.id=? "
         scope_params.append(int(asset_id))
@@ -1914,6 +1944,10 @@ def q_facets(
         raise ValueError("invalid facet column")
     with contract.read_connection() as c:
         scope, scope_params = _facet_scope(contract, c, jav, state, filters, asset_id, scope_kind, scope_name)
+        base_scope = base_params = None
+        if filters is not None and asset_id is None:
+            base_scope, base_params = _facet_scope(
+                contract, c, jav, state, filters, asset_id, scope_kind, scope_name, include_root_scope=False)
         out = {}
         if not column:
             out["locations"] = [dict(r) for r in c.execute(
@@ -1921,11 +1955,13 @@ def q_facets(
                 "SUM(CASE WHEN a.play_count>0 THEN 1 ELSE 0 END) AS played "
                 "FROM asset a WHERE a.medium='video' " + scope +
                 "GROUP BY a.location ORDER BY n DESC", scope_params)]
-            out['years'] = _release_year_facets(contract, c, scope, scope_params, state, filters, asset_id)
+            out['years'] = _release_year_facets(
+                contract, c, scope, scope_params, state, filters, asset_id,
+                base_scope=base_scope, base_params=base_params)
         if filters is not None and asset_id is None:
             conditions, parameters = catalog_filter(contract, {**filters, "state": state})
-            scope += "AND " + " AND ".join(conditions) + " "
-            scope_params.extend(parameters)
+            scope = "AND " + " AND ".join(conditions) + " " + (base_scope or "")
+            scope_params = [*parameters, *(base_params or ())]
         if column:
             return _column_facets(contract, c, scope, scope_params, column, column_query, column_offset, column_limit)
         out["orientations"] = [dict(r) for r in c.execute(

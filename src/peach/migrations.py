@@ -3,12 +3,16 @@ from __future__ import annotations
 import hashlib
 import os
 import sqlite3
+import threading
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path, PurePath, PureWindowsPath
 from urllib.parse import quote, urlencode
 
 from .user_messages import UserRuntimeError
+
+_DISCOVER_LOCK = threading.Lock()
+_DISCOVER_CACHE: dict[Path, tuple[tuple[tuple[str, int, int], ...], tuple[Migration, ...]]] = {}
 
 MIGRATION_TABLE_SQL = """
 CREATE TABLE IF NOT EXISTS schema_migration(
@@ -29,6 +33,14 @@ class Migration:
     checksum: str
 
 
+def _migration_signatures(paths: list[Path]) -> tuple[tuple[str, int, int], ...]:
+    signatures: list[tuple[str, int, int]] = []
+    for path in paths:
+        info = path.stat()
+        signatures.append((path.name, info.st_mtime_ns, info.st_size))
+    return tuple(signatures)
+
+
 def discover(directory: Path) -> list[Migration]:
     # `Path.glob` 对不存在的目录返回空序列，于是「一个 migration 都没有」和「根本没找到
     # migration 目录」会长得一模一样：`upgrade` 报 0 个迁移、`status` 报 0 pending，
@@ -37,8 +49,15 @@ def discover(directory: Path) -> list[Migration]:
     # `src/` 下的包，仓库根的 `migrations/` 不在里面。
     if not directory.is_dir():
         raise FileNotFoundError(f"migration directory does not exist: {directory}")
+    resolved = directory.resolve()
+    paths = sorted(directory.glob("[0-9][0-9][0-9][0-9]_*.sql"))
+    signatures = _migration_signatures(paths)
+    with _DISCOVER_LOCK:
+        cached = _DISCOVER_CACHE.get(resolved)
+        if cached is not None and cached[0] == signatures:
+            return list(cached[1])
     migrations: list[Migration] = []
-    for path in sorted(directory.glob("[0-9][0-9][0-9][0-9]_*.sql")):
+    for path in paths:
         version, name = path.stem.split("_", 1)
         sql = path.read_text(encoding="utf-8")
         checksum = hashlib.sha256(sql.encode("utf-8")).hexdigest()
@@ -46,7 +65,10 @@ def discover(directory: Path) -> list[Migration]:
     versions = [m.version for m in migrations]
     if len(versions) != len(set(versions)):
         raise ValueError("duplicate migration versions")
-    return migrations
+    frozen = tuple(migrations)
+    with _DISCOVER_LOCK:
+        _DISCOVER_CACHE[resolved] = (signatures, frozen)
+    return list(frozen)
 
 
 def applied(connection: sqlite3.Connection) -> dict[str, str]:

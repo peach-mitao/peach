@@ -659,6 +659,11 @@ def preserve_local_state(data: dict, *, include_database: bool = True) -> None:
         elif path.is_file():
             shutil.copy2(path, root / name)
             present.append(name)
+    from .library_processing import checkpoint_db_path
+    lp_checkpoints = checkpoint_db_path(config.directory('state') / 'library-processing.json')
+    if lp_checkpoints.is_file():
+        sqlite_backup(lp_checkpoints, root / 'library-processing-checkpoints.sqlite')
+        present.append('library-processing-checkpoints.sqlite')
     atomic_write_text(root / 'state.json', json.dumps(present))
 
 
@@ -686,6 +691,14 @@ def restore_local_state(data: dict) -> None:
             else:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(root / name, path)
+    from .library_processing import checkpoint_db_path
+    from .migrations import sqlite_backup
+    lp_checkpoints = checkpoint_db_path(config.directory('state') / 'library-processing.json')
+    for extra in (lp_checkpoints, Path(str(lp_checkpoints) + '-wal'), Path(str(lp_checkpoints) + '-shm')):
+        extra.unlink(missing_ok=True)
+    if 'library-processing-checkpoints.sqlite' in present and (root / 'library-processing-checkpoints.sqlite').is_file():
+        lp_checkpoints.parent.mkdir(parents=True, exist_ok=True)
+        sqlite_backup(root / 'library-processing-checkpoints.sqlite', lp_checkpoints)
 
 
 def _transaction_paths(manifest: Path):

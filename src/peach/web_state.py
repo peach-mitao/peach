@@ -540,6 +540,7 @@ class WebContract:
         self.followups.stop()
         if self._stale_refresher is not None:
             self._stale_refresher.shutdown(wait=False, cancel_futures=True)
+        self.database.close()
 
     def cache_bust(self):
         with self.cache_lock:

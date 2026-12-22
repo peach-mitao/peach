@@ -231,12 +231,13 @@ def _scope_clause(*, asset_ids=None, roots=None):
         return " AND id IN (SELECT value FROM json_each(?))", (json.dumps(ids),)
     if roots is None:
         return "", ()
+    from .media_folders import path_predicate
     clauses, values = [], []
     for location, root in roots:
-        root = str(PureWindowsPath(root)).rstrip("\\")
-        prefix = root + "\\"
-        clauses.append("(location=? AND (path=? COLLATE NOCASE OR substr(path,1,?)=? COLLATE NOCASE))")
-        values.extend((location, root, len(prefix), prefix))
+        normalized = str(PureWindowsPath(root)).rstrip("\\")
+        predicate, pred_values = path_predicate(location, normalized, alias="asset")
+        clauses.append(f"((asset.location=? AND replace(asset.path,'/',char(92))=? COLLATE NOCASE) OR {predicate})")
+        values.extend((location, normalized, *pred_values))
     return (" AND (" + " OR ".join(clauses) + ")", tuple(values)) if clauses else (" AND 0", ())
 
 

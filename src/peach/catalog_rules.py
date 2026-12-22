@@ -1283,6 +1283,24 @@ UNCENSORED_EDITIONS = (UNCENSORED_CRACK, UNCENSORED_LEAK, UNCENSORED)
 #: 有码片商的番号：字母段加 2–5 位序号，含 MGS 素人系的三位数字前缀。这类片商不出无码版，
 #: 文件名上的 `-U`／`uncensored` 说的只能是事后的去码版本。
 _CENSORED_RELEASE = re.compile(r"^(?:\d{3})?[A-Z]{2,8}-\d{2,5}$")
+_EDITION_CRACKED_CU = re.compile(r"(?:^|[-_.\s\[])c[-_.\s]u(?=$|[-_.\s\]])", re.I)
+_EDITION_CRACKED_TEXT = re.compile(
+    r"无码\s*破解|無碼\s*破解|AI\s*去码|(?:^|[-_.\s\[])破解(?:$|[-_.\s\]])", re.I)
+_EDITION_CRACKED_SUFFIX = re.compile(r"(?:^|[-_.\s\[])(?:ltx|umr)(?:$|[-_.\s\]])", re.I)
+_EDITION_LEAKED_SUFFIX = re.compile(
+    r"(?:^|[-_.\s\[])(?:流出|无码流出|無碼流出|leak|leaked)(?:$|[-_.\s\]])", re.I)
+_EDITION_MARKED_SUFFIX = re.compile(
+    r"(?:^|[-_.\s\[])(?:uc|un|u|uncen(?:sored)?|uncensored|无码|無碼)(?:$|[-_.\s\]])", re.I)
+_EDITION_SUBTITLED_SUFFIX = re.compile(
+    r"(?:^|[-_.\s\[])(?:c|ch|sub|中字|中文字幕)(?:$|[-_.\s\]])", re.I)
+
+
+@lru_cache(maxsize=65536)
+def _code_after_regex(code_pattern: str) -> re.Pattern[str]:
+    return re.compile(
+        rf"(?:^|[^A-Z0-9]){code_pattern}((?:{_GLUED_EDITION})?(?:[^A-Z0-9].*)?)$",
+        re.I,
+    )
 
 
 def _censored_release(code: str | None) -> bool:
@@ -1305,40 +1323,28 @@ def _edition_evidence(name: str | None, code: str | None,
     text = _MEDIA_EXTENSION.sub("", str(name or ""))
     tag_set = {str(tag).strip().casefold() for tag in tags if str(tag).strip()}
     code_pattern = _jav_code_pattern(code)
-    after_code = (
-        re.search(
-            rf"(?:^|[^A-Z0-9]){code_pattern}((?:{_GLUED_EDITION})?(?:[^A-Z0-9].*)?)$",
-            text, re.I,
-        )
-        if code_pattern else None
-    )
+    after_code = _code_after_regex(code_pattern).search(text) if code_pattern else None
     suffix = after_code.group(1) if after_code and after_code.group(1) else ""
     # `-C-U` 整个是破解标记，不是「中字 + 无码」（mdcz `b3b1ef79` 先剪掉它再判字幕）。
-    cracked_cu = re.compile(r"(?:^|[-_.\s\[])c[-_.\s]u(?=$|[-_.\s\]])", re.I)
     cracked = (
-        bool(re.search(r"无码\s*破解|無碼\s*破解|AI\s*去码|"
-                       r"(?:^|[-_.\s\[])破解(?:$|[-_.\s\]])", text, re.I))
+        bool(_EDITION_CRACKED_TEXT.search(text))
         # `-LTX`、`-UMR` 是破解版的发布标记（amane #613、mdcz `bc4e8828`、`b3b1ef79` 同认）。
         # 只看番号之后那段：`LTX` 自己也能是番号的字母段。
-        or bool(re.search(r"(?:^|[-_.\s\[])(?:ltx|umr)(?:$|[-_.\s\]])", suffix, re.I))
-        or bool(cracked_cu.search(suffix))
+        or bool(_EDITION_CRACKED_SUFFIX.search(suffix))
+        or bool(_EDITION_CRACKED_CU.search(suffix))
         or "ai去码" in tag_set or "无码破解" in tag_set
     )
-    suffix = cracked_cu.sub("", suffix)
+    suffix = _EDITION_CRACKED_CU.sub("", suffix)
     leaked = (
-        bool(re.search(r"(?:^|[-_.\s\[])(?:流出|无码流出|無碼流出|leak|leaked)(?:$|[-_.\s\]])",
-                       suffix, re.I))
+        bool(_EDITION_LEAKED_SUFFIX.search(suffix))
         or "无码流出" in tag_set
     )
     # `un` 和 `u`／`uc` 是同一个意思。此前它没进这张表，`ABF-158-UN.mp4` 既拿不到徽章，
     # `UN` 又被当标题显示；现在标题判空了，不认它就等于把这条信息整个丢掉。
-    marked = "无码" in tag_set or bool(re.search(
-        r"(?:^|[-_.\s\[])(?:uc|un|u|uncen(?:sored)?|uncensored|无码|無碼)(?:$|[-_.\s\]])",
-        suffix, re.I))
+    marked = "无码" in tag_set or bool(_EDITION_MARKED_SUFFIX.search(suffix))
     subtitled = (
         bool({"中文字幕", "内嵌字幕", "外挂字幕", "中字"}.intersection(tag_set))
-        or bool(re.search(r"(?:^|[-_.\s\[])(?:c|ch|sub|中字|中文字幕)"
-                          r"(?:$|[-_.\s\]])", suffix, re.I))
+        or bool(_EDITION_SUBTITLED_SUFFIX.search(suffix))
     )
     # 无码片商的片本身就是无码，不需要文件名里另有 `-U`／`Uncen` 标记。
     if is_uncensored_release(name, code):

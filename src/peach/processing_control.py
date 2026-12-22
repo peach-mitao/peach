@@ -406,9 +406,14 @@ def initial_estimate(config, db_path, stage, asset_ids=None, mode=None, *, allow
             expression, values = cost_sql(config=config)
             query += f" AND {expression}='free'"
             parameters += list(values)
-    if config.locations:
-        query += ' AND location IN (' + ','.join('?' * len(config.locations)) + ')'
-        parameters += list(config.locations)
+    if asset_ids is None and config.locations:
+        from .media_folders import roots_predicate
+        roots = [(location, root) for location, paths in config.locations.items()
+                 if location != 'online' for root in paths]
+        include_online = 'online' in config.locations
+        scope, scope_params = roots_predicate(roots, alias='asset', include_online=include_online)
+        query += f' AND {scope}'
+        parameters += scope_params
     with closing(sqlite3.connect(db_path, timeout=30)) as connection:
         count, size = connection.execute(query, parameters).fetchone()
     # 抽帧只读取局部数据；文件总大小仅作为编解码复杂度的温和修正，不按全量读取估时。

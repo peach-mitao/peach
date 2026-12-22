@@ -709,6 +709,7 @@ def _health_payload(request, settings, resolver, browser_transport, *, details: 
                 "mdns_ipv6_addresses": list(getattr(mdns, "ipv6_addresses", ())),
                 "ledger_writer_origin": settings.review_writer_origin if read_only else None,
                 "attention": browser_transport.attention(),
+                "event_loop_lag_ms": app.state.runtime_diagnostics.event_loop_lag_ms(),
             } if details else {}),
             # 健康检查可能被公网探针访问，不能在这里回传随机 Tunnel URL。
             "tunnel": {"enabled": settings.tunnel_enabled, "state": tunnel_state.state},
@@ -939,6 +940,8 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         from . import startup_diagnostics
+        from .repository import DEFAULT_READ_POOL_SIZE
+        database.enable_read_pool(DEFAULT_READ_POOL_SIZE)
 
         # asyncio 异常处理器由 `listening.serve` 装在 uvicorn 的事件循环上：它要拿着 uvicorn
         # 的 Server，才能在监听被标准库关掉后重新监听。
@@ -1019,6 +1022,7 @@ def create_app(
             follow_media_resolver.close()
             hls_plan_executor.shutdown(wait=False, cancel_futures=True)
             shutdown_stream_executor()
+            database.enable_read_pool(0)
 
     app = FastAPI(
         title="Peach API",

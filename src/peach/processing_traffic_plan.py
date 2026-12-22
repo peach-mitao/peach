@@ -23,7 +23,7 @@ def cached_names(directory):
         return set()
 
 
-def ledger_rows(db_path, asset_ids=None, *, library_roots=()):
+def ledger_rows(db_path, asset_ids=None, *, library_roots=(), locations=None):
     query = """SELECT asset.*,
         EXISTS(SELECT 1 FROM asset_entity ae JOIN entity e ON ae.entity_id=e.id
                WHERE ae.asset_id=asset.id AND e.kind='performer') AS performers,
@@ -33,6 +33,12 @@ def ledger_rows(db_path, asset_ids=None, *, library_roots=()):
     if asset_ids is not None:
         query += ' AND id IN (SELECT value FROM json_each(?))'
         parameters.append(json.dumps(asset_ids))
+    if locations:
+        from .media_folders import roots_predicate
+        declared = [(loc, root) for loc, paths in locations.items() if loc != 'online' for root in paths]
+        scope, scope_params = roots_predicate(declared, alias='asset', include_online='online' in locations)
+        query += f' AND {scope}'
+        parameters.extend(scope_params)
     with closing(sqlite3.connect(db_path, timeout=30)) as connection:
         connection.row_factory = sqlite3.Row
         return [dict(row) for row in connection.execute(query, parameters)

@@ -164,7 +164,9 @@ class IdleWork:
             return
         if kind == "preview":
             if self.writable() and "preview" in _library_stages(self.config)(row["path"]):
-                _generate_preview(self.config, dict(row), self.contract.database, self.resolver, progress=checkpoint)
+                from .repository import background_writes
+                with background_writes():
+                    _generate_preview(self.config, dict(row), self.contract.database, self.resolver, progress=checkpoint)
             return
 
         root = self.contract.timeline_root

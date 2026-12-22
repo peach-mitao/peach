@@ -92,6 +92,29 @@ class MediaFolderTests(unittest.TestCase):
             clause, args = media_folders.path_predicate('local', 'R:\\Media\\100%_test')
             self.assertEqual(connection.execute('SELECT count(*) FROM asset a WHERE ' + clause, args).fetchone()[0], 1)
 
+    def test_scoped_queries_exclude_unloaded_root_assets(self):
+        from peach.processing_control import initial_estimate
+        from peach.processing_inventory import InventoryPreview
+        from peach.processing_traffic_plan import ledger_rows
+
+        with self.contract.write_transaction() as connection:
+            connection.execute(
+                "INSERT INTO asset(location,path,name,medium,size) VALUES('local',?,'old.mp4','video',1024)",
+                ('S:\\Unloaded\\old.mp4',),
+            )
+        estimate = initial_estimate(self.config, self.path, 'scan')
+        self.assertEqual(estimate['estimate_file_count'], 4)
+        traffic_rows = ledger_rows(self.path, locations=self.config.locations)
+        self.assertTrue(all(not row['path'].startswith('S:\\Unloaded') for row in traffic_rows))
+        preview = InventoryPreview(self.config, self.path, 'metadata', None)
+        self.assertTrue(preview.complete)
+        self.assertEqual(preview.known, set())
+        scan_preview = InventoryPreview(self.config, self.path, 'scan', None)
+        self.assertNotIn(('local', 's:\\unloaded\\old.mp4'), scan_preview.known)
+        with self.contract.read_connection() as connection:
+            index = media_folders.directory_index(connection, self.config)
+        self.assertEqual(sum(node['files'] for node in index.values() if node['parent'] is None), 4)
+
     def test_category_rule_keeps_classification_without_creating_identity(self):
         self.save(purpose='category', name='')
         with self.contract.read_connection() as connection:

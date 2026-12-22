@@ -161,7 +161,8 @@ class ProcessingTraffic:
         if rows is None:
             from .processing_traffic_plan import ledger_rows
             roots = tuple(root for values in self.config.locations.values() for root in values)
-            rows = ledger_rows(self.db_path, self.asset_ids, library_roots=roots)
+            rows = ledger_rows(self.db_path, self.asset_ids, library_roots=roots,
+                               locations=self.config.locations)
         with self.lock:
             self.plan.refresh(rows)
             for row in self.rows.values():

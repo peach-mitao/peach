@@ -17,9 +17,12 @@ AGENTS.md 把 CSV 定为「复核产物」：可机读、可重放，结论必�
 from __future__ import annotations
 
 import csv
+import json
 import os
+import sqlite3
 import threading
 from collections.abc import Iterable, Mapping, Sequence
+from contextlib import closing
 from pathlib import Path
 
 from .config import GENERATED_DIR
@@ -36,19 +39,7 @@ ENCODING = "utf-8-sig"
 MAX_FIELD_CHARS = 16 * 1024 * 1024
 
 
-def read_rows(path: Path | str, *, missing_ok: bool = False) -> list[dict[str, str]]:
-    """读一份复核 CSV。
-
-    默认在文件缺失时抛 `FileNotFoundError`，和直接 `open()` 一样——这不是多余的严格。
-    脚本分两种：一种自己先判 `is_file()` 再读（续跑文件不存在是正常起点），另一种就指望这个
-    异常把「输入没给全」变成一次带健康报告的失败退出。把「缺文件返回空表」设成默认，
-    等于让第二种脚本安静地拿一张空表跑完并返回成功——错误被吞掉，而且没有任何提示。
-
-    想要容错的调用方显式写 `missing_ok=True`。
-    """
-    target = Path(path)
-    if missing_ok and not target.is_file():
-        return []
+def _read_csv_file(target: Path) -> list[dict[str, str]]:
     # csv 的限制属于进程全局，只增不减，避免并发读者互相恢复成较小限制。
     csv.field_size_limit(max(csv.field_size_limit(), MAX_FIELD_CHARS))
     with target.open(encoding=ENCODING, newline="") as handle:
@@ -59,6 +50,24 @@ def read_rows(path: Path | str, *, missing_ok: bool = False) -> list[dict[str, s
         except csv.Error as exc:
             raise ReviewCsvError('errors.reviewCsv.readFailed', {
                 'path': str(target), 'line': reader.reader.line_num, 'error': str(exc)}) from exc
+
+
+def read_rows(path: Path | str, *, missing_ok: bool = False) -> list[dict[str, str]]:
+    """读一份复核 CSV，并合并尚未导出到 CSV 的增量暂存行。
+
+    默认在文件缺失且无暂存时抛 `FileNotFoundError`，和直接 `open()` 一样——这不是多余的严格。
+    想要容错的调用方显式写 `missing_ok=True`。
+    """
+    target = Path(path)
+    if not target.is_file():
+        overlay = _stage_overlay(target)
+        if overlay:
+            return [dict(row) for row in overlay.values()]
+        if missing_ok:
+            return []
+        raise FileNotFoundError(target)
+    base_rows = _read_csv_file(target)
+    return _merged_rows(target, tuple(base_rows))
 
 
 def write_rows(
@@ -114,6 +123,145 @@ def write_rows(
         _remember(target, written, rows)
 
 
+def stage_path(path: Path | str) -> Path:
+    target = Path(path)
+    return target.with_name(target.name + ".stage.sqlite")
+
+
+def _stage_overlay(target: Path, key_column: str = "item_key") -> dict[str, dict[str, str]]:
+    staged = stage_path(target)
+    if not staged.is_file():
+        return {}
+    try:
+        with closing(sqlite3.connect(staged, timeout=10)) as connection:
+            has_table = connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='candidate_stage'"
+            ).fetchone()
+            if not has_table:
+                return {}
+            rows = connection.execute("SELECT item_key, payload FROM candidate_stage").fetchall()
+    except sqlite3.Error as exc:
+        raise ReviewCsvError('errors.reviewCsv.readFailed', {
+            'path': str(staged), 'line': 0, 'error': str(exc)}) from exc
+    overlay: dict[str, dict[str, str]] = {}
+    for item_key, payload in rows:
+        try:
+            decoded = json.loads(payload)
+        except ValueError as exc:
+            raise ReviewCsvError('errors.reviewCsv.readFailed', {
+                'path': str(staged), 'line': 0, 'error': str(exc)}) from exc
+        if isinstance(decoded, dict):
+            overlay[str(item_key)] = {str(k): "" if v is None else str(v) for k, v in decoded.items()}
+    return overlay
+
+
+def _stage_stamp(target: Path) -> tuple[int, int, int, int]:
+    staged = stage_path(target)
+    wal = Path(str(staged) + "-wal")
+    try:
+        st = staged.stat()
+        s_mtime, s_size = st.st_mtime_ns, st.st_size
+    except OSError:
+        return (0, 0, 0, 0)
+    try:
+        wt = wal.stat()
+        w_mtime, w_size = wt.st_mtime_ns, wt.st_size
+    except OSError:
+        w_mtime, w_size = 0, 0
+    return (s_mtime, s_size, w_mtime, w_size)
+
+
+def _remove_stage(target: Path) -> None:
+    staged = stage_path(target)
+    for item in (staged, Path(str(staged) + "-wal"), Path(str(staged) + "-shm")):
+        try:
+            item.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+class CandidateStage:
+    """长跑采集期间按脏行增量暂存候选到独立 SQLite，结算或暂停时一次原子导出完整 CSV。"""
+
+    def __init__(self, target: Path | str, fieldnames: Sequence[str], *, key_column: str = "item_key"):
+        self.target = Path(target)
+        self.stage = stage_path(self.target)
+        self.fields = list(fieldnames)
+        self.key_column = key_column
+        self._dirty: dict[str, dict[str, str]] = {}
+        self._connection: sqlite3.Connection | None = None
+
+    def has_staged(self) -> bool:
+        """检查启动时是否存在上次中断遗留的未导出暂存行。"""
+        return bool(_stage_overlay(self.target, key_column=self.key_column))
+
+    def mark(self, rows: Iterable[Mapping[str, object]]) -> None:
+        for row in rows:
+            key = str(row.get(self.key_column) or "").strip()
+            if key:
+                self._dirty[key] = _as_read_back(row, self.fields, fill_missing=True)
+
+    def _connect(self) -> sqlite3.Connection:
+        if self._connection is None:
+            self.stage.parent.mkdir(parents=True, exist_ok=True)
+            connection = sqlite3.connect(self.stage, timeout=10)
+            connection.execute("PRAGMA journal_mode=WAL")
+            connection.execute("PRAGMA synchronous=FULL")
+            connection.execute(
+                "CREATE TABLE IF NOT EXISTS candidate_stage ("
+                "item_key TEXT PRIMARY KEY, payload TEXT NOT NULL)"
+            )
+            self._connection = connection
+        return self._connection
+
+    def flush_stage(self) -> int:
+        if not self._dirty:
+            return 0
+        payloads = [(key, json.dumps(row, ensure_ascii=False)) for key, row in self._dirty.items()]
+        connection = self._connect()
+        with connection:
+            connection.executemany(
+                "INSERT INTO candidate_stage(item_key, payload) VALUES(?, ?) "
+                "ON CONFLICT(item_key) DO UPDATE SET payload=excluded.payload",
+                payloads,
+            )
+        count = len(payloads)
+        self._dirty.clear()
+        return count
+
+    def _clear_stage_rows(self) -> None:
+        if not self.stage.is_file() and self._connection is None:
+            return
+        try:
+            connection = self._connect()
+            with connection:
+                connection.execute("DELETE FROM candidate_stage")
+            connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        except sqlite3.Error:
+            pass
+
+    def export_csv(self, rows: Iterable[Mapping[str, object]], *, writer=None) -> None:
+        write_fn = write_rows if writer is None else writer
+        write_fn(self.target, self.fields, rows, atomic=True)
+        self._dirty.clear()
+        self._clear_stage_rows()
+        self.close()
+        _remove_stage(self.target)
+        with _PARSED_LOCK:
+            _PARSED.pop(str(self.target), None)
+
+    def flush(self, rows: Iterable[Mapping[str, object]], *, export: bool = False, writer=None) -> bool:
+        """`export=False` 仅增量写入脏行并返回仍待导出的标志；`export=True` 原子导出完整 CSV 并清空暂存。"""
+        if export:
+            self.export_csv(rows, writer=writer)
+            return False
+        self.flush_stage()
+        return True
+
+    def close(self) -> None:
+        connection, self._connection = self._connection, None
+        if connection is not None:
+            connection.close()
 def _as_read_back(row: Mapping[str, object], fields: list[str], fill_missing: bool) -> dict[str, str]:
     """这一行写进 CSV 再读回来的样子：只剩表头那几列，`None` 成空串，其余转成字符串。
 
@@ -199,7 +347,8 @@ def candidate_root_version(root: Path | None = None) -> int | None:
     try:
         with os.scandir(base) as entries:
             stamps = [entry.stat().st_mtime_ns for entry in entries
-                      if entry.name.endswith(".csv") and entry.is_file()]
+                      if (entry.name.endswith(".csv") or entry.name.endswith(".csv.stage.sqlite")
+                          or entry.name.endswith(".csv.stage.sqlite-wal")) and entry.is_file()]
         return max([base.stat().st_mtime_ns, *stamps])
     except OSError:
         return None
@@ -215,7 +364,7 @@ def candidate_files(category: str, root: Path | None = None) -> list[Path]:
     base = root or GENERATED_DIR
     partitions = [
         base / name for name in ADDITIONAL_CANDIDATE_FILES.get(category, ())
-        if (base / name).is_file()
+        if (base / name).is_file() or stage_path(base / name).is_file()
     ]
     if category in MULTI_BATCH_CATEGORIES:
         prefix = CANDIDATE_PREFIX.get(category)
@@ -264,35 +413,64 @@ def read_candidates(category: str, root: Path | None = None) -> tuple[list[dict]
     return rows, _candidate_source_label(paths), skipped
 
 
-#: 每份候选文件最近一次解析的结果，键是路径，值是（文件标识, 行）。元数据候选有七十多 MB、
-#: 三万多行，复核页每次重算都整份重解析要好几秒；文件只在处理任务写完一批时才换。
-_PARSED: dict[str, tuple[tuple[int, int, int], tuple[dict[str, str], ...]]] = {}
+#: 每份候选文件最近一次解析的结果，键是路径，值是（CSV 与暂存标识, 行）。
+_PARSED: dict[str, tuple[tuple[tuple[int, int, int] | None, tuple[int, int, int, int]], tuple[dict[str, str], ...]]] = {}
 _PARSED_LOCK = threading.Lock()
 
 
 def _parsed_rows(path: Path) -> tuple[dict[str, str], ...]:
-    """按文件标识（修改时间、大小、inode）缓存的 `read_rows`；文件一换就重读。"""
-    stat = path.stat()
-    stamp = (stat.st_mtime_ns, stat.st_size, stat.st_ino)
+    """按 CSV 与增量暂存的文件标识缓存解析结果；任一文件变化即重读合并。"""
+    try:
+        stat = path.stat()
+        csv_stamp: tuple[int, int, int] | None = (stat.st_mtime_ns, stat.st_size, stat.st_ino)
+    except FileNotFoundError:
+        csv_stamp = None
+    st_stamp = _stage_stamp(path)
+    if csv_stamp is None and st_stamp == (0, 0, 0, 0):
+        raise FileNotFoundError(path)
+    stamp = (csv_stamp, st_stamp)
     key = str(path)
     with _PARSED_LOCK:
         cached = _PARSED.get(key)
     if cached is not None and cached[0] == stamp:
         return cached[1]
-    rows = tuple(read_rows(path))
+    base_rows = tuple(_read_csv_file(path)) if csv_stamp is not None else ()
+    merged = tuple(_merged_rows(path, base_rows))
     with _PARSED_LOCK:
-        _PARSED[key] = (stamp, rows)
-    return rows
+        _PARSED[key] = (stamp, merged)
+    return merged
 
 
 def _remember(path: Path, stat: os.stat_result, rows: list[dict[str, str]]) -> None:
+    stamp = ((stat.st_mtime_ns, stat.st_size, stat.st_ino), _stage_stamp(path))
     with _PARSED_LOCK:
-        _PARSED[str(path)] = ((stat.st_mtime_ns, stat.st_size, stat.st_ino), tuple(rows))
+        _PARSED[str(path)] = (stamp, tuple(rows))
+
+
+def _merged_rows(target: Path, base_rows: tuple[dict[str, str], ...]) -> list[dict[str, str]]:
+    overlay = _stage_overlay(target)
+    if not overlay:
+        return [dict(row) for row in base_rows]
+    merged: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for row in base_rows:
+        key = str(row.get("item_key") or "").strip()
+        if key and key in overlay:
+            merged.append(dict(overlay[key]))
+            seen.add(key)
+        else:
+            merged.append(dict(row))
+    for key, row in overlay.items():
+        if key not in seen:
+            merged.append(dict(row))
+    return merged
 
 
 def read_rows_shared(path: Path | str, *, missing_ok: bool = False) -> list[dict[str, str]]:
-    """同 `read_rows`，文件没换时复用上一次的解析结果；每行都是副本，调用方可以原地改。"""
+    """同 `read_rows`，文件与暂存均未变化时复用上一次的解析结果。"""
     target = Path(path)
-    if missing_ok and not target.is_file():
-        return []
+    if not target.is_file() and not stage_path(target).is_file():
+        if missing_ok:
+            return []
+        raise FileNotFoundError(target)
     return [dict(row) for row in _parsed_rows(target)]

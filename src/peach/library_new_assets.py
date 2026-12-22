@@ -42,7 +42,12 @@ def _legacy(path):
             return set()
         ids = [value for checkpoint in state.get('scan_checkpoints', {}).values()
                for value in checkpoint.get('result', {}).get('new_ids', [])]
-        completed = {int(key.split(':',1)[0]) for key in state.get('completed_metadata', [])}
+        raw_completed = state.get('completed_metadata')
+        if raw_completed is None:
+            from .library_processing import read_checkpoint_snapshot
+            stored = read_checkpoint_snapshot(path, state.get('job_id'))
+            raw_completed = stored['completed_metadata'] if stored is not None else []
+        completed = {int(key.split(':', 1)[0]) for key in raw_completed}
     except (OSError, ValueError, AttributeError, TypeError):
         return set()
     ids = [value for value in ids if value not in completed]
@@ -85,6 +90,27 @@ def pending(db):
                 "WHERE a.medium='video' AND a.disposal IS NULL"
             )}
     return sorted(queued | set(_active_videos(db, sorted(legacy - queued))))
+
+
+def pending_count(db) -> int:
+    """统计待补全的新影片数量；没有旧版状态文件时直接走 SQL 聚合。"""
+    path = _path(db)
+    if not Path(db).is_file():
+        return 0
+    legacy = set()
+    if path.parent.is_dir():
+        with _lock(path):
+            legacy = _read(db)
+    if legacy:
+        return len(pending(db))
+    with closing(sqlite3.connect(readonly_uri(Path(db).resolve()), uri=True)) as connection:
+        if not connection.execute("SELECT 1 FROM sqlite_schema WHERE name='scan_pending_asset'").fetchone():
+            return 0
+        row = connection.execute(
+            "SELECT COUNT(*) FROM scan_pending_asset p JOIN asset a ON a.id=p.asset_id "
+            "WHERE a.medium='video' AND a.disposal IS NULL"
+        ).fetchone()
+    return int(row[0]) if row else 0
 
 
 def _active_videos(db, wanted):

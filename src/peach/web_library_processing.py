@@ -73,7 +73,11 @@ def _current(contract):
     from .job_recovery import read
     recovery = read(contract.db_path, 'library-processing')
     pending = _pending_recovery(contract, recovery) if recovery else None
-    stored = snapshot(settings_file.active(), recovering_job=recovery['job_id'] if pending else None)
+    stored = snapshot(
+        settings_file.active(),
+        recovering_job=recovery['job_id'] if pending else None,
+        include_checkpoints=False,
+    )
     if pending:
         return _recovered_state(contract, recovery, stored, pending)
     if recovery.get('status') == 'active' and recovery.get('job_id') == stored.get('job_id'):
@@ -179,8 +183,8 @@ def q_library_processing(contract, _args):
     if recovery.get('status') == 'cancelled' and recovery.get('job_id') == state.get('job_id'):
         state.update(status='cancelled', outcome='cancelled', error='')
     _project_pending_issues(contract, state)
-    from .library_new_assets import pending
-    state['new_asset_count'] = len(pending(contract.db_path))
+    from .library_new_assets import pending_count
+    state['new_asset_count'] = pending_count(contract.db_path)
     if state.get('status') not in ACTIVE and recovery.get('status') == 'blocked':
         # 恢复记录带 code 时把原因嵌成同一语言的一句，旧记录只有原文。
         reason = ({"code": recovery['error_code'], "params": recovery.get('error_params') or {}}
@@ -752,8 +756,11 @@ def w_library_processing(contract, body, *, resume=False, automatic=False):
                 network=getattr(contract, 'network_reachability', None),
                 active=lambda:(contract.library_processing_job.snapshot() or {}).get('job_id') == job_id,
                 report=lambda state: contract.library_processing_job.update(job_id, **{
-                    key: value for key, value in state.items() if key != 'job_id'}))
-            contract.library_processing_job.update(job_id, **{key: value for key, value in result.items() if key != 'job_id'})
+                    key: value for key, value in state.items()
+                    if key not in ('job_id', 'local_metadata', 'completed_previews', 'completed_metadata')}))
+            contract.library_processing_job.update(job_id, **{
+                key: value for key, value in result.items()
+                if key not in ('job_id', 'local_metadata', 'completed_previews', 'completed_metadata')})
             return result
         finally:
             contract.cache_bust()

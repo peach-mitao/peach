@@ -48,7 +48,7 @@ from . import junk
 from . import sample_followup
 from .metadata_policy import SOURCE_SPECS, preferred_tag_source
 from .platform import translate_ledger_path as _local_ledger_path
-from .review_csv import read_rows_shared, write_rows
+from .review_csv import CandidateStage, read_rows_shared, write_rows
 from .scan import ScanRootUnreadable, scan_location
 from .fsutil import atomic_write_text
 from . import artifact_rules, upgrade_rules
@@ -1284,7 +1284,7 @@ def _record_issue(state, log_path, record, *, diagnostics=None):
         paused.append(asset_id)
 
 
-def snapshot(config, *, recovering_job=None):
+def snapshot(config, *, recovering_job=None, include_checkpoints=True):
     try:
         state = json.loads(state_path(config).read_text(encoding='utf-8'))
     except (OSError, ValueError):
@@ -1331,6 +1331,11 @@ def snapshot(config, *, recovering_job=None):
                     state.update(_error_fields(issue_summary(problems)))
         except (OSError, ValueError, TypeError):
             pass
+    if include_checkpoints:
+        stored = read_checkpoint_snapshot(state_path(config), state.get('job_id'))
+        if stored is not None:
+            for key, value in stored.items():
+                state.setdefault(key, value)
     return decorate(state)
 
 
@@ -1858,10 +1863,13 @@ class _MissCache:
     FC2 番号手上还压着一条「封面没有」：答案没变，能问的人变了——而有码番号的记忆与这两站无关。
     """
 
-    def __init__(self, path, *, ttl=MISS_TTL_SECONDS, now=time.time, sites=None):
+    def __init__(self, path, *, ttl=MISS_TTL_SECONDS, now=time.time, sites=None, flush_interval=0.0):
         self._path = path
         self._ttl = ttl
         self._now = now
+        self._flush_interval = max(0.0, float(flush_interval))
+        self._dirty = False
+        self._flushed_at = 0.0
         self._sites = sorted(SOURCE_SPECS if sites is None else sites)
         try:
             loaded = json.loads(path.read_text(encoding='utf-8'))
@@ -1915,14 +1923,24 @@ class _MissCache:
     def record(self, source, code):
         now = self._now()
         self._entries.setdefault(source, {})[code] = now
+        self._dirty = True
+        if self._flush_interval <= 0 or (time.monotonic() - self._flushed_at) >= self._flush_interval:
+            self.flush(now=now)
+
+    def flush(self, *, now=None):
+        if not self._dirty:
+            return
+        stamp_now = self._now() if now is None else now
         _save(self._path, {
             'format': MISS_FORMAT, 'sites': self._sites,
             'cover_catalog_rules': upgrade_rules.OFFICIAL_COVER_CATALOG_MISSES,
             'western_scene_rules': upgrade_rules.WESTERN_SCENE_MISSES,
             'prestige_sku_rules': upgrade_rules.PRESTIGE_SKU_MISSES,
-            'joined': {site: stamp for site, stamp in self._joined.items() if now - stamp < self._ttl},
-            'misses': {name: {key: stamp for key, stamp in codes.items() if now - stamp < self._ttl}
+            'joined': {site: stamp for site, stamp in self._joined.items() if stamp_now - stamp < self._ttl},
+            'misses': {name: {key: stamp for key, stamp in codes.items() if stamp_now - stamp < self._ttl}
                        for name, codes in self._entries.items()}})
+        self._dirty = False
+        self._flushed_at = time.monotonic()
 
 
 class _MetadataResults:
@@ -2021,6 +2039,7 @@ class _RemoteSession:
         return reason if isinstance(reason, str) else ''
 
     def close(self):
+        self.misses.flush()
         if self._provider is not None and hasattr(self._provider, 'close'):
             self._provider.close()
 
@@ -2800,9 +2819,42 @@ class _SourceScan:
     new_ids: tuple[int, ...] = ()
 
 
+#: 并发探测多个独立存储根在线状态的线程上限，避免同时压垮同一台 NAS。
+ROOT_PROBE_WORKERS = 4
+
+
+def _probe_online_roots(targets, chosen_paths, *, retrying, issue):
+    """按声明顺序核对各来源根目录在线状态；多根时有界并发探测，问题回主线程串行登记。"""
+    if len(targets) <= 1:
+        return [_online_source_root(source, root, chosen_paths, retrying=retrying, issue=issue)
+                for source, root in targets]
+
+    def probe(source, root):
+        problems = []
+        translated = _online_source_root(
+            source, root, chosen_paths, retrying=retrying,
+            issue=lambda *args, **kwargs: problems.append((args, kwargs)),
+        )
+        return translated, problems
+
+    with ThreadPoolExecutor(max_workers=min(ROOT_PROBE_WORKERS, len(targets)),
+                            thread_name_prefix='PeachRootProbe') as executor:
+        futures = [
+            executor.submit(copy_context().run, probe, source, root)
+            for source, root in targets
+        ]
+        outcomes = [future.result() for future in futures]
+    roots = []
+    for translated_root, problems in outcomes:
+        for args, kwargs in problems:
+            issue(*args, **kwargs)
+        roots.append(translated_root)
+    return roots
+
+
 def _scan_sources(config, db_path, *, locations, asset_ids, stage, guard, update, issue,
                   scan_checkpoints=None, save_checkpoint=lambda: None, initial_probed=0, incremental=False,
-                  allow_metered=False):
+                  allow_metered=False, on_commit=None, isolate_junk=True):
     """发现本趟可访问的来源根，按阶段登记文件并探测新视频。"""
     result = _SourceScan([], probed=initial_probed)
     def count_junk(checked):
@@ -2812,6 +2864,7 @@ def _scan_sources(config, db_path, *, locations, asset_ids, stage, guard, update
     scan = asset_ids is None and stage in (ALL_STAGES, SCAN_STAGE)
     mounts = {key: tuple(str(value) for value in values) for key, values in config.mounts.items()}
     ffprobe = _ffprobe_path(config) if stage == SCAN_STAGE else None
+    targets = []
     for source, roots in locations.items():
         if stage == PREVIEWS_STAGE and source == 'online':
             continue
@@ -2820,48 +2873,51 @@ def _scan_sources(config, db_path, *, locations, asset_ids, stage, guard, update
             # 只补预览不碰开了流量保护的目录，连目录在不在线都不探，除非这一趟显式授权了计费读取。
             if stage == PREVIEWS_STAGE and not allow_metered and cost_for(source, root, config) == 'metered':
                 continue
-            translated_root = _online_source_root(
-                source, root, chosen_paths, retrying=asset_ids is not None, issue=issue)
-            if translated_root is None:
+            targets.append((source, root))
+    probed_roots = _probe_online_roots(targets, chosen_paths, retrying=asset_ids is not None, issue=issue)
+    for (source, root), translated_root in zip(targets, probed_roots):
+        guard.check()
+        if translated_root is None:
+            continue
+        result.online_roots.append(translated_root)
+        if scan:
+            key = f'{source}:{PureWindowsPath(root)}'.casefold()
+            def remember(value, key=key):
+                scan_checkpoints[key] = value
+                save_checkpoint()
+            try:
+                timings = ScanTimings()
+                with MountWorker() as reader:
+                    registered = scan_location(
+                        db_path, source, root, declared_roots=config.locations,
+                        mounts=mounts, report=lambda line: None,
+                        read_directory=partial(reader.scan_directory, file_identity=source == 'local',
+                                               timings=timings),
+                        onerror=lambda error: issue(None, said_of(error), action='scanning_files'),
+                        resume_state=scan_checkpoints.get(key), save_checkpoint=remember,
+                        new_only=incremental, timings=timings,
+                        on_commit=on_commit, isolate_junk=isolate_junk,
+                        progress=lambda files, size: update(
+                            **stage_fields('library.scanFiles'), scanned=result.scanned + files,
+                            scanned_bytes=result.scanned_bytes + size,
+                            checked=0, total=0, current_action='scanning_files'))
+            except ScanRootUnreadable as error:
+                # 在线探测之后根目录又列不出来：记成这个来源的问题，别的来源照常扫。
+                issue(None, said_of(error), action='reading_local')
                 continue
-            result.online_roots.append(translated_root)
-            if scan:
-                key = f'{source}:{PureWindowsPath(root)}'.casefold()
-                def remember(value, key=key):
-                    scan_checkpoints[key] = value
-                    save_checkpoint()
-                try:
-                    timings = ScanTimings()
-                    with MountWorker() as reader:
-                        registered = scan_location(
-                            db_path, source, root, declared_roots=config.locations,
-                            mounts=mounts, report=lambda line: None,
-                            read_directory=partial(reader.scan_directory, file_identity=source == 'local',
-                                                   timings=timings),
-                            onerror=lambda error: issue(None, said_of(error), action='scanning_files'),
-                            resume_state=scan_checkpoints.get(key), save_checkpoint=remember,
-                            new_only=incremental, timings=timings,
-                            progress=lambda files, size: update(
-                                **stage_fields('library.scanFiles'), scanned=result.scanned + files,
-                                scanned_bytes=result.scanned_bytes + size,
-                                checked=0, total=0, current_action='scanning_files'))
-                except ScanRootUnreadable as error:
-                    # 在线探测之后根目录又列不出来：记成这个来源的问题，别的来源照常扫。
-                    issue(None, said_of(error), action='reading_local')
-                    continue
-                result.scanned += registered.files
-                result.scanned_bytes += registered.total_bytes
-                result.junk_isolated += registered.junk_isolated
-                result.new_ids += registered.new_ids
-                if stage == SCAN_STAGE:
-                    result.probed += probe_unmeasured(
-                        db_path, ffprobe, source, root, config=config,
-                        on_junk=count_junk,
-                        asset_ids=[*registered.new_ids, *registered.relocated_ids] if incremental else None,
-                        report=lambda done, total: update(**stage_fields('library.probeMedia'),
-                            checked=result.probed + done, total=result.probed + total, probed=result.probed + done))
-                reattach_in(db_path, registered.new_ids)
-                update(scanned=result.scanned, probed=result.probed)
+            result.scanned += registered.files
+            result.scanned_bytes += registered.total_bytes
+            result.junk_isolated += registered.junk_isolated
+            result.new_ids += registered.new_ids
+            if stage == SCAN_STAGE:
+                result.probed += probe_unmeasured(
+                    db_path, ffprobe, source, root, config=config,
+                    on_junk=count_junk,
+                    asset_ids=[*registered.new_ids, *registered.relocated_ids] if incremental else None,
+                    report=lambda done, total: update(**stage_fields('library.probeMedia'),
+                        checked=result.probed + done, total=result.probed + total, probed=result.probed + done))
+            reattach_in(db_path, registered.new_ids)
+            update(scanned=result.scanned, probed=result.probed)
     return result
 
 
@@ -2923,6 +2979,16 @@ def _listing_progress(guard, update, checked, total):
                    current_asset_id=None, current_asset_name='', current_action='reading_local',
                    current_started_at=time.time(), current_deadline_at=None)
     return progress
+
+
+def _export_candidates_on_pause(values, on_pause):
+    if values.get('status') == 'paused':
+        on_pause[0]()
+
+
+def _close_candidate_stage(candidate_stage):
+    if candidate_stage is not None:
+        candidate_stage.close()
 
 
 def _keep_local_evidence(local_evidence):
@@ -3064,11 +3130,22 @@ def _collect_allowed(remote, traffic, row, code, missing, allowed, cover_root, c
     return found, covers
 
 
+def _junk_content_path(raw: str):
+    """把账本路径翻译成可读取的本机或挂载路径，用于广告副本内容哈希核对。"""
+    from .platform import is_unmapped
+    if not raw or is_unmapped(raw):
+        return None
+    return translate_ledger_path(raw)
+
+
 def _check_processing_junk(database, locations, online_roots, asset_ids, protected_ids, state, update):
     """只检查本趟可访问目录或显式选择，并把隔离与复核计数记进可恢复状态。"""
     roots = [(source, root) for source, paths in locations.items() for root in paths
              if translate_ledger_path(root) in online_roots]
-    checked = junk.isolate(database, asset_ids=asset_ids, roots=roots, protected_ids=protected_ids)
+    checked = junk.isolate(
+        database, asset_ids=asset_ids, roots=roots, protected_ids=protected_ids,
+        content_path=_junk_content_path,
+    )
     update(junk_isolated=state.get('junk_isolated', 0) + checked['isolated'],
            junk_review=checked['review'])
 
@@ -3113,6 +3190,12 @@ def _collection_rows(db_path, *, locations, online_roots, asset_ids):
     if asset_ids is not None:
         query += ' AND id IN (SELECT value FROM json_each(?))'
         parameters.append(json.dumps(asset_ids))
+    if asset_ids is None and locations:
+        from .media_folders import roots_predicate
+        declared = [(loc, root) for loc, paths in locations.items() if loc != 'online' for root in paths]
+        scope, scope_params = roots_predicate(declared, alias='asset', include_online='online' in locations)
+        query += f' AND {scope}'
+        parameters.extend(scope_params)
     query += ' ORDER BY id'
     library_roots = tuple(root for roots in locations.values() for root in roots)
     with closing(sqlite3.connect(db_path, timeout=30)) as connection:
@@ -3427,20 +3510,103 @@ def _newly_coded_assets(database, db_path) -> set[str]:
                 else without_label_suffix(row[2]) or needs_filename_code(row))}
 
 
-class _LibraryCheckpoints:
-    """只有预览登记或候选落盘成功才提交影片检查点。"""
+CHECKPOINT_DB_NAME = 'checkpoints.sqlite'
+CHECKPOINT_STATE_KEYS = ('local_metadata', 'completed_previews', 'completed_metadata')
+_CHECKPOINT_SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS checkpoint_meta (
+  singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+  job_id TEXT NOT NULL,
+  processing_rule TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS checkpoint_entry (
+  phase TEXT NOT NULL,
+  item_key TEXT NOT NULL,
+  value TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (phase, item_key)
+) WITHOUT ROWID;
+"""
+_LOCAL_META_BATCH_SIZE = 250
+_LOCAL_META_FLUSH_SECONDS = 0.5
 
-    def __init__(self, state, previous, database, db_path):
+
+def checkpoint_db_path(state_file: Path | str) -> Path:
+    """处理检查点 SQLite 落在 `<状态名>-items/checkpoints.sqlite`，与现有清理周期一致。"""
+    target = Path(state_file)
+    return target.parent / (target.stem + '-items') / CHECKPOINT_DB_NAME
+
+
+def read_checkpoint_snapshot(
+    state_file: Path | str, job_id: str | None = None, *, raise_on_error: bool = False,
+) -> dict[str, object] | None:
+    """只读加载检查点侧表中的 `local_metadata` 与已完成列表；`job_id` 不匹配返回 None。"""
+    db_file = checkpoint_db_path(state_file)
+    if not db_file.is_file():
+        return None
+    try:
+        with closing(sqlite3.connect(db_file, timeout=10)) as connection:
+            meta = connection.execute('SELECT job_id FROM checkpoint_meta WHERE singleton=1').fetchone()
+            if not meta or (job_id and meta[0] != job_id):
+                return None
+            local_metadata: dict[str, str] = {}
+            completed_previews: list[str] = []
+            completed_metadata: list[str] = []
+            for phase, item_key, value in connection.execute(
+                'SELECT phase, item_key, value FROM checkpoint_entry ORDER BY phase, item_key'
+            ):
+                if phase == 'local_metadata':
+                    local_metadata[item_key] = value
+                elif phase == 'completed_previews':
+                    completed_previews.append(item_key)
+                elif phase == 'completed_metadata':
+                    completed_metadata.append(item_key)
+    except sqlite3.Error:
+        if raise_on_error:
+            raise
+        return None
+    return {
+        'local_metadata': local_metadata,
+        'completed_previews': completed_previews,
+        'completed_metadata': completed_metadata,
+    }
+
+
+class _LibraryCheckpoints:
+    """只有预览登记或候选落盘成功才提交影片检查点；提供 `state_path` 时按行落入独立 SQLite。"""
+
+    def __init__(self, state, previous, database, db_path, *, state_path=None):
         self.db_path = db_path
-        previous = previous or {}
-        if previous.get('processing_rule') != upgrade_rules.PROCESSING:
-            state['local_metadata'] = {}
-            previous = {key: value for key, value in previous.items()
-                        if key not in ('completed_previews', 'completed_metadata', 'local_metadata')}
-        state['processing_rule'] = upgrade_rules.PROCESSING
         self.state = state
-        self.completed = {phase: set(previous.get(phase) or [])
-                          for phase in ('completed_previews', 'completed_metadata')}
+        self._store_path = checkpoint_db_path(state_path) if state_path is not None else None
+        self._connection: sqlite3.Connection | None = None
+        self._dirty_local: dict[str, str] = {}
+        self._local_flushed_at = time.monotonic()
+        self._use_store = self._store_path is not None
+        previous = previous or {}
+        stored = (read_checkpoint_snapshot(state_path, previous.get('job_id'))
+                  if self._use_store and previous else None)
+        if previous.get('processing_rule') != upgrade_rules.PROCESSING:
+            local_meta = {}
+            previous = {key: value for key, value in previous.items()
+                        if key not in CHECKPOINT_STATE_KEYS}
+            stored = None
+        else:
+            raw_local = previous.get('local_metadata')
+            if isinstance(raw_local, dict):
+                local_meta = dict(raw_local)
+            elif stored is not None:
+                local_meta = dict(stored['local_metadata'])
+            else:
+                local_meta = {}
+        state['processing_rule'] = upgrade_rules.PROCESSING
+        self.local_metadata: dict[str, str] = local_meta
+        self.completed: dict[str, set[str]] = {}
+        for phase in ('completed_previews', 'completed_metadata'):
+            if phase in previous and previous[phase] is not None:
+                self.completed[phase] = set(previous[phase])
+            elif stored is not None:
+                self.completed[phase] = set(stored[phase])
+            else:
+                self.completed[phase] = set()
         if (previous.get('fc2_metadata_rule') != upgrade_rules.FC2_METADATA
                 and self.completed['completed_metadata']):
             from .repository import LedgerDatabase
@@ -3466,11 +3632,90 @@ class _LibraryCheckpoints:
         if self.entity_watermark is None:
             self.entity_watermark = _entity_watermark(database)
         state['entity_watermark'] = self.entity_watermark
-        for phase, keys in self.completed.items():
-            state[phase] = sorted(keys)
+        if self._use_store:
+            for key in CHECKPOINT_STATE_KEYS:
+                state.pop(key, None)
+            self._sync_counts()
+        else:
+            state['local_metadata'] = self.local_metadata
+            for phase, keys in self.completed.items():
+                state[phase] = sorted(keys)
+
+    def prepare(self) -> None:
+        if self._use_store:
+            self._reset_and_seed_store()
+
+    def _sync_counts(self) -> None:
+        self.state['checkpoint_counts'] = {
+            'local_metadata': len(self.local_metadata),
+            'completed_previews': len(self.completed['completed_previews']),
+            'completed_metadata': len(self.completed['completed_metadata']),
+        }
+
+    def _connect(self) -> sqlite3.Connection:
+        assert self._store_path is not None
+        if self._connection is None:
+            self._store_path.parent.mkdir(parents=True, exist_ok=True)
+            connection = sqlite3.connect(self._store_path, timeout=10)
+            connection.execute('PRAGMA journal_mode=WAL')
+            connection.execute('PRAGMA synchronous=FULL')
+            connection.execute('PRAGMA journal_size_limit=67108864')
+            connection.executescript(_CHECKPOINT_SCHEMA_SQL)
+            self._connection = connection
+        return self._connection
+
+    def _reset_and_seed_store(self) -> None:
+        connection = self._connect()
+        rows = [('local_metadata', key, str(value)) for key, value in self.local_metadata.items()]
+        rows.extend(('completed_previews', key, '') for key in self.completed['completed_previews'])
+        rows.extend(('completed_metadata', key, '') for key in self.completed['completed_metadata'])
+        with connection:
+            connection.execute('DELETE FROM checkpoint_entry')
+            connection.execute(
+                'INSERT OR REPLACE INTO checkpoint_meta(singleton, job_id, processing_rule) VALUES(1, ?, ?)',
+                (str(self.state.get('job_id') or ''), upgrade_rules.PROCESSING),
+            )
+            if rows:
+                connection.executemany(
+                    'INSERT OR REPLACE INTO checkpoint_entry(phase, item_key, value) VALUES(?, ?, ?)',
+                    rows,
+                )
+
+    def set_local_metadata(self, key: str, value: str) -> None:
+        self.local_metadata[key] = value
+        if not self._use_store:
+            return
+        self._dirty_local[key] = value
+        self._sync_counts()
+        now = time.monotonic()
+        if len(self._dirty_local) >= _LOCAL_META_BATCH_SIZE or now - self._local_flushed_at >= _LOCAL_META_FLUSH_SECONDS:
+            self.flush_local()
+
+    def flush_local(self) -> None:
+        if not self._use_store or not self._dirty_local:
+            return
+        connection = self._connect()
+        items = [('local_metadata', key, value) for key, value in self._dirty_local.items()]
+        with connection:
+            connection.executemany(
+                'INSERT OR REPLACE INTO checkpoint_entry(phase, item_key, value) VALUES(?, ?, ?)',
+                items,
+            )
+        self._dirty_local.clear()
+        self._local_flushed_at = time.monotonic()
 
     def mark(self, phase, row, flush):
-        self.completed[phase].add(_checkpoint_key(row))
+        key = _checkpoint_key(row)
+        self.completed[phase].add(key)
+        if self._use_store:
+            connection = self._connect()
+            with connection:
+                connection.execute(
+                    "INSERT OR IGNORE INTO checkpoint_entry(phase, item_key, value) VALUES(?, ?, '')",
+                    (phase, key),
+                )
+            self._sync_counts()
+            return
         self.state[phase] = sorted(self.completed[phase])
         flush(force=True)
 
@@ -3478,14 +3723,26 @@ class _LibraryCheckpoints:
         if entries and self.state['issue_count'] == issues_before:
             self.pending_metadata.add(_checkpoint_key(row))
 
-    def commit_metadata(self, flush):
+    def commit_metadata(self, flush, *, force: bool = False):
         if not self.pending_metadata:
             return
-        completed_ids = [int(key.split(':',1)[0]) for key in self.pending_metadata]
-        self.completed['completed_metadata'].update(self.pending_metadata)
+        completed_ids = [int(key.split(':', 1)[0]) for key in self.pending_metadata]
+        new_keys = tuple(self.pending_metadata)
+        self.completed['completed_metadata'].update(new_keys)
         self.pending_metadata.clear()
-        self.state['completed_metadata'] = sorted(self.completed['completed_metadata'])
-        flush(force=True)
+        if self._use_store:
+            connection = self._connect()
+            with connection:
+                connection.executemany(
+                    "INSERT OR IGNORE INTO checkpoint_entry(phase, item_key, value) VALUES('completed_metadata', ?, '')",
+                    [(key,) for key in new_keys],
+                )
+            self._sync_counts()
+            if force:
+                flush(force=True)
+        else:
+            self.state['completed_metadata'] = sorted(self.completed['completed_metadata'])
+            flush(force=True)
         if self.settles_new:
             from .library_new_assets import remember
             unfinished = set(self.state['retryable_asset_ids'])
@@ -3494,6 +3751,31 @@ class _LibraryCheckpoints:
     def remaining_metadata(self, rows):
         return ((index, row) for index, row in enumerate(rows)
                 if _checkpoint_key(row) not in self.completed['completed_metadata'])
+
+    def export(self, state: dict) -> dict:
+        if not self._use_store:
+            return state
+        return {
+            **state,
+            'local_metadata': dict(self.local_metadata),
+            'completed_previews': sorted(self.completed['completed_previews']),
+            'completed_metadata': sorted(self.completed['completed_metadata']),
+        }
+
+    def close(self) -> None:
+        if not self._use_store:
+            return
+        try:
+            self.flush_local()
+        finally:
+            connection, self._connection = self._connection, None
+            if connection is not None:
+                try:
+                    connection.execute('PRAGMA synchronous=FULL')
+                    connection.execute('PRAGMA wal_checkpoint(TRUNCATE)')
+                except sqlite3.Error:
+                    pass
+                connection.close()
 
 
 def _validate_processing_request(config, db_path, stage, asset_ids, retry_ids, database):
@@ -3667,8 +3949,7 @@ def _restore_processing_counts(state, previous, *, retrying=False):
     for key in keys:
         if key in previous:
             state[key] = previous[key]
-    for key in ('scan_checkpoints', 'local_metadata'):
-        state[key] = dict(previous.get(key) or {})
+    state['scan_checkpoints'] = dict(previous.get('scan_checkpoints') or {})
     for key in ('auto_applied', 'auto_rejected'):
         state[key] = previous.get(key, 0)
 
@@ -3676,13 +3957,18 @@ def _restore_processing_counts(state, previous, *, retrying=False):
 def prune_local_evidence(state_path: Path, local_metadata: dict | None, *, before: float | None = None) -> int:
     """`<状态名>-items/` 里没人引用的本地证据缓存删掉，返回删掉的个数。
 
-    引用有两处：状态里的 `local_metadata`（同一任务续跑）与跨任务索引 `index.json`（`_LocalEvidenceCache`，
-    「立即重试」与下一轮处理按目录指纹复用）。两处都不指着的，续跑和跨任务都认不上。不续跑的新一轮
-    `local_metadata` 从空开始，上一轮留下、索引也不再指着的在开工时收走，目录不再只增不减。
-    `before` 给了就只删修改时间早于它的，留给不在任务里、读的是盘上状态的调用方。
+    引用有两处：检查点里的 `local_metadata`（同一任务续跑）与跨任务索引 `index.json`（`_LocalEvidenceCache`，
+    「立即重试」与下一轮处理按目录指纹复用）。当 `local_metadata is None` 时自动读取检查点侧表；
+    侧表存在却无法读取时跳过清理，避免误删续跑证据。
     """
     folder = Path(state_path).parent / (Path(state_path).stem + '-items')
-    referenced = {Path(value).name for value in (local_metadata or {}).values() if value}
+    if local_metadata is None:
+        try:
+            stored = read_checkpoint_snapshot(state_path, raise_on_error=True)
+        except sqlite3.Error:
+            return 0
+        local_metadata = stored['local_metadata'] if stored is not None else {}
+    referenced = {Path(value).name for value in local_metadata.values() if value}
     referenced |= _indexed_evidence(folder / 'index.json')
     removed = 0
     try:
@@ -3728,10 +4014,13 @@ class _LocalEvidenceCache:
     海报每次按当下的目录与封面重新排，换掉、删掉的封面照样补。开工时先收走状态与索引都不再引用的
     旧缓存（`prune_local_evidence`）。"""
 
-    def __init__(self, config, db_path, cover_root, listing, state, path):
+    def __init__(self, config, db_path, cover_root, listing, state, path, *, checkpoints=None):
         self.config, self.db_path, self.cover_root = config, db_path, cover_root
         self.listing, self.state, self.path = listing, state, path
-        prune_local_evidence(path, state.get('local_metadata'))
+        self.checkpoints = checkpoints
+        self.local_metadata = (checkpoints.local_metadata if checkpoints is not None
+                               else state.setdefault('local_metadata', {}))
+        prune_local_evidence(path, self.local_metadata)
         with closing(sqlite3.connect(db_path, timeout=30)) as connection:
             stored = read_settings(connection).get('codePatterns')
         self.code_patterns = _configured_code_patterns(stored)
@@ -3751,10 +4040,16 @@ class _LocalEvidenceCache:
         self.dirty, self.saved_at = False, time.monotonic()
         self.reused = 0
 
+    def _remember_local(self, key: str, item_path: str) -> None:
+        if self.checkpoints is not None:
+            self.checkpoints.set_local_metadata(key, item_path)
+        else:
+            self.local_metadata[key] = item_path
+
     def prefetch(self, rows, progress):
         """把还要读的影片所在目录一次列出来，顺带取到算指纹要的大小与修改时间。"""
         self.listing.prefetch([translate_ledger_path(row['path']).parent for row in rows
-                               if _checkpoint_key(row) not in self.state['local_metadata']], progress)
+                               if _checkpoint_key(row) not in self.local_metadata], progress)
 
     def _stamp(self, row, video, ledger_code):
         directory = self.listing.fingerprint(video.parent)
@@ -3796,13 +4091,13 @@ class _LocalEvidenceCache:
         except OSError:
             return None
         _queue_companion_poster(self.config, row, video, code, self.cover_root, payload, posters, poster_jobs, issue)
-        self.state['local_metadata'][key] = str(item_path)
+        self._remember_local(key, str(item_path))
         self.reused += 1
         return code, verify, payload, entries
 
     def read(self, row, update, issue, poster_jobs):
         key = _checkpoint_key(row)
-        cached_path = self.state['local_metadata'].get(key)
+        cached_path = self.local_metadata.get(key)
         try:
             cached = json.loads(Path(cached_path).read_text(encoding='utf-8')) if cached_path else None
         except (OSError, ValueError):
@@ -3828,7 +4123,7 @@ class _LocalEvidenceCache:
             item_path = self.items_root / f"{row['id']}-{digest}.json"
             if not item_path.is_file():
                 atomic_write_text(item_path, encoded)
-            self.state['local_metadata'][key] = str(item_path)
+            self._remember_local(key, str(item_path))
             # 账本里原来没有番号、这一次按文件名补上了的，下次对的是补上之后的番号。
             stamp = self._stamp(row, translate_ledger_path(row['path']), row['code'] or code)
             if stamp is not None:
@@ -3993,7 +4288,9 @@ def process_library(config, db_path, candidate_root, cover_root, *, location='co
     traffic = ProcessingTraffic(config, db_path, stage, initial_ids,
                                 resume_state=resume_state, inventory_rows=recent_rows(config, db_path, stage, scope_ids),
                                 allow_metered=allow_metered)
+    on_pause = [lambda: None]
     def control_report(**values):
+        _export_candidates_on_pause(values, on_pause)
         resume_fields(state, values)
         state.update(values)
         estimate.update(state)
@@ -4029,7 +4326,7 @@ def process_library(config, db_path, candidate_root, cover_root, *, location='co
         _restore_processing_counts(state, resume_state, retrying=retrying)
         estimate = ProcessingEstimate(config, state, control)
         # 实体表的水位在开工前记一次：比它大的实体就是这一轮建出来的（`_entity_followups`）。
-        checkpoints = _LibraryCheckpoints(state, resume_state, database, db_path)
+        checkpoints = _LibraryCheckpoints(state, resume_state, database, db_path, state_path=path)
         # 只补封面没问资料：新入库的影片照旧算「待补全」。
         checkpoints.settles_new = stage != COVERS_STAGE
         entity_watermark = checkpoints.entity_watermark
@@ -4072,21 +4369,25 @@ def process_library(config, db_path, candidate_root, cover_root, *, location='co
             update(steps=_complete_processing_step(state['steps'], key))
 
         update()
-        remote = _RemoteSession(config, provider_factory, _MissCache(misses_path(config)),
+        remote = _RemoteSession(config, provider_factory, _MissCache(misses_path(config), flush_interval=30.0),
                                 retrying=retrying, recheck_existing=recheck_existing, routes=routes,
                                 database=judgement_database, budget=source_budget(judgement_database))
         flush_candidates = lambda force=False: None
+        candidate_stage = None
         local_evidence = None
 
         try:
+            checkpoints.prepare()
             guard = CapacityGuard(config)
             guard.check(force=True)
             locations = config.locations if location == 'configured' else {location: config.locations[location]}
             sources = _scan_sources(config, db_path, locations=locations, asset_ids=scope_ids,
                                     stage=stage, guard=guard, update=update, issue=issue,
                                     scan_checkpoints=state['scan_checkpoints'],
-                                    save_checkpoint=lambda: flush_state(force=True), initial_probed=state['probed'],
-                                    incremental=incremental, allow_metered=allow_metered)
+                                    save_checkpoint=lambda: flush_state(), initial_probed=state['probed'],
+                                    incremental=incremental, allow_metered=allow_metered,
+                                    on_commit=judgement_database.after_commit, isolate_junk=False)
+            flush_state(force=True)
             if incremental:
                 from .library_new_assets import _active_videos
                 scope_ids = _active_videos(db_path, sorted(set(initial_ids) | set(sources.new_ids)))
@@ -4102,7 +4403,7 @@ def process_library(config, db_path, candidate_root, cover_root, *, location='co
             finish_step('sources')
             if incremental and not scope_ids:
                 _settle_collection_state(state, {}, [], update)
-                return state
+                return checkpoints.export(state)
             _prepare_processing_media(config, db_path, judgement_database, locations, sources,
                                       scope_ids, protected_ids, stage, state, update)
             finish_step('inspect')
@@ -4112,7 +4413,7 @@ def process_library(config, db_path, candidate_root, cover_root, *, location='co
                        outcome='partial' if state['issue_count'] else 'complete',
                        **stage_fields('library.finished'), completed_at=time.time(), checked=0, total=0,
                        **_error_fields(issue_summary(state['issue_count'], state['paused_count'])))
-                return state
+                return checkpoints.export(state)
             rows, genre_decisions = _collection_rows(
                 db_path, locations=locations, online_roots=sources.online_roots, asset_ids=scope_ids)
             remote.configure_tags(judgement_database, genre_decisions)
@@ -4132,13 +4433,16 @@ def process_library(config, db_path, candidate_root, cover_root, *, location='co
                        outcome='partial' if state['issue_count'] else 'complete',
                        completed_at=time.time(),
                        **_error_fields(issue_summary(state['issue_count'], state['paused_count'])))
-                return state
+                return checkpoints.export(state)
             output = candidate_root / 'library-metadata-field-candidates.csv'
             groups = {row['item_key']: row for row in read_rows_shared(output, missing_ok=True)}
             scoped_groups = lambda: _candidate_scope(groups, scope_ids)
             listing = _DirectoryIndex()
-            local_evidence = _LocalEvidenceCache(config, db_path, cover_root, listing, state, path)
-            csv_dirty = False
+            local_evidence = _LocalEvidenceCache(
+                config, db_path, cover_root, listing, state, path, checkpoints=checkpoints,
+            )
+            candidate_stage = CandidateStage(output, FIELDS)
+            csv_dirty = candidate_stage.has_staged()
             csv_written_at = time.monotonic()
             csv_write_cost = 0.0
 
@@ -4147,12 +4451,14 @@ def process_library(config, db_path, candidate_root, cover_root, *, location='co
                 pause = max(CANDIDATE_FLUSH_SECONDS, csv_write_cost * CANDIDATE_FLUSH_COST_RATIO)
                 if csv_dirty and (force or time.monotonic() - csv_written_at >= pause):
                     started = time.monotonic()
-                    write_rows(output, FIELDS, groups.values(), atomic=True)
-                    csv_dirty = False
+                    csv_dirty = candidate_stage.flush(groups.values(), export=force, writer=write_rows)
                     csv_written_at = time.monotonic()
                     csv_write_cost = csv_written_at - started
+                    checkpoints.commit_metadata(flush_state, force=force)
                 if not csv_dirty:
-                    checkpoints.commit_metadata(flush_state)
+                    checkpoints.commit_metadata(flush_state, force=force)
+
+            on_pause[0] = lambda: (checkpoints.flush_local(), flush_candidates(force=True))
 
             def publish(row, code, local_fields, verify_existing, entries):
                 nonlocal csv_dirty
@@ -4166,6 +4472,7 @@ def process_library(config, db_path, candidate_root, cover_root, *, location='co
                 csv_dirty = True
                 selected = [groups[key] for field in LABELS
                             if (key := f"asset:{row['id']}:{field}") in groups]
+                candidate_stage.mark(selected)
                 landed = _apply_finished_candidates(database, candidate_root, active, [row['id']], selected)
                 state['auto_applied'] += landed['applied']
                 state['auto_rejected'] += landed['auto_rejected']
@@ -4196,6 +4503,7 @@ def process_library(config, db_path, candidate_root, cover_root, *, location='co
                                 state['issue_count'] == issues_before)
                 update(checked=completed_count + index + 1)
             local_evidence.save(force=True)
+            checkpoints.flush_local()
             flush_candidates(force=True)
             pending.pop('local')
             pending['metadata'] = len(prepared)
@@ -4289,10 +4597,12 @@ def process_library(config, db_path, candidate_root, cover_root, *, location='co
         finally:
             # 被打断也把已经攒下的候选写全：文件里要么是上一份完整的，要么是这一份完整的。
             flush_candidates(force=True)
+            _close_candidate_stage(candidate_stage)
             _keep_local_evidence(local_evidence)
+            checkpoints.close()
             remote.close()
         if checkpoints.settles_new:
             from .library_new_assets import remember
             unfinished = set(state['retryable_asset_ids'])
             remember(db_path, completed=[row['id'] for row in rows if row['id'] not in unfinished])
-        return state
+        return checkpoints.export(state)

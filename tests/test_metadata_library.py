@@ -3394,6 +3394,107 @@ class LibraryStatePersistenceTests(unittest.TestCase):
         self.assertEqual(json.loads(self.path.read_text(encoding='utf-8')),current)
         self.assertEqual(list(self.path.parent.iterdir()),[self.path])
 
+    def test_checkpoints_persist_in_sidecar_sqlite_and_hydrate_on_resume(self):
+        from peach import upgrade_rules
+        from peach.library_processing import (
+            CHECKPOINT_STATE_KEYS,
+            _LibraryCheckpoints,
+            checkpoint_db_path,
+            read_checkpoint_snapshot,
+        )
+        db = fresh_ledger(self.root)
+        database = LedgerDatabase(db)
+        state = {'job_id': 'one', 'issue_count': 0, 'retryable_asset_ids': []}
+        row = {'id': 7, 'path': str(self.root / 'ABW-358.mp4'), 'size': 123, 'mtime': 456.0, 'code': 'ABW-358'}
+        flushed = []
+        checkpoints = _LibraryCheckpoints(state, {}, database, db, state_path=self.path)
+        try:
+            checkpoints.prepare()
+            checkpoints.set_local_metadata('7:1', 'item-7.json')
+            checkpoints.flush_local()
+            checkpoints.mark('completed_previews', row, lambda force=False: flushed.append(force))
+            checkpoints.queue_metadata(row, [{'field': 'title'}], 0)
+            checkpoints.commit_metadata(lambda force=False: flushed.append(force), force=False)
+        finally:
+            checkpoints.close()
+        self.assertTrue(checkpoint_db_path(self.path).is_file())
+        for key in CHECKPOINT_STATE_KEYS:
+            self.assertNotIn(key, state)
+        self.assertEqual(state['checkpoint_counts'], {
+            'local_metadata': 1, 'completed_previews': 1, 'completed_metadata': 1,
+        })
+        self.assertEqual(flushed, [])
+        stored = read_checkpoint_snapshot(self.path, 'one')
+        self.assertIsNotNone(stored)
+        self.assertEqual(stored['local_metadata'], {'7:1': 'item-7.json'})
+        self.assertEqual(len(stored['completed_previews']), 1)
+        self.assertEqual(len(stored['completed_metadata']), 1)
+        self.assertIsNone(read_checkpoint_snapshot(self.path, 'other'))
+        resumed_state = {'job_id': 'two', 'issue_count': 0, 'retryable_asset_ids': []}
+        previous = {
+            'job_id': 'one',
+            'processing_rule': upgrade_rules.PROCESSING,
+            'fc2_metadata_rule': upgrade_rules.FC2_METADATA,
+            'filename_code_rule': upgrade_rules.FILENAME_CODES,
+            'entity_watermark': state['entity_watermark'],
+        }
+        resumed = _LibraryCheckpoints(resumed_state, previous, database, db, state_path=self.path)
+        try:
+            resumed.prepare()
+            exported = resumed.export(resumed_state)
+        finally:
+            resumed.close()
+        self.assertEqual(exported['local_metadata'], {'7:1': 'item-7.json'})
+        self.assertEqual(exported['completed_previews'], stored['completed_previews'])
+        self.assertEqual(exported['completed_metadata'], stored['completed_metadata'])
+        self.assertIsNotNone(read_checkpoint_snapshot(self.path, 'two'))
+
+    def test_prune_local_evidence_uses_checkpoint_sidecar_and_skips_corrupt_store(self):
+        from peach.library_processing import _LibraryCheckpoints, checkpoint_db_path, prune_local_evidence
+        db = fresh_ledger(self.root)
+        database = LedgerDatabase(db)
+        items_dir = self.path.parent / 'library-processing-items'
+        items_dir.mkdir(parents=True, exist_ok=True)
+        keep_file = items_dir / 'keep.json'
+        stale_file = items_dir / 'stale.json'
+        keep_file.write_text('{}', encoding='utf-8')
+        stale_file.write_text('{}', encoding='utf-8')
+        state = {'job_id': 'one', 'issue_count': 0, 'retryable_asset_ids': []}
+        checkpoints = _LibraryCheckpoints(state, {}, database, db, state_path=self.path)
+        try:
+            checkpoints.prepare()
+            checkpoints.set_local_metadata('1:a', str(keep_file))
+            checkpoints.flush_local()
+        finally:
+            checkpoints.close()
+        self.assertEqual(prune_local_evidence(self.path, None), 1)
+        self.assertTrue(keep_file.is_file())
+        self.assertFalse(stale_file.exists())
+        checkpoint_db_path(self.path).write_bytes(b'not-a-sqlite-file')
+        self.assertEqual(prune_local_evidence(self.path, None), 0)
+        self.assertTrue(keep_file.is_file())
+
+    def test_legacy_new_assets_reads_completed_metadata_from_checkpoint_sidecar(self):
+        from peach.library_new_assets import _legacy
+        from peach.library_processing import _LibraryCheckpoints
+        db = fresh_ledger(self.root)
+        database = LedgerDatabase(db)
+        state = {'job_id': 'one', 'issue_count': 0, 'retryable_asset_ids': []}
+        row = {'id': 1, 'path': str(self.root / 'ABW-358.mp4'), 'size': 123, 'mtime': 456.0, 'code': 'ABW-358'}
+        checkpoints = _LibraryCheckpoints(state, {}, database, db, state_path=self.path)
+        try:
+            checkpoints.prepare()
+            checkpoints.queue_metadata(row, [{'field': 'title'}], 0)
+            checkpoints.commit_metadata(lambda force=False: None)
+        finally:
+            checkpoints.close()
+        self.path.write_text(json.dumps({
+            'status': 'running',
+            'job_id': 'one',
+            'scan_checkpoints': {'root': {'result': {'new_ids': [1, 2]}}},
+        }), encoding='utf-8')
+        self.assertEqual(_legacy(self.path), {2})
+
 
 class LibraryWatchdogTests(unittest.TestCase):
     """扫描与采集任务的进度心跳、卡住提示、预算与失败项重试。"""
