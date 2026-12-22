@@ -42,7 +42,12 @@ def _legacy(path):
             return set()
         ids = [value for checkpoint in state.get('scan_checkpoints', {}).values()
                for value in checkpoint.get('result', {}).get('new_ids', [])]
-        completed = {int(key.split(':',1)[0]) for key in state.get('completed_metadata', [])}
+        raw_completed = state.get('completed_metadata')
+        if raw_completed is None:
+            from .library_processing import read_checkpoint_snapshot
+            stored = read_checkpoint_snapshot(path, state.get('job_id'))
+            raw_completed = stored['completed_metadata'] if stored is not None else []
+        completed = {int(key.split(':', 1)[0]) for key in raw_completed}
     except (OSError, ValueError, AttributeError, TypeError):
         return set()
     ids = [value for value in ids if value not in completed]
