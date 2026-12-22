@@ -183,8 +183,8 @@ def q_library_processing(contract, _args):
     if recovery.get('status') == 'cancelled' and recovery.get('job_id') == state.get('job_id'):
         state.update(status='cancelled', outcome='cancelled', error='')
     _project_pending_issues(contract, state)
-    from .library_new_assets import pending
-    state['new_asset_count'] = len(pending(contract.db_path))
+    from .library_new_assets import pending_count
+    state['new_asset_count'] = pending_count(contract.db_path)
     if state.get('status') not in ACTIVE and recovery.get('status') == 'blocked':
         # 恢复记录带 code 时把原因嵌成同一语言的一句，旧记录只有原文。
         reason = ({"code": recovery['error_code'], "params": recovery.get('error_params') or {}}
