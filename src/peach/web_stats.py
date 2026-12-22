@@ -605,7 +605,7 @@ def _replays(c, has_follow: bool, scope: tuple[str, list]) -> list[dict[str, int
 
 
 #: 库存聚合只依赖编目内容，起播更新的消费统计单独核验完整 asset 版本。
-STATS_TABLES = ("asset_catalog", "asset_entity", "entity", "entity_alias", "asset_tag", "asset_tag_preference")
+STATS_TABLES = ("asset", "asset_entity", "entity", "entity_alias", "asset_tag", "asset_tag_preference")
 PLAY_STATS_TABLES = ("asset", "asset_preference", "follow_playback", "follow_item", "follow_source")
 
 

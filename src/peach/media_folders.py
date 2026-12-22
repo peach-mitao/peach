@@ -20,14 +20,16 @@ def within(path: str, directory: str, recursive: bool = True) -> bool:
 
 
 def path_predicate(location: str, path: str, recursive: bool = True, alias: str = 'a'):
-    """按完整目录组件匹配，目录名中的 SQL 通配符保持字面含义。"""
-    prefix = str(PureWindowsPath(path)).rstrip('\\') + '\\'
+    """按完整目录组件匹配，使用可走索引的半开区间条件并保持目录名中通配符的字面含义。"""
+    stem = str(PureWindowsPath(path)).rstrip('\\')
+    lo = stem + '\\'
+    hi = stem + ']'
     normalized = f"replace({alias}.path,'/',char(92))"
-    clause = f'({alias}.location=? AND substr({normalized},1,?)=? COLLATE NOCASE'
-    params: list = [location, len(prefix), prefix]
+    clause = f'({alias}.location=? AND {normalized}>=? COLLATE NOCASE AND {normalized}<? COLLATE NOCASE'
+    params: list = [location, lo, hi]
     if not recursive:
         clause += f" AND instr(substr({normalized},?),char(92))=0"
-        params.append(len(prefix) + 1)
+        params.append(len(lo) + 1)
     return clause + ')', params
 
 

@@ -327,6 +327,50 @@ def _status(args: argparse.Namespace) -> int:
     return 0
 
 
+def _prune_unloaded(args: argparse.Namespace) -> int:
+    _require_readable_settings()
+    from . import unloaded_roots
+    config = settings_file.active()
+    if not args.apply:
+        preview = unloaded_roots.plan_prune(
+            args.db, args.location, args.root, declared_roots=config.locations,
+        )
+        print(f"database: {args.db}")
+        print(f"target: {preview.location} {preview.root}")
+        print(
+            f"matched={preview.matched} delete={preview.to_delete} "
+            f"mark_vanished={preview.to_mark_vanished} already_vanished={preview.already_vanished} "
+            f"preserved_trash={preview.preserved_trash} "
+            f"preserved_downloads={preview.preserved_active_downloads}"
+        )
+        if preview.derived_artwork_unreferenced:
+            print("note: derived covers and previews for deleted assets will no longer be referenced")
+        return 0
+    live_ledger = (config.directory("database") / "ledger.db").resolve()
+    is_live_ledger = args.db.resolve() in (DEFAULT_DB.resolve(), live_ledger)
+    if args.db.resolve() == live_ledger:
+        from .runtime_prepare import configured_ledger_writer
+        writer, reason = configured_ledger_writer(config, language=interface_text.local_language())
+        if not writer:
+            raise SystemExit(_t("migrate.notWriter", reason=reason))
+    if is_live_ledger and not args.yes:
+        raise SystemExit("refusing to prune the real ledger without --yes")
+    result = unloaded_roots.apply_prune(
+        args.db, args.location, args.root, declared_roots=config.locations,
+        backup_path=None if args.no_backup else "auto",
+        chunk_size=args.chunk_size, vacuum=args.vacuum,
+    )
+    print(
+        f"pruned: matched={result.matched} deleted={result.deleted} "
+        f"marked_vanished={result.marked_vanished} preserved_trash={result.preserved_trash} "
+        f"preserved_downloads={result.preserved_active_downloads} "
+        f"identities_pruned={result.identities_pruned} vacuumed={result.vacuumed}"
+    )
+    if result.backup_path:
+        print(f"backup: {result.backup_path}")
+    return 0
+
+
 def _ledger_sync(args: argparse.Namespace) -> int:
     sync = LedgerSync(args.db, args.shared_db, device_id(STATE_DIR), interval=0)
     decision = sync.take_ownership() if args.take_ownership else sync.synchronize_now()
@@ -1015,6 +1059,17 @@ def build_parser() -> argparse.ArgumentParser:
     ledger_sync.add_argument("--take-ownership", action="store_true",
                              help="claim the single-writer role after both copies are in sync")
     ledger_sync.set_defaults(handler=_ledger_sync)
+
+    prune = commands.add_parser("prune-unloaded", help="preview or prune assets under an unloaded root")
+    prune.add_argument("--db", type=Path, default=DEFAULT_DB)
+    prune.add_argument("--location", required=True)
+    prune.add_argument("--root", required=True)
+    prune.add_argument("--apply", action="store_true")
+    prune.add_argument("--yes", action="store_true")
+    prune.add_argument("--no-backup", action="store_true")
+    prune.add_argument("--chunk-size", type=int, default=5000)
+    prune.add_argument("--vacuum", action="store_true")
+    prune.set_defaults(handler=_prune_unloaded)
 
     return parser
 
