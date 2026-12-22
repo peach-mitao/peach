@@ -39,7 +39,7 @@ from .regions import normalize_region
 from .task_runs import TaskRunHandle
 from .task_stages import batch_progress
 from .web_activity import DEFAULT_PROFILE_ID
-from .web_catalog import attach_cover_fields, attach_card_performers
+from .web_catalog import attach_cover_fields, attach_card_performers, catalog_root_predicate
 from .media_sources import cost_for
 from .os_errors import CodedTimeoutError
 from .user_messages import UserFacingError, UserOSError, UserValueError
@@ -71,7 +71,7 @@ LOGGER = logging.getLogger(__name__)
 
 #: 垃圾评分读的账本表。不声明时任何一次提交（关注检查、任务记录）都让下一次打开当场重评
 #: 十万行；声明后后台任务的提交先回上一份、后台重算（ADR-0146），前台写入照旧当场重算。
-JUNK_SCORE_TABLES = ("asset_catalog", "review_decision", "download_task")
+JUNK_SCORE_TABLES = ("asset", "review_decision", "download_task")
 
 # Linux 容器可从 mountinfo 识别媒体实际所在的 FUSE 文件系统。
 MOUNTINFO_PATH = Path("/proc/self/mountinfo")
@@ -198,11 +198,21 @@ def _junk_scope(kind, status) -> tuple[str, str]:
     return kind, status
 
 
+def _configured_junk_roots(contract: WebContract) -> tuple[tuple[str, str], ...] | None:
+    config = settings_file.active()
+    if (not config.present
+            or contract.db_path.absolute() != (config.directory('database') / 'ledger.db').absolute()):
+        return None
+    return tuple((location, root) for location, paths in config.locations.items() for root in paths)
+
+
 def _junk_queues(contract: WebContract) -> tuple[list[dict], list[dict]]:
     """评分缓存拆成待判断与已排除两份，顺序同页面。"""
     from . import junk_visual
+    roots = _configured_junk_roots(contract)
     out, dismissed_ids = contract.cached_until_changed(
-        "junk-scored", lambda: _scored_junk(contract), junk_visual.version(contract), tables=JUNK_SCORE_TABLES)
+        "junk-scored", lambda: _scored_junk(contract, roots=roots),
+        junk_visual.version(contract), roots, tables=JUNK_SCORE_TABLES)
     return ([item for item in out if item["id"] not in dismissed_ids],
             [item for item in out if item["id"] in dismissed_ids])
 
@@ -238,9 +248,9 @@ def w_ads_restore_all(contract: WebContract, body) -> dict:
     return {"ok": True, "operation": "restore", "changed": result["changed"]}
 
 
-def _scored_junk(contract: WebContract) -> tuple[list[dict], frozenset[int]]:
+def _scored_junk(contract: WebContract, *, roots=None) -> tuple[list[dict], frozenset[int]]:
     """领域评分加上页面需要的成本与缩略图状态，路径留在服务内部（`_path`，取页时换成媒体库后删掉）。"""
-    out, dismissed = junk.scored_candidates(contract)
+    out, dismissed = junk.scored_candidates(contract, roots=roots)
     for item in out:
         item["cost"] = cost_for(item['location'], item.get('path'))
         item["has_thumb"] = contract.has_snapshot(item.pop("snapshot_path", None))
@@ -1240,15 +1250,17 @@ def _duplicate_groups(grouped: dict[str, list[dict]]):
 
 #: 重复项分组读的账本表。整库十万条视频逐条判番号、按时长聚簇要一两秒，页面每翻一页、每次
 #: 轮询都重来一遍；声明后只在这两张表变了才重算，后台任务的提交先回上一份（ADR-0146）。
-DUPLICATE_TABLES = ("asset", "review_decision")
+DUPLICATE_TABLES = ("asset_catalog", "review_decision")
 
 
 def q_duplicates(contract: WebContract, args):
     """按番号 + 时长找真重复，也收同番号的大体积短版本。`view=kept` 列标过「都保留」的组。"""
     limit = min(max(int(args.get("limit", "60")), 1), 300)
     offset = max(int(args.get("offset", "0")), 0)
+    root_scope = catalog_root_predicate(contract)
     pending, kept = contract.cached_until_changed(
-        "duplicate-groups", lambda: _duplicate_listing(contract), tables=DUPLICATE_TABLES)
+        "duplicate-groups", lambda: _duplicate_listing(contract, root_scope),
+        repr(root_scope), tables=DUPLICATE_TABLES)
     groups = kept if args.get("view") == "kept" else pending
     # 按番号或文件名找一组：任一份文件命中，整组留下；读数跟着筛选后的结果算。
     needle = str(args.get("q") or "").strip().casefold()
@@ -1271,16 +1283,18 @@ def q_duplicates(contract: WebContract, args):
     }
 
 
-def _duplicate_listing(contract: WebContract) -> tuple[list[dict], list[dict]]:
+def _duplicate_listing(contract: WebContract, root_scope: tuple[str, list] | None = None) -> tuple[list[dict], list[dict]]:
     """待处理与已保留两份重复组，都按可腾出空间从大到小，各页共用这一份。
 
     当前组员都在某条保留记录里就算已保留；不在时这组回到待处理，比那条记录多出来的几份标
     `is_new`，组上记 `new_files`。"""
+    root_clause, root_params = root_scope if root_scope is not None else catalog_root_predicate(contract)
     with contract.read_connection() as connection:
         rows = connection.execute(
-            "SELECT id,code,location,path,name,size,duration,hash,disposal "
-            "FROM asset WHERE medium='video' AND code IS NOT NULL AND code<>'' "
-            "AND disposal IS NULL"
+            "SELECT a.id,a.code,a.location,a.path,a.name,a.size,a.duration,a.hash,a.disposal "
+            f"FROM asset a WHERE a.medium='video' AND {root_clause} "
+            "AND a.code IS NOT NULL AND a.code<>'' AND a.disposal IS NULL",
+            root_params,
         ).fetchall()
         kept_sets = _kept_member_sets(row[0] for row in connection.execute(
             "SELECT item_key FROM review_decision WHERE category=? AND status='rejected'",

@@ -463,7 +463,7 @@ IN_CATALOG_A = "a.disposal IS NULL AND NOT peach_is_local_extra(a.name,a.path)"
 def _catalog_scope(contract: WebContract) -> tuple[str, list]:
     """首页的作品范围（不限媒体类型）：返回不带 `AND` 的谓词与参数，表别名是 `a`。"""
     clause, params = catalog_root_predicate(contract)
-    return f"{IN_CATALOG_A} AND {clause}", list(params)
+    return f"{clause} AND {IN_CATALOG_A}", list(params)
 _ENTITY_COVERAGE = ("EXISTS (SELECT 1 FROM asset_entity ae JOIN entity e ON e.id=ae.entity_id "
                     "WHERE ae.asset_id=a.id AND e.kind='{}')")
 #: 内容标签与详情页同一口径：不按写入来源挑（刮削、批次、复核、手动都算），
@@ -605,7 +605,7 @@ def _replays(c, has_follow: bool, scope: tuple[str, list]) -> list[dict[str, int
 
 
 #: 库存聚合只依赖编目内容，起播更新的消费统计单独核验完整 asset 版本。
-STATS_TABLES = ("asset_catalog", "asset_entity", "entity", "entity_alias", "asset_tag", "asset_tag_preference")
+STATS_TABLES = ("asset", "asset_entity", "entity", "entity_alias", "asset_tag", "asset_tag_preference")
 PLAY_STATS_TABLES = ("asset", "asset_preference", "follow_playback", "follow_item", "follow_source")
 
 
@@ -658,7 +658,7 @@ def _ledger_stats(contract: WebContract, scope: tuple[str, list], libraries) -> 
         out["tag_source"] = [dict(r) for r in c.execute(
             "SELECT source k, count(*) n, count(DISTINCT asset_id) assets "
             "FROM asset_tag GROUP BY source ORDER BY n DESC")]
-        content_tags = ("FROM asset_tag t JOIN asset a ON a.id=t.asset_id "
+        content_tags = ("FROM asset a CROSS JOIN asset_tag t ON t.asset_id=a.id "
                         f"WHERE a.medium='video' AND {clause} AND {_CONTENT_TAG} ")
         out["tag_cov"] = out["attribution"]["tags"]
         out["top_tags"] = [dict(r, cat=tag_cat(r["k"])) for r in c.execute(

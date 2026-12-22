@@ -64,6 +64,17 @@ def in_background(target):
     return run
 
 
+@contextmanager
+def background_writes():
+    """在当前调用作用域内将账本提交标为后台写入，退出时还原原标记以防复用线程池串标。"""
+    previous = getattr(_WRITER, "background", False)
+    _WRITER.background = True
+    try:
+        yield
+    finally:
+        _WRITER.background = previous
+
+
 def writing_in_background() -> bool:
     return getattr(_WRITER, "background", False)
 

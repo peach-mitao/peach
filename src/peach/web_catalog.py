@@ -639,7 +639,9 @@ def _catalog_totals(contract: WebContract, where, parameters, args):
     return contract.cached_until_changed(
         repr(('catalog-totals', tuple(where), tuple(parameters))), read,
         tuple(contract.database.media_roots), *group_inputs(contract),
-        tables=CATALOG_TOTAL_TABLES + (('asset',) if args.get('state') in {'fresh', 'played'} else ()),
+        tables=CATALOG_TOTAL_TABLES + (
+            ('asset',) if args.get('state') in {'fresh', 'played'} or args.get('thumb') == '1' else ()
+        ),
         allow_stale=False)
 
 
@@ -979,7 +981,7 @@ def _edition_label(row: dict, tags: tuple[str, ...] = (), source_names: tuple[st
     return _edition_badge(row.get('name'), row.get('code'), tuple(tags), tuple(source_names))
 
 
-@lru_cache(maxsize=16384)
+@lru_cache(maxsize=65536)
 def _edition_badge(name, code, tags: tuple[str, ...], source_names: tuple[str, ...]) -> str:
     # 分组快照每次重算都要判一遍；判据只看这四样，按它们记住。
     badges = jav_edition_badges(name, code, tags, source_names)
@@ -1050,19 +1052,35 @@ def _edition_groups(contract: WebContract, codes) -> dict[str, list[dict]]:
     ).items() if code in keys}
 
 
+def _catalog_version_partitions(contract: WebContract) -> dict[str, tuple[list[dict], list[dict]]]:
+    """按规范番号共享一次 `partition_versions` 分区结果，避免版次组与分卷组各算一遍。"""
+    def derive():
+        candidates: dict[str, list[dict]] = {}
+        for row in _catalog_group_rows(contract):
+            code = normalise_code_key(row.get('code'))
+            if code:
+                candidates.setdefault(code, []).append(row)
+        partitions: dict[str, tuple[list[dict], list[dict]]] = {}
+        for code, items in candidates.items():
+            if len(items) < 2:
+                continue
+            all_versions = partition_versions(items)
+            if all(row.get('disposal') is None for row in items):
+                live_versions = all_versions
+            else:
+                live = [row for row in items if row.get('disposal') is None]
+                live_versions = partition_versions(live) if len(live) >= 2 else []
+            partitions[code] = (all_versions, live_versions)
+        return partitions
+    return _group_cached(contract, 'catalog-version-partitions', derive)
+
+
 def _derive_edition_groups(contract: WebContract) -> dict[str, list[dict]]:
-    candidates: dict[str, list[dict]] = {}
-    for row in _catalog_group_rows(contract):
-        if row.get('disposal') is None:
-            candidates.setdefault(normalise_code_key(row.get("code")), []).append(row)
     groups: dict[str, list[dict]] = {}
-    for code, items in candidates.items():
-        if len(items) < 2:
+    for code, (_, live_versions) in _catalog_version_partitions(contract).items():
+        if not live_versions or not foldable_versions(live_versions):
             continue
-        versions = partition_versions(items)
-        if not foldable_versions(versions):
-            continue
-        versions.sort(key=lambda version: (
+        versions = sorted(live_versions, key=lambda version: (
             EDITION_ORDER.index(version['signature'][0])
             if version['signature'][0] in EDITION_ORDER else len(EDITION_ORDER), version['id']))
         labels = version_label_parts(versions)
@@ -1141,16 +1159,8 @@ def multipart_groups(contract: WebContract) -> dict[str, list[dict]]:
     （`_live_parts`）。裸名首卷没有标记，由 `ordered_multipart_items` 定夺。
     """
     def derive():
-        candidates: dict[str, list[dict]] = {}
-        for row in _catalog_group_rows(contract):
-            code = normalise_code_key(row['code'])
-            if code:
-                candidates.setdefault(code, []).append(row)
         groups = {}
-        for code, items in candidates.items():
-            if len(items) < 2:
-                continue
-            versions = partition_versions(items)
+        for code, (versions, _) in _catalog_version_partitions(contract).items():
             for version in versions:
                 if version['multipart']:
                     key = code if len(versions) == 1 else f"{code}:{version['id']}"

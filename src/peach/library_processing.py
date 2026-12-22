@@ -1863,10 +1863,13 @@ class _MissCache:
     FC2 番号手上还压着一条「封面没有」：答案没变，能问的人变了——而有码番号的记忆与这两站无关。
     """
 
-    def __init__(self, path, *, ttl=MISS_TTL_SECONDS, now=time.time, sites=None):
+    def __init__(self, path, *, ttl=MISS_TTL_SECONDS, now=time.time, sites=None, flush_interval=0.0):
         self._path = path
         self._ttl = ttl
         self._now = now
+        self._flush_interval = max(0.0, float(flush_interval))
+        self._dirty = False
+        self._flushed_at = 0.0
         self._sites = sorted(SOURCE_SPECS if sites is None else sites)
         try:
             loaded = json.loads(path.read_text(encoding='utf-8'))
@@ -1920,14 +1923,24 @@ class _MissCache:
     def record(self, source, code):
         now = self._now()
         self._entries.setdefault(source, {})[code] = now
+        self._dirty = True
+        if self._flush_interval <= 0 or (time.monotonic() - self._flushed_at) >= self._flush_interval:
+            self.flush(now=now)
+
+    def flush(self, *, now=None):
+        if not self._dirty:
+            return
+        stamp_now = self._now() if now is None else now
         _save(self._path, {
             'format': MISS_FORMAT, 'sites': self._sites,
             'cover_catalog_rules': upgrade_rules.OFFICIAL_COVER_CATALOG_MISSES,
             'western_scene_rules': upgrade_rules.WESTERN_SCENE_MISSES,
             'prestige_sku_rules': upgrade_rules.PRESTIGE_SKU_MISSES,
-            'joined': {site: stamp for site, stamp in self._joined.items() if now - stamp < self._ttl},
-            'misses': {name: {key: stamp for key, stamp in codes.items() if now - stamp < self._ttl}
+            'joined': {site: stamp for site, stamp in self._joined.items() if stamp_now - stamp < self._ttl},
+            'misses': {name: {key: stamp for key, stamp in codes.items() if stamp_now - stamp < self._ttl}
                        for name, codes in self._entries.items()}})
+        self._dirty = False
+        self._flushed_at = time.monotonic()
 
 
 class _MetadataResults:
@@ -2026,6 +2039,7 @@ class _RemoteSession:
         return reason if isinstance(reason, str) else ''
 
     def close(self):
+        self.misses.flush()
         if self._provider is not None and hasattr(self._provider, 'close'):
             self._provider.close()
 
@@ -4355,7 +4369,7 @@ def process_library(config, db_path, candidate_root, cover_root, *, location='co
             update(steps=_complete_processing_step(state['steps'], key))
 
         update()
-        remote = _RemoteSession(config, provider_factory, _MissCache(misses_path(config)),
+        remote = _RemoteSession(config, provider_factory, _MissCache(misses_path(config), flush_interval=30.0),
                                 retrying=retrying, recheck_existing=recheck_existing, routes=routes,
                                 database=judgement_database, budget=source_budget(judgement_database))
         flush_candidates = lambda force=False: None
