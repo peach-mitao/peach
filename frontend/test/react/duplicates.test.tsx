@@ -169,8 +169,8 @@ it('逐文件选择只回收勾选的副本，并给出保留数及撤销', asyn
   vi.stubGlobal('fetch', fetcher);
   const { host, toast } = await open();
   const selected = card(host, 'ABC-001');
-  const one = selected.querySelector<HTMLInputElement>('input[aria-label="选择回收 ABC-1.mp4"]')!;
-  const two = selected.querySelector<HTMLInputElement>('input[aria-label="选择回收 ABC-2.mp4"]')!;
+  const one = selected.querySelector<HTMLInputElement>('input[aria-label="选择 ABC-1.mp4"]')!;
+  const two = selected.querySelector<HTMLInputElement>('input[aria-label="选择 ABC-2.mp4"]')!;
   expect(one.checked).toBe(false);
   expect(two.checked).toBe(false);
   await click(two);
@@ -196,13 +196,44 @@ it('逐文件回收失败保留选择并显示错误', async () => {
   }) as typeof legacyUi.confirmModal);
   const { host, toast } = await open();
   const selected = card(host, 'ABC-001');
-  const two = selected.querySelector<HTMLInputElement>('input[aria-label="选择回收 ABC-2.mp4"]')!;
+  const two = selected.querySelector<HTMLInputElement>('input[aria-label="选择 ABC-2.mp4"]')!;
   await click(two);
   await click(buttonNamed('回收所选 1 项', selected));
   await settle();
   expect(two.checked).toBe(true);
   expect(host.textContent).toContain('移入回收站失败');
   expect(toast).not.toHaveBeenCalled();
+});
+
+it('跨组勾选文件弹出底部操作条，支持仅保留所选或一次回收所选', async () => {
+  const seen = confirmEverything();
+  const fetcher = vi.fn(async (path: string) => ({
+    ok: true, status: 200, json: async () => (path.startsWith('/api/duplicates') ? data : { ok: true }),
+  }));
+  vi.stubGlobal('fetch', fetcher);
+  const { host, toast } = await open();
+  const keepOne = card(host, 'ABC-001').querySelector<HTMLInputElement>('input[aria-label="选择 ABC-1.mp4"]')!;
+  const keepFour = card(host, 'ABC-002').querySelector<HTMLInputElement>('input[aria-label="选择 ABC-4.mp4"]')!;
+  await click(keepOne);
+  await click(keepFour);
+  const dock = host.querySelector('[aria-label="所选重复文件的操作"]')!;
+  expect(dock.textContent).toContain('已选 2 个文件');
+  await click(buttonNamed('仅保留所选', dock));
+  await settle();
+  expect(seen[0]!.body).toContain('保留 2 组中所选的 2 个文件，将其余 2 个文件移入回收站');
+  const batch = fetcher.mock.calls.findIndex((call) => call[0] === '/api/batch');
+  expect(sentBody(fetcher, batch)).toEqual({ ids: [2, 3], operation: 'dispose', disposal_reason: 'duplicate' });
+  expect(toast).toHaveBeenCalledWith('已把 2 项移入回收站', expect.objectContaining({ undo: expect.any(Function) }));
+
+  const trashTwo = card(host, 'ABC-001').querySelector<HTMLInputElement>('input[aria-label="选择 ABC-2.mp4"]')!;
+  const trashThree = card(host, 'ABC-002').querySelector<HTMLInputElement>('input[aria-label="选择 ABC-3.mp4"]')!;
+  await click(trashTwo);
+  await click(trashThree);
+  const dockAfter = host.querySelector('[aria-label="所选重复文件的操作"]')!;
+  await click(buttonNamed('回收所选', dockAfter));
+  await settle();
+  const batches = fetcher.mock.calls.flatMap((call, index) => (call[0] === '/api/batch' ? [sentBody(fetcher, index)] : []));
+  expect(batches.at(-1)).toEqual({ ids: [2, 3], operation: 'dispose', disposal_reason: 'duplicate' });
 });
 
 it('回收请求每批最多 200 条，剩余项按原顺序发送', async () => {

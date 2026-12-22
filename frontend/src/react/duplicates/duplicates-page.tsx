@@ -43,8 +43,8 @@ import { SourceMark } from '../settings/section';
 import { busyProps } from '../settings/use-action';
 import {
   batchOperate, bulkCloudPreferences, DUPLICATES_KEY, duplicateVictims, fetchDuplicates, fetchKeptDuplicates, groupKey,
-  keepGroup, keepGroups, KEEP_LABELS, KEPT_DUPLICATES_KEY, mixedCloudPreferences, victimBytes,
-  type DuplicateFile, type DuplicateGroup, type KeepRule,
+  keepGroup, keepGroups, KEEP_LABELS, KEPT_DUPLICATES_KEY, mixedCloudPreferences, selectedKeepPlan, selectedTrashPlan,
+  victimBytes, type DuplicateFile, type DuplicateGroup, type KeepRule,
 } from './duplicates';
 import { t } from '../../i18n';
 import { RiRestartLine, RiSaveLine } from '@remixicon/react';
@@ -114,6 +114,54 @@ const unkeepAction = (label: string): BulkAction<DuplicateGroup> => ({
   },
   receipt: (groups) => t('cleanup:duplicates.unkeptGroups', { count: groups.length }),
 });
+
+/** 跨组仅保留所选文件：含勾选文件的每一组只留勾选的副本，其余进回收站。 */
+function keepSelectedFilesAction(selected: ReadonlySet<number>, label: string): BulkAction<DuplicateGroup> {
+  let moved: number[] = [];
+  return {
+    key: 'keep-selected-files', label, reversal: 'undo', holdToConfirm: true,
+    confirm: (groups) => {
+      const plan = selectedKeepPlan(groups, selected);
+      return {
+        title: t('cleanup:duplicates.keepSelectedOnly'),
+        body: t('cleanup:duplicates.keepSelectedBody', {
+          kept: plan.kept, groups: plan.groups, count: plan.victims.length, size: fmtSize(victimBytes(groups, plan.victims)),
+        }),
+      };
+    },
+    run: async (groups) => {
+      moved = selectedKeepPlan(groups, selected).victims;
+      await batchOperate(moved, 'dispose');
+      refresh();
+      return async () => { await batchOperate(moved, 'restore'); refresh() };
+    },
+    receipt: () => t('cleanup:duplicates.movedToTrash', { count: moved.length }),
+  };
+}
+
+/** 跨组回收所选文件：将各组里勾选的副本一起移入回收站，未勾选的保留。 */
+function trashSelectedFilesAction(selected: ReadonlySet<number>, label: string): BulkAction<DuplicateGroup> {
+  let moved: number[] = [];
+  return {
+    key: 'trash-selected-files', label, reversal: 'undo', holdToConfirm: true,
+    confirm: (groups) => {
+      const plan = selectedTrashPlan(groups, selected);
+      return {
+        title: t('cleanup:duplicates.moveToTrash'), danger: plan.emptiesGroup,
+        body: t('cleanup:duplicates.selectedTrashBody', {
+          count: plan.victims.length, size: fmtSize(victimBytes(groups, plan.victims)), remaining: plan.remaining,
+        }),
+      };
+    },
+    run: async (groups) => {
+      moved = selectedTrashPlan(groups, selected).victims;
+      await batchOperate(moved, 'dispose');
+      refresh();
+      return async () => { await batchOperate(moved, 'restore'); refresh() };
+    },
+    receipt: () => t('cleanup:duplicates.movedToTrash', { count: moved.length }),
+  };
+}
 
 interface Disposal { groups: readonly DuplicateGroup[]; keep: KeepRule; key: string }
 
@@ -209,7 +257,10 @@ export function DuplicatesPage({ openItem, toast, failure }: DuplicatesProps) {
   const [pickedFiles, setPickedFiles] = useState<ReadonlySet<number>>(new Set());
   const selecting = usePageSelection(() => { setPicked(new Set()); setPickedFiles(new Set()) });
   const groupRectangle = useRectangleSelection(!pending
-    ? (keys, add) => setPicked(current => new Set([...(add ? current : []), ...keys])) : undefined,
+    ? (keys, add) => {
+        setPickedFiles(new Set());
+        setPicked(current => new Set([...(add ? current : []), ...keys]));
+      } : undefined,
     { selecting, items: '[data-duplicate-group-tools][data-rectangle-key]' });
   const host: BulkHost = { receipt: toast, failure: (cause) => failure(t('cleanup:duplicates.bulkFailed'), cause) };
   const dispose = useMutation({
@@ -274,7 +325,10 @@ export function DuplicatesPage({ openItem, toast, failure }: DuplicatesProps) {
   const chosen = groups.filter((group) => picked.has(groupKey(group)));
   const switchView = (next: 'pending' | 'kept') => { setPicked(new Set()); setPickedFiles(new Set()); setView(next) };
   const toggle = (group: DuplicateGroup, on: boolean) => {
-    if (on) enterPageSelection();
+    if (on) {
+      enterPageSelection();
+      setPickedFiles(new Set());
+    }
     setPicked((current) => {
       const next = new Set(current);
       if (on) next.add(groupKey(group)); else next.delete(groupKey(group));
@@ -303,24 +357,31 @@ export function DuplicatesPage({ openItem, toast, failure }: DuplicatesProps) {
     });
   };
   const selectFile = (id: number, on: boolean) => {
-    if (on) enterPageSelection();
+    if (on) {
+      enterPageSelection();
+      setPicked(new Set());
+    }
     setPickedFiles((current) => {
       const next = new Set(current);
       if (on) next.add(id); else next.delete(id);
       return next;
     });
   };
-  const runFiles = (group: DuplicateGroup, key: string, { files = pickedFiles, keeper }: {
-    files?: ReadonlySet<number>; keeper?: DuplicateFile;
+  const runFiles = (group: DuplicateGroup, key: string, { files = pickedFiles, keeper, keepSelected = false }: {
+    files?: ReadonlySet<number>; keeper?: DuplicateFile; keepSelected?: boolean;
   } = {}) => {
     if (pending) return;
-    const ids = group.files.filter(file => keeper ? file.id !== keeper.id : files.has(file.id)).map(file => file.id);
+    const ids = group.files.filter(file => (
+      keeper ? file.id !== keeper.id : keepSelected ? !files.has(file.id) : files.has(file.id)
+    )).map(file => file.id);
     if (!ids.length) return;
     const summary = { count: ids.length, size: fmtSize(victimBytes([group], ids)) };
     const body = keeper ? t('cleanup:duplicates.keepThisFileBody', { ...summary, name: keeper.name })
+      : keepSelected ? t('cleanup:duplicates.keepSelectedBody', { ...summary, kept: group.files.length - ids.length, groups: 1 })
       : t('cleanup:duplicates.selectedTrashBody', { ...summary, remaining: group.files.length - ids.length });
     void confirmModal({
-      title: keeper ? t('cleanup:duplicates.keepThisFile') : t('cleanup:duplicates.moveToTrash'),
+      title: keeper ? t('cleanup:duplicates.keepThisFile')
+        : keepSelected ? t('cleanup:duplicates.keepSelectedOnly') : t('cleanup:duplicates.moveToTrash'),
       body: body + t('shell:bulkAction.canUndo'),
       confirmLabel: t('cleanup:duplicates.moveToTrash'), danger: ids.length === group.files.length, holdToConfirm: true,
       onConfirm: () => { setPending(key); return dispose.mutateAsync(ids) },
@@ -333,7 +394,18 @@ export function DuplicatesPage({ openItem, toast, failure }: DuplicatesProps) {
     keep.mutate({ group, on });
   };
   const selectPage = <SelectAllButton label={t('cleanup:duplicates.selectPage')} picked={chosen.length} total={groups.length}
-    onChange={(on) => { if (on) enterPageSelection(); setPicked(on ? new Set(groups.map(groupKey)) : new Set()) }} />;
+    onChange={(on) => {
+      if (on) {
+        enterPageSelection();
+        setPickedFiles(new Set());
+      }
+      setPicked(on ? new Set(groups.map(groupKey)) : new Set());
+    }} />;
+  const visibleFileIds = new Set(groups.flatMap((group) => group.files.map((file) => file.id)));
+  const chosenFiles = new Set([...pickedFiles].filter((id) => visibleFileIds.has(id)));
+  const fileMode = !keptView && chosenFiles.size > 0;
+  const keepPlan = fileMode ? selectedKeepPlan(groups, chosenFiles) : null;
+  const trashPlan = fileMode ? selectedTrashPlan(groups, chosenFiles) : null;
   const dockActions = keptView
     ? [unkeepAction(t('cleanup:duplicates.unkeep'))]
     : [
@@ -344,6 +416,22 @@ export function DuplicatesPage({ openItem, toast, failure }: DuplicatesProps) {
         keepAllAction(t('cleanup:duplicates.keepAll')),
         keepRuleAction('all', t('cleanup:duplicates.trashGroup')),
       ];
+  const activeDockActions = fileMode
+    ? [
+        {
+          action: keepSelectedFilesAction(chosenFiles, t('cleanup:duplicates.keepSelectedOnly')),
+          items: groups, host, variant: 'primary' as const,
+          disabled: !keepPlan || keepPlan.victims.length === 0,
+          done: () => setPickedFiles(new Set()),
+        },
+        {
+          action: trashSelectedFilesAction(chosenFiles, t('cleanup:duplicates.trashSelectedOnly')),
+          items: groups, host,
+          disabled: !trashPlan || trashPlan.victims.length === 0,
+          done: () => setPickedFiles(new Set()),
+        },
+      ]
+    : dockActions.map((action) => ({ action, items: chosen, host, done: () => setPicked(new Set()) }));
 
   return (
     <div className="mx-auto w-full max-w-board pb-10.5">
@@ -396,9 +484,12 @@ export function DuplicatesPage({ openItem, toast, failure }: DuplicatesProps) {
           {groups.length ? selectPage : null}
         </span>
         <span data-entity-sorts=""><SortKeys sorts={order.sorts} onSort={order.onSort} /></span></>} />
-      <SelectionDock label={t('cleanup:duplicates.dockLabel')} visible={chosen.length > 0}
-        count={t('cleanup:duplicates.selectedGroups', { count: chosen.length })}
-        actions={dockActions.map((action) => ({ action, items: chosen, host, done: () => setPicked(new Set()) }))}>
+      <SelectionDock label={fileMode ? t('cleanup:duplicates.fileDockLabel') : t('cleanup:duplicates.dockLabel')}
+        visible={fileMode || chosen.length > 0}
+        count={fileMode
+          ? t('cleanup:duplicates.selectedFiles', { count: chosenFiles.size })
+          : t('cleanup:duplicates.selectedGroups', { count: chosen.length })}
+        actions={activeDockActions}>
         <Button variant="ghost" size="small" onClick={exitPageSelection}>{t('cleanup:duplicates.clearSelection')}</Button>
       </SelectionDock>
       {dispose.isError
@@ -453,6 +544,13 @@ export function DuplicatesPage({ openItem, toast, failure }: DuplicatesProps) {
                       ? <Button variant="secondary" size="small" {...busy(key('unkeep'))}
                           onClick={() => keepOne(group, key('unkeep'), false)}>{t('cleanup:duplicates.unkeep')}</Button>
                       : <>
+                          <Button variant="secondary" size="small" {...busy(key('keep-selected'))}
+                            disabled={pending !== ''
+                              || !group.files.some((file) => pickedFiles.has(file.id))
+                              || group.files.every((file) => pickedFiles.has(file.id))}
+                            onClick={() => runFiles(group, key('keep-selected'), { keepSelected: true })}>
+                            {t('cleanup:duplicates.keepSelectedFiles', { count: group.files.filter((file) => pickedFiles.has(file.id)).length })}
+                          </Button>
                           <Button variant="secondary" size="small" {...busy(key('files'))}
                             disabled={pending !== '' || !group.files.some((file) => pickedFiles.has(file.id))}
                             onClick={() => runFiles(group, key('files'))}>
@@ -476,7 +574,10 @@ export function DuplicatesPage({ openItem, toast, failure }: DuplicatesProps) {
                   </span>
                 </div>
                 <DuplicateFileSelection selecting={selecting} commit={!pending && !keptView
-                  ? (keys, add) => setPickedFiles(current => new Set([...(add ? current : []), ...keys.map(Number)])) : undefined}>
+                  ? (keys, add) => {
+                      setPicked(new Set());
+                      setPickedFiles(current => new Set([...(add ? current : []), ...keys.map(Number)]));
+                    } : undefined}>
                   {group.files.map((file) => <FileRow key={file.id} file={file}
                   reference={group.files.find(other => other.id !== file.id)} openItem={openItem}
                   selected={pickedFiles.has(file.id)} onSelect={keptView ? undefined : (on) => selectFile(file.id, on)}

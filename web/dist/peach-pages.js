@@ -2,7 +2,7 @@
 (function() {
 	try {
 		var e = typeof globalThis < "u" ? globalThis : typeof window < "u" ? window : typeof global < "u" ? global : typeof self < "u" ? self : {}, t = new e.Error().stack;
-		t && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[t] = "d221038a-2c72-4611-a4fe-727038e159d0", e._sentryDebugIdIdentifier = "sentry-dbid-d221038a-2c72-4611-a4fe-727038e159d0");
+		t && (e._sentryDebugIds = e._sentryDebugIds || {}, e._sentryDebugIds[t] = "e75e2eb2-9fed-4604-be81-9878cabc3782", e._sentryDebugIdIdentifier = "sentry-dbid-e75e2eb2-9fed-4604-be81-9878cabc3782");
 	} catch {}
 })();
 var e = Object.create, t = Object.defineProperty, n = Object.getOwnPropertyDescriptor, r = Object.getOwnPropertyNames, i = Object.getPrototypeOf, a = Object.prototype.hasOwnProperty, o = (e, t, n) => () => {
@@ -3192,7 +3192,15 @@ var We = "peach.settings.v1", Ge = {
 		unkeptGroups_other: "Removed {{count, number}} groups from Kept",
 		unkeptOne: "{{code}} is back in the duplicate list",
 		viewKept: "Kept ({{count, number}})",
-		selectFile: "Select {{name}} for Trash",
+		selectFile: "Select {{name}}",
+		selectedFiles_one: "{{count, number}} file selected",
+		selectedFiles_other: "{{count, number}} files selected",
+		fileDockLabel: "Actions for selected duplicate files",
+		keepSelectedFiles: "Keep only {{count, number}} selected",
+		keepSelectedOnly: "Keep only selected",
+		keepSelectedBody_one: "Keep the {{kept, number}} selected file(s) across {{groups, number}} group(s) and move the other {{count, number}} file ({{size}}) to Trash.",
+		keepSelectedBody_other: "Keep the {{kept, number}} selected file(s) across {{groups, number}} group(s) and move the other {{count, number}} files ({{size}}) to Trash.",
+		trashSelectedOnly: "Trash selected",
 		trashSelectedFiles: "Trash {{count, number}} selected",
 		selectedTrashBody: "Move the {{count, number}} selected files ({{size}}) to Trash and keep the other {{remaining, number}} files."
 	},
@@ -11969,7 +11977,13 @@ var We = "peach.settings.v1", Ge = {
 		unkeptGroups: "已取消保留 {{count, number}} 组",
 		unkeptOne: "{{code}} 已回到待处理",
 		viewKept: "已保留 {{count, number}} 组",
-		selectFile: "选择回收 {{name}}",
+		selectFile: "选择 {{name}}",
+		selectedFiles: "已选 {{count, number}} 个文件",
+		fileDockLabel: "所选重复文件的操作",
+		keepSelectedFiles: "仅保留所选 {{count, number}} 项",
+		keepSelectedOnly: "仅保留所选",
+		keepSelectedBody: "保留 {{groups, number}} 组中所选的 {{kept, number}} 个文件，将其余 {{count, number}} 个文件移入回收站（共 {{size}}）。",
+		trashSelectedOnly: "回收所选",
 		trashSelectedFiles: "回收所选 {{count, number}} 项",
 		selectedTrashBody: "将所选 {{count, number}} 个文件移入回收站（共 {{size}}），其余 {{remaining, number}} 个文件保留。"
 	},
@@ -63329,4 +63343,4 @@ Rt(), bR();
 var SR = document.getElementById("peach-page"), CR = SR ? xR[SR.dataset.page ?? ""] : void 0;
 SR && CR && (0, qt.createRoot)(SR).render(/* @__PURE__ */ (0, G.jsx)(X8, { children: /* @__PURE__ */ (0, G.jsx)(CR, { data: { ...SR.dataset } }) }));
 
-//# debugId=d221038a-2c72-4611-a4fe-727038e159d0
+//# debugId=e75e2eb2-9fed-4604-be81-9878cabc3782

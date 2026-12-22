@@ -167,6 +167,41 @@ export function victimBytes(groups: readonly DuplicateGroup[], ids: readonly num
     (sum, file) => sum + (victims.has(file.id) ? file.size || 0 : 0), 0), 0);
 }
 
+/** 仅保留所选文件：在包含已选文件的每一组里，留下勾选的文件，将其余文件移入回收站。 */
+export function selectedKeepPlan(groups: readonly DuplicateGroup[], selected: ReadonlySet<number>) {
+  const victims: number[] = [];
+  let kept = 0;
+  let affectedGroups = 0;
+  for (const group of groups) {
+    const chosen = group.files.filter((file) => selected.has(file.id));
+    if (!chosen.length) continue;
+    const dropped = group.files.filter((file) => !selected.has(file.id));
+    if (!dropped.length) continue;
+    affectedGroups += 1;
+    kept += chosen.length;
+    for (const file of dropped) victims.push(file.id);
+  }
+  return { victims, kept, groups: affectedGroups };
+}
+
+/** 回收所选文件：跨组汇总所有已勾选文件，统计受影响组中仍保留的文件数。 */
+export function selectedTrashPlan(groups: readonly DuplicateGroup[], selected: ReadonlySet<number>) {
+  const victims: number[] = [];
+  let remaining = 0;
+  let affectedGroups = 0;
+  let emptiesGroup = false;
+  for (const group of groups) {
+    const chosen = group.files.filter((file) => selected.has(file.id));
+    if (!chosen.length) continue;
+    affectedGroups += 1;
+    const left = group.files.length - chosen.length;
+    remaining += left;
+    if (left === 0) emptiesGroup = true;
+    for (const file of chosen) victims.push(file.id);
+  }
+  return { victims, remaining, groups: affectedGroups, emptiesGroup };
+}
+
 /** 批量改判。一次最多 200 条，分批串行发：并发发出去只是让服务端自己排队。 */
 export async function batchOperate(ids: readonly number[], operation: 'dispose' | 'restore'): Promise<void> {
   for (let offset = 0; offset < ids.length; offset += BATCH_LIMIT) {
