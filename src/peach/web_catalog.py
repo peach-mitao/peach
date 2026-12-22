@@ -633,7 +633,9 @@ def _catalog_totals(contract: WebContract, where, parameters, args):
     return contract.cached_until_changed(
         repr(('catalog-totals', tuple(where), tuple(parameters))), read,
         tuple(contract.database.media_roots), *group_inputs(contract),
-        tables=CATALOG_TOTAL_TABLES + (('asset',) if args.get('state') in {'fresh', 'played'} else ()),
+        tables=CATALOG_TOTAL_TABLES + (
+            ('asset',) if args.get('state') in {'fresh', 'played'} or args.get('thumb') == '1' else ()
+        ),
         allow_stale=False)
 
 

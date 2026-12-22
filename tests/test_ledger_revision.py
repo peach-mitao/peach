@@ -32,6 +32,8 @@ from support.ledger import fresh_ledger
 EXEMPT = {"ledger_revision", "schema_migration", "task_run"}
 #: 播放心跳写的观看进度列，不推 asset 的版本（migration 0054）。
 PLAYBACK_PROGRESS = {"play_seconds", "leave_ratio", "max_reached", "seek_count", "last_played"}
+#: 扫描仅刷新观测时间的列，不推 asset 与 asset_catalog 的版本（migration 0061）。
+SCAN_OBSERVATION = {"last_seen"}
 
 
 def insert_asset(db_path: Path, asset_id: int) -> None:
@@ -79,8 +81,8 @@ class LedgerRevisionTests(unittest.TestCase):
             sql = connection.execute(
                 "SELECT sql FROM sqlite_master WHERE name='rev_asset_update'").fetchone()[0]
         listed = {name.strip() for name in re.search(r"\bOF\b(.*?)\bON\s+asset\b", sql, re.S)[1].split(",")}
-        self.assertEqual(listed, columns - PLAYBACK_PROGRESS,
-                         "给 asset 加列要同步改 rev_asset_update 的列名单（migration 0054）")
+        self.assertEqual(listed, columns - PLAYBACK_PROGRESS - SCAN_OBSERVATION,
+                         "给 asset 加列要同步改 rev_asset_update 的列名单（migration 0061）")
 
     def test_playback_heartbeats_keep_versions_and_caches_while_starts_refresh_them(self):
         from peach import web_activity
@@ -115,7 +117,20 @@ class LedgerRevisionTests(unittest.TestCase):
             columns = {row[1] for row in connection.execute('PRAGMA table_info(asset)')}
             sql = connection.execute("SELECT sql FROM sqlite_schema WHERE name='rev_asset_catalog_update'").fetchone()[0]
         listed = {name.strip() for name in re.search(r"\bOF\b(.*?)\bON\s+asset\b", sql, re.S)[1].split(',')}
-        self.assertEqual(listed, columns - PLAYBACK_PROGRESS - {'play_count'})
+        self.assertEqual(listed, columns - PLAYBACK_PROGRESS - SCAN_OBSERVATION - {'play_count', 'snapshot_path'})
+
+    def test_scan_last_seen_touch_keeps_asset_and_catalog_revisions(self):
+        insert_asset(self.db_path, 1)
+        before_asset = self.contract.ledger_revision(('asset',))
+        before_catalog = self.contract.ledger_revision(('asset_catalog',))
+        with self.contract.write_transaction(notify=False) as connection:
+            connection.execute("UPDATE asset SET last_seen='2026-12-21 12:00:00' WHERE id=1")
+        self.assertEqual(self.contract.ledger_revision(('asset',)), before_asset)
+        self.assertEqual(self.contract.ledger_revision(('asset_catalog',)), before_catalog)
+        with self.contract.write_transaction(notify=False) as connection:
+            connection.execute("UPDATE asset SET snapshot_path='generated/1.jpg' WHERE id=1")
+        self.assertGreater(self.contract.ledger_revision(('asset',)), before_asset)
+        self.assertEqual(self.contract.ledger_revision(('asset_catalog',)), before_catalog)
 
     def test_a_write_from_another_connection_recomputes_and_nothing_else_does(self):
         self.assertEqual(self.contract.cached_until_changed("taste", self.compute), 1)
