@@ -4,9 +4,10 @@
 """
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
-from . import interface_text, media_io, subtitles
+from . import embedded_subtitles, interface_text, media_io, subtitles
 from .media import bounded_normalized_path, normalized_path
 from .platform import within_root
 from .scan import VIDEO
@@ -122,7 +123,73 @@ def subtitle_tracks(state, asset_id: int) -> list[dict]:
             "playable": not note,
             "src": f"/api/assets/{asset_id}/subtitles/{index}?track={subtitles.file_key(row['name'])}",
         })
+    try:
+        tracks.extend(_embedded_tracks(state, asset, len(rows)))
+    except OSError:
+        # 网盘目录答不上时内嵌字幕流查不到就查不到，已经列出的外挂字幕照常返回。
+        pass
     return tracks
+
+
+def _embedded_tracks(state, asset, offset: int) -> list[dict]:
+    """视频文件内封的字幕流。没有 ffprobe、读不出来或文件里没有字幕流时给空表。
+
+    位图字幕（PGS/VobSub）列出来但标成不能播：浏览器没有对应的 text track。
+    """
+    if not asset.path:
+        return []
+    video = bounded_normalized_path(asset.path)
+    if not any(within_root(video, root) for root in state.media_engine.filesystem.allowed_roots):
+        return []
+    probes = getattr(state, "embedded_subtitles", None)
+    resolver = getattr(state, "ffmpeg_resolver", None)
+    if probes is None or resolver is None:
+        return []
+    ffprobe = resolver.ffprobe()
+    if ffprobe is None:
+        return []
+    tracks = []
+    for position, stream in enumerate(probes.streams(str(ffprobe.path), video)):
+        language, title = stream["language"], stream["title"]
+        note = "" if stream["text"] else "imageBased"
+        tracks.append({
+            "id": f"embedded:{stream['stream']}",
+            "legacy_id": None,
+            "index": offset + position,
+            "name": title or f"{asset.name or 'video'}#{stream['stream']}",
+            "format": stream["codec"],
+            "language": language,
+            "label": title or subtitles.language_label(language) or stream["codec"].upper(),
+            "pairing": "embedded",
+            "note": interface_text.text(f"server:labels.routesMedia.subtitle.{note}") if note else "",
+            "note_code": f"labels.routesMedia.subtitle.{note}" if note else "",
+            "playable": stream["text"],
+            "src": f"/api/assets/{asset.id}/subtitles/embedded/{stream['stream']}",
+        })
+    return tracks
+
+
+def embedded_subtitle_text(state, asset_id: int, stream: int) -> str | None:
+    """一条内嵌字幕流的 WebVTT；没有 ffmpeg、不在授权根里或抽不出来都返回 None。"""
+    asset = state.media_engine.asset(asset_id)
+    if not asset.path:
+        return None
+    try:
+        video = bounded_normalized_path(asset.path)
+    except OSError:
+        return None
+    if not any(within_root(video, root) for root in state.media_engine.filesystem.allowed_roots):
+        return None
+    resolver = getattr(state, "ffmpeg_resolver", None)
+    if resolver is None:
+        return None
+    ffmpeg = resolver.ffmpeg()
+    if ffmpeg is None:
+        return None
+    try:
+        return embedded_subtitles.extract(str(ffmpeg.path), video, stream)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
 
 
 def preferred_chinese(state, asset_id: int) -> str | None:

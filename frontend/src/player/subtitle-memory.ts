@@ -32,7 +32,7 @@ export class SubtitleSession {
   tracks() { return [...this.video.textTracks].filter(track => ['subtitles', 'captions'].includes(track.kind)) }
   has(key: string) { return this.imported.has(key) }
   private key(track: TextTrack) {
-    return /^(sidecar|file|subtitlecat):/.test(track.id) ? track.id
+    return /^(sidecar|file|subtitlecat|embedded):/.test(track.id) ? track.id
       : `native:${track.kind}:${track.language}:${track.id || track.label}`;
   }
   offset(track: TextTrack) { return this.offsets[this.key(track)] ?? 0 }

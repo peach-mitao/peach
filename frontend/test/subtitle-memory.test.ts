@@ -151,6 +151,15 @@ describe('每部视频的字幕选择', () => {
     view.dispose();
   });
 
+  it('内嵌字幕轨沿用服务端 id，能按身份恢复', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ selected: 'embedded:2', tracks: [] }))));
+    const view = mounted(), session = new SubtitleSession(view.player, view.video);
+    await session.ready;
+    const track = view.add('embedded:2');
+    expect(track.mode).toBe('showing');
+    view.dispose();
+  });
+
   it('读取记忆期间选择关闭，迟到的响应和轨道都不能重新开启字幕', async () => {
     let loaded!: (response: Response) => void;
     const response = new Promise<Response>(resolve => { loaded = resolve });

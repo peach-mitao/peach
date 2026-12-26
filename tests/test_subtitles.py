@@ -523,5 +523,109 @@ class SubtitleApiTests(unittest.TestCase):
                 client.get("/api/assets/1/subtitles/0?t=secret").status_code, 200)
 
 
+
+class EmbeddedSubtitleTests(unittest.TestCase):
+    """视频文件内嵌的字幕流：ffprobe 列流、ffmpeg 抽 WebVTT。真文件用 ffmpeg 现做，没装就跳过。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name).resolve()
+        self.db = fresh_ledger(self.root)
+        self.media = self.root / "media"
+        self.media.mkdir()
+        self.video = self.media / "ABP-758.mkv"
+        connection = sqlite3.connect(self.db)
+        connection.execute(
+            "INSERT INTO asset(id,location,path,name,medium,first_seen,last_seen) "
+            "VALUES(1,'local',?,'ABP-758.mkv','video','2026-09-01','2026-09-01')",
+            (str(self.video),))
+        connection.commit()
+        connection.close()
+
+    def _client(self):
+        from support.web import route_client
+        from peach.api import create_app
+        from peach.config import PeachSettings
+        return route_client(create_app(PeachSettings(
+            db_path=self.db, configured=True, token="",
+            allowed_media_roots=(self.media,))))
+
+    def _make_embedded_video(self):
+        """一个带一条英文内封字幕的 MKV。没有 ffmpeg 就跳过依赖它的用例。"""
+        import shutil
+        import subprocess
+        ffmpeg = shutil.which("ffmpeg")
+        if not ffmpeg:
+            from support.conditions import missing_prerequisite
+            missing_prerequisite("内嵌字幕用例需要 FFmpeg")
+        source = self.root / "source.srt"
+        source.write_text("1\n00:00:00,500 --> 00:00:01,500\nHello there\n", encoding="utf-8")
+        subprocess.run(
+            [ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=black:s=64x64:d=2",
+             "-i", str(source), "-c:v", "libx264", "-preset", "ultrafast", "-c:s", "srt",
+             "-metadata:s:s:0", "language=eng", "-metadata:s:s:0", "title=English",
+             "-shortest", str(self.video)],
+            check=True, capture_output=True, timeout=60)
+        return self.video
+
+    def test_subtitle_stream_language_codes_use_the_interface_vocabulary(self):
+        from peach import embedded_subtitles
+        for code, expected in (("eng", "en"), ("chi", "zh"), ("zho", "zh"),
+                               ("jpn", "ja"), ("kor", "ko")):
+            with self.subTest(code=code):
+                self.assertEqual(embedded_subtitles.language(code), expected)
+        for code in ("", "und", "unknown", "qqq"):
+            with self.subTest(code=code):
+                self.assertEqual(embedded_subtitles.language(code), "")
+
+    def test_an_embedded_text_stream_is_listed_and_served_as_webvtt(self):
+        self._make_embedded_video()
+        with self._client() as client:
+            tracks = client.get("/api/assets/1/subtitles").json()["subtitles"]
+            embedded = [track for track in tracks if track["id"].startswith("embedded:")]
+            self.assertEqual(len(embedded), 1)
+            track = embedded[0]
+            self.assertEqual(track["language"], "en")
+            self.assertEqual(track["label"], "English")
+            self.assertTrue(track["playable"])
+            self.assertEqual(track["index"], 0)
+            self.assertEqual(track["src"], f"/api/assets/1/subtitles/embedded/{track['id'].split(':')[1]}")
+            response = client.get(track["src"])
+            self.assertEqual(response.status_code, 200)
+            self.assertTrue(response.headers["content-type"].startswith("text/vtt"))
+            self.assertIn("Hello there", response.text)
+            self.assertEqual(client.get("/api/assets/1/subtitles/embedded/9").status_code, 404)
+
+    def test_a_bitmap_stream_is_listed_but_cannot_play(self):
+        self.video.write_bytes(b"0" * 8)
+        from peach.ffmpeg import BinaryChoice
+        with self._client() as client:
+            state = client.app.state
+            state.ffmpeg_resolver = mock.Mock(ffprobe=lambda: BinaryChoice(Path("/bin/ffprobe"), "path"))
+            with mock.patch("peach.embedded_subtitles.probe", return_value=[{
+                "stream": 2, "codec": "hdmv_pgs_subtitle", "language": "zh", "title": "",
+                "default": False, "forced": False, "text": False,
+            }]):
+                track = client.get("/api/assets/1/subtitles").json()["subtitles"][0]
+            self.assertEqual(track["id"], "embedded:2")
+            self.assertFalse(track["playable"])
+            self.assertEqual(track["note_code"], "labels.routesMedia.subtitle.imageBased")
+            self.assertEqual(client.get(track["src"]).status_code, 404)
+
+    def test_auto_chinese_prefers_an_embedded_chinese_track(self):
+        self.video.write_bytes(b"0" * 8)
+        from peach.ffmpeg import BinaryChoice
+        from peach.web_subtitle_tracks import preferred_chinese
+        with self._client() as client:
+            state = client.app.state
+            state.ffmpeg_resolver = mock.Mock(ffprobe=lambda: BinaryChoice(Path("/bin/ffprobe"), "path"))
+            with mock.patch("peach.embedded_subtitles.probe", return_value=[{
+                "stream": 2, "codec": "subrip", "language": "zh", "title": "",
+                "default": False, "forced": False, "text": True,
+            }]):
+                self.assertEqual(preferred_chinese(state, 1), "embedded:2")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -52,6 +52,15 @@ class SubtitleMemoryTests(unittest.TestCase):
         self.assertEqual(store.read()["selected"], "sidecar:12")
         self.assertEqual(len(store.read()["tracks"]), 1)
 
+    def test_an_embedded_track_id_can_be_selected_and_offset(self):
+        store = SubtitleMemory(self.root, "item:1")
+        store.update("embedded:2")
+        self.assertEqual(store.read()["selected"], "embedded:2")
+        store.patch({"subtitle_offsets": {"embedded:2": 500}})
+        self.assertEqual(store.read()["subtitle_offsets"], {"embedded:2": 500})
+        with self.assertRaises(ValueError):
+            store.update("embedded:two")
+
     def test_unregistered_tracks_and_path_traversal_are_rejected(self):
         store = SubtitleMemory(self.root, "item:1")
         with self.assertRaises(ValueError):
