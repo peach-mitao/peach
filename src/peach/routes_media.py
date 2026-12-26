@@ -67,7 +67,7 @@ from .streaming import (
 from .remote_media_cache import MEDIA_SECURITY_HEADERS
 from .transcodes import TranscodeCancelled, TranscodeNeedsSession, TranscodeUnavailable, parse_decode
 from .user_messages import UserFacingError, UserValueError, error_detail, error_fields, message_fields
-from .web_subtitle_tracks import _subtitle_bytes, _subtitle_rows, subtitle_tracks
+from .web_subtitle_tracks import _subtitle_bytes, _subtitle_rows, embedded_subtitle_text, subtitle_tracks
 
 router = APIRouter()
 
@@ -736,6 +736,18 @@ def asset_subtitle_track(request: Request, id: int, index: int,
         text = subtitles.to_webvtt(data, row["format"])
     except subtitles.SubtitleUndecodable as error:
         return JSONResponse(error_fields(error), status_code=415)
+    response = PlainTextResponse(text, media_type="text/vtt; charset=utf-8")
+    response.headers["Cache-Control"] = "private, no-cache"
+    return response
+
+
+@router.api_route("/api/assets/{id}/subtitles/embedded/{stream}", methods=["GET", "HEAD"])
+def asset_embedded_subtitle_track(request: Request, id: int, stream: int,
+                                  args: dict[str, str] = Depends(require_auth)):
+    """一条内封字幕流的 WebVTT。ffmpeg 现抽，不写媒体目录。"""
+    text = embedded_subtitle_text(request.app.state, id, stream)
+    if text is None:
+        return JSONResponse({"error": "subtitle unavailable"}, status_code=404)
     response = PlainTextResponse(text, media_type="text/vtt; charset=utf-8")
     response.headers["Cache-Control"] = "private, no-cache"
     return response

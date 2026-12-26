@@ -50,7 +50,7 @@ def _track_details(track):
 def _validate_subtitle_offsets(offsets) -> None:
     if not isinstance(offsets, dict) or any(
         not isinstance(key, str) or not 0 < len(key) <= 1024
-        or not key.startswith(("native:", "sidecar:", "file:", "subtitlecat:"))
+        or not key.startswith(("native:", "sidecar:", "file:", "subtitlecat:", "embedded:"))
         or type(offset) is not int or abs(offset) > MAX_OFFSET_MS
         for key, offset in offsets.items()
     ):
@@ -116,7 +116,7 @@ class SubtitleMemory:
                 patch = {key: entry for key, entry in patch.items() if key != "position"}
                 if not patch:
                     return value
-            if selected is not None and not selected.startswith("native:") and not re.fullmatch(r"sidecar:(?:[1-9][0-9]*|local:[a-f0-9]{64})", selected) and not (
+            if selected is not None and not selected.startswith("native:") and not re.fullmatch(r"sidecar:(?:[1-9][0-9]*|local:[a-f0-9]{64})", selected) and not re.fullmatch(r"embedded:[0-9]+", selected) and not (
                     details is not None and selected == details[0]) and not any(
                     row["key"] == selected for row in value["tracks"]):
                 raise UserValueError("errors.subtitleMemory.selectionNotSaved")

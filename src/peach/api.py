@@ -39,6 +39,7 @@ from starlette.middleware.gzip import DEFAULT_EXCLUDED_CONTENT_TYPES, GZipMiddle
 
 from . import (__version__, browser_transport, distribution, feeds, interface_text, ledger_backups, tunnel, web_contract,
                web_feeds, web_follow, web_settings)
+from .embedded_subtitles import EmbeddedSubtitles
 from . import routes_api, routes_auth, routes_configuration, routes_feedback, routes_jav_browser, routes_media, routes_pages, routes_subtitles
 from .buildinfo import frozen_build
 from .config import LOCATION_ROOT_DECLARATIONS, MEDIA_ROOT_DECLARATIONS, PeachSettings
@@ -1042,6 +1043,8 @@ def create_app(
     app.state.photo_service = photo_service
     from .subtitles import SidecarListings
     app.state.sidecar_listings = SidecarListings()
+    app.state.embedded_subtitles = EmbeddedSubtitles()
+    app.state.ffmpeg_resolver = resolver
     app.state.sample_cache = sample_cache
     app.state.entity_thumb_service = entity_thumb_service
     app.state.cover_thumb_service = cover_thumb_service
