@@ -10,7 +10,7 @@ FROM cloudflared-${TARGETARCH} AS cloudflared
 ADD --chmod=644 --checksum=sha256:58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd \
     https://raw.githubusercontent.com/cloudflare/cloudflared/2026.9.0/LICENSE /LICENSE
 
-FROM python:3.15.2-slim-trixie AS python-base
+FROM python:3.15.3-slim-trixie AS python-base
 FROM python-base AS untrunc-build
 WORKDIR /build
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential nasm pkg-config \
