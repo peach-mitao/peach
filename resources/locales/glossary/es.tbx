@@ -792,11 +792,94 @@
             <termEntry id="concept.region.cn" weblate-flags="terminology">
                 <descrip>产地之一（分区码 cn）：华语地区制作的片子，含大陆与港台厂牌。中文资源圈的固定叫法，不是「本国」。</descrip>
                 <langSet xml:lang="zh_Hans"><tig><term>国产</term></tig></langSet>
-                <langSet xml:lang="es"><tig><term></term></tig></langSet>
+                <langSet xml:lang="es"><tig><term/></tig></langSet>
             </termEntry>
             <termEntry id="concept.region.west" weblate-flags="terminology">
                 <descrip>产地之一（分区码 west）：欧美及其他西方地区制作的片子，中文习惯上也含捷克、俄罗斯、拉美、澳洲。</descrip>
                 <langSet xml:lang="zh_Hans"><tig><term>欧美</term></tig></langSet>
+                <langSet xml:lang="es"><tig><term/></tig></langSet>
+            </termEntry>
+            <termEntry id="ref.51" weblate-flags="terminology">
+                <langSet xml:lang="zh_Hans"><tig><term>来源原文</term></tig></langSet>
+                <langSet xml:lang="es"><tig><term/></tig></langSet>
+            </termEntry>
+            <termEntry id="ref.50" weblate-flags="terminology">
+                <langSet xml:lang="zh_Hans"><tig><term>Peach 优选</term></tig></langSet>
+                <langSet xml:lang="es"><tig><term/></tig></langSet>
+            </termEntry>
+            <termEntry id="concept.playback.swipeStep" weblate-flags="terminology">
+                <descrip>播放器画面横滑每档对应的时长；滑动距离和视频总时长决定跨越多少档。</descrip>
+                <langSet xml:lang="zh_Hans"><tig><term>横滑跳转步长</term></tig></langSet>
+                <langSet xml:lang="es"><tig><term/></tig></langSet>
+            </termEntry>
+            <termEntry id="ref.53" weblate-flags="terminology">
+                <descrip>关注管理里新建一条关注的页签，以及跳到它的按钮。</descrip>
+                <langSet xml:lang="zh_Hans"><tig><term>添加关注</term></tig></langSet>
+                <langSet xml:lang="es"><tig><term></term></tig></langSet>
+            </termEntry>
+            <termEntry id="ref.54" weblate-flags="terminology">
+                <descrip>媒体目录的读取策略之一，与「流量保护」(Data saver) 相对。</descrip>
+                <langSet xml:lang="zh_Hans"><tig><term>正常读取</term></tig></langSet>
+                <langSet xml:lang="es"><tig><term></term></tig></langSet>
+            </termEntry>
+            <termEntry id="ref.56" weblate-flags="terminology">
+                <descrip>列表里选中当前页全部条目的按钮。</descrip>
+                <langSet xml:lang="zh_Hans"><tig><term>全选本页</term></tig></langSet>
+                <langSet xml:lang="es"><tig><term></term></tig></langSet>
+            </termEntry>
+            <termEntry id="ref.62" weblate-flags="terminology">
+                <descrip>AI 助手里处理单部作品与整理馆藏的那组任务。</descrip>
+                <langSet xml:lang="zh_Hans"><tig><term>馆藏工具</term></tig></langSet>
+                <langSet xml:lang="es"><tig><term></term></tig></langSet>
+            </termEntry>
+            <termEntry id="ref.57" weblate-flags="terminology">
+                <descrip>视频旁边的 NFO、封面图、字幕等文件。</descrip>
+                <langSet xml:lang="zh_Hans"><tig><term>配套文件</term></tig></langSet>
+                <langSet xml:lang="es"><tig><term></term></tig></langSet>
+            </termEntry>
+            <termEntry id="ref.55" weblate-flags="terminology">
+                <descrip>管理菜单里的页面：升级后的自动修复与数据迁移。</descrip>
+                <langSet xml:lang="zh_Hans"><tig><term>修复与迁移</term></tig></langSet>
+                <langSet xml:lang="es"><tig><term></term></tig></langSet>
+            </termEntry>
+            <termEntry id="ref.60" weblate-flags="terminology">
+                <descrip>按间隔拉取各订阅源新作的任务与它的设置项。</descrip>
+                <langSet xml:lang="zh_Hans"><tig><term>订阅源拉取</term></tig></langSet>
+                <langSet xml:lang="es"><tig><term></term></tig></langSet>
+            </termEntry>
+            <termEntry id="nav.maintenance" weblate-flags="terminology">
+                <descrip>设置分区：更新与修复、运行与存储、备份与保留、数据与隐私。</descrip>
+                <langSet xml:lang="zh_Hans"><tig><term>应用与维护</term></tig></langSet>
+                <langSet xml:lang="es"><tig><term></term></tig></langSet>
+            </termEntry>
+            <termEntry id="ref.64" weblate-flags="terminology">
+                <descrip>视频的播放时长。</descrip>
+                <langSet xml:lang="zh_Hans"><tig><term>时长</term></tig></langSet>
+                <langSet xml:lang="es"><tig><term></term></tig></langSet>
+            </termEntry>
+            <termEntry id="ref.58" weblate-flags="terminology">
+                <descrip>用索引器搜下载资源这项功能和它的设置分区；动作见「查找资源」。</descrip>
+                <langSet xml:lang="zh_Hans"><tig><term>资源搜索</term></tig></langSet>
+                <langSet xml:lang="es"><tig><term></term></tig></langSet>
+            </termEntry>
+            <termEntry id="ref.61" weblate-flags="terminology">
+                <descrip>拖动进度条时显示的缩略画面，以及生成它的设置项。</descrip>
+                <langSet xml:lang="zh_Hans"><tig><term>时间轴预览</term></tig></langSet>
+                <langSet xml:lang="es"><tig><term></term></tig></langSet>
+            </termEntry>
+            <termEntry id="ref.59" weblate-flags="terminology">
+                <descrip>对一批选中的条目执行同一个操作。</descrip>
+                <langSet xml:lang="zh_Hans"><tig><term>批量操作</term></tig></langSet>
+                <langSet xml:lang="es"><tig><term></term></tig></langSet>
+            </termEntry>
+            <termEntry id="ref.63" weblate-flags="terminology">
+                <descrip>数据管理概览里的一组：整理文件、修复媒体等工具。</descrip>
+                <langSet xml:lang="zh_Hans"><tig><term>整理与维护</term></tig></langSet>
+                <langSet xml:lang="es"><tig><term></term></tig></langSet>
+            </termEntry>
+            <termEntry id="ref.52" weblate-flags="terminology">
+                <descrip>Peach 在后台打开、用来过来源站验证并取资料的那个浏览器。</descrip>
+                <langSet xml:lang="zh_Hans"><tig><term>采集浏览器</term></tig></langSet>
                 <langSet xml:lang="es"><tig><term></term></tig></langSet>
             </termEntry>
         </body>
