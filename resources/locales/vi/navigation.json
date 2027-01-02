@@ -1,1 +1,122 @@
-{}
+{
+  "configurationSections": {
+    "ai": "Kết nối AI",
+    "diagnostics": "Chẩn đoán hệ thống",
+    "downloads": "Tải xuống",
+    "feeds": "Nguồn và đăng ký",
+    "library": "Thư viện và nhập liệu",
+    "maintenance": "Ứng dụng và bảo trì",
+    "network": "Mạng và truy cập"
+  },
+  "durationFilter": {
+    "invalid": "Nhập thời lượng hợp lệ, không âm. Thời lượng tối đa phải lớn hơn 0",
+    "maximum": "Thời lượng tối đa (phút)",
+    "maximumLabel": "Tối đa (phút)",
+    "minimum": "Thời lượng tối thiểu (phút)",
+    "minimumLabel": "Tối thiểu (phút)",
+    "minutes": "{{count, number}} phút",
+    "noLimit": "Không giới hạn",
+    "range": "Khoảng thời lượng (phút)"
+  },
+  "favoritesTabs": {
+    "agencies": "Công ty quản lý",
+    "creators": "Nhà sáng tạo",
+    "savedFilters": "Bộ lọc đã lưu",
+    "series": "Loạt video",
+    "studios": "Hãng sản xuất và nhãn hiệu"
+  },
+  "followTabs": {
+    "follows": "Danh sách theo dõi",
+    "manageTags": "Quản lý thẻ",
+    "newFollow": "Thêm theo dõi"
+  },
+  "javTabs": {
+    "collection": "Bộ sưu tập",
+    "discover": "Khám phá",
+    "newReleases": "Video mới",
+    "wanted": "Muốn có",
+    "online": "Danh mục trực tuyến"
+  },
+  "manage": {
+    "activity": "Trung tâm tác vụ",
+    "configuration": "Cài đặt",
+    "cleanup": "Công cụ thư viện",
+    "review": "Rà soát",
+    "quality": "Nâng cấp HD",
+    "subscriptions": "Quản lý theo dõi",
+    "stats": "Thống kê",
+    "taste": "Sở thích",
+    "trash": "Thùng rác"
+  },
+  "navigationGroups": {
+    "favorites": "Yêu thích",
+    "jav": "Khu JAV",
+    "preferences": "Tùy chọn cá nhân",
+    "review": "Danh mục rà soát",
+    "sidebar": "Thanh bên",
+    "tagVocabulary": "Từ vựng thẻ"
+  },
+  "pageTitle": {
+    "portrait": "Dọc",
+    "search": "Tìm kiếm {{term}}"
+  },
+  "preferenceSections": {
+    "appearance": "Giao diện và điều hướng",
+    "content": "Hiển thị nội dung",
+    "jav": "JAV và video mới",
+    "playback": "Duyệt và phát",
+    "search": "Tìm kiếm và đề xuất"
+  },
+  "reviewCategories": {
+    "actressAvatars": "Ảnh đại diện nữ diễn viên",
+    "codeDirectories": "Thư mục có mã chưa xác định",
+    "creatorTags": "Thẻ của nhà sáng tạo",
+    "endCardEvidence": "Bằng chứng cuối video/nguồn",
+    "fc2CommentFlags": "Đánh dấu bình luận FC2",
+    "fc2SimilarCodes": "Mã FC2 tương tự",
+    "labelLogos": "Logo nhãn hiệu",
+    "metadataFields": "Trường siêu dữ liệu",
+    "westernIdentities": "Đối chiếu danh tính Âu Mỹ"
+  },
+  "shared": {
+    "all": "Tất cả"
+  },
+  "sidebar": {
+    "flagged": "Đã đánh dấu",
+    "following": "Theo dõi",
+    "home": "Trang chủ",
+    "immerse": "Chế độ tập trung",
+    "jav": "JAV",
+    "manage": "Quản lý",
+    "performers": "Diễn viên",
+    "playlists": "Danh sách phát",
+    "studios": "Nhãn hiệu",
+    "tags": "Thẻ"
+  },
+  "sidebarFilters": {
+    "collapseGroup": "Thu gọn {{title}}",
+    "contentTags": "Thẻ nội dung",
+    "duration": "Thời lượng",
+    "expandGroup": "Mở rộng tất cả {{title}}",
+    "followingTags": "Thẻ theo dõi",
+    "orientation": "Hướng khung hình",
+    "region": "Khu vực",
+    "releaseYear": "Năm phát hành",
+    "storage": "Nguồn lưu trữ",
+    "videoProperties": "Thuộc tính video"
+  },
+  "sidebarWidth": {
+    "label": "Điều chỉnh độ rộng thanh bên; nhấp đúp hoặc nhấn Enter để đặt lại",
+    "pixels": "{{count}} px",
+    "resetHint": "Nhấp đúp để đặt lại"
+  },
+  "sidebarReorder": {
+    "canceled": "Đã hủy sắp xếp",
+    "moved": "{{label}} đã được chuyển đến vị trí {{position}}",
+    "unchanged": "Thứ tự không thay đổi"
+  },
+  "tagTabs": {
+    "online": "Trực tuyến",
+    "localLabel": "Cục bộ"
+  }
+}
