@@ -1,1 +1,230 @@
-{}
+{
+  "listSeparator": ",",
+  "settingsUnreadable": "{{error}}\nHãy sửa tệp này hoặc dùng `peach init --force` để tạo lại.",
+  "notInitialized": "Thiết bị này chưa được khởi tạo, hãy chạy `peach init` trước.",
+  "serve": {
+    "mdnsLoopback": "Chưa công bố mDNS: --host {{host}} chỉ cho phép truy cập cục bộ; công bố peach.local sẽ trỏ tới một địa chỉ không thể kết nối. Để truy cập qua LAN, dùng --host 0.0.0.0.",
+    "noAuthNotLoopback": "Từ chối khởi động: --no-auth chỉ được dùng khi lắng nghe trên địa chỉ cục bộ, nhưng --host {{host}} không phải địa chỉ cục bộ.\nTắt đăng nhập trên địa chỉ LAN đồng nghĩa với việc cấp quyền truy cập toàn bộ bộ sưu tập và API ghi cho mọi thiết bị cùng mạng.",
+    "noToken": "Từ chối khởi động: --host {{host}} cho phép thiết bị khác truy cập, nhưng thiết bị này chưa có token truy cập.\nNếu khởi động như vậy, mọi thiết bị cùng mạng đều có thể đọc toàn bộ bộ sưu tập và gọi API ghi.\nHãy chạy `peach token` trước để tạo và xem token (lưu tại {{path}}), rồi khởi động lại; nếu chỉ dùng cục bộ thì đổi thành --host 127.0.0.1."
+  },
+  "sync": {
+    "disabled": "Vai trò cơ sở dữ liệu: disabled · replication.enabled = false, cho phép thiết bị này sửa đổi cơ sở dữ liệu độc lập",
+    "role": "Vai trò cơ sở dữ liệu: {{status}} · {{detail}}",
+    "conflict": "  Dịch vụ chuyển sang chỉ đọc. Vui lòng chọn thủ công một cơ sở dữ liệu: cục bộ {{local}}, dùng chung {{shared}}.",
+    "result": "Đồng bộ cơ sở dữ liệu: {{action}} · {{result}}",
+    "pull": "Đã lấy từ bản sao dùng chung",
+    "push": "Đã đẩy lên bản sao dùng chung",
+    "inSync": "Hai bên đã nhất quán",
+    "takeOwnership": "Thiết bị này đã trở thành máy ghi dữ liệu chính duy nhất"
+  },
+  "migrate": {
+    "notWriter": "Thiết bị này không thể di chuyển cơ sở dữ liệu: {{reason}}; vui lòng thực hiện di chuyển và đồng bộ trên máy ghi dữ liệu chính trước"
+  },
+  "status": {
+    "missingDb": "Cơ sở dữ liệu không tồn tại: {{path}}",
+    "database": "Cơ sở dữ liệu {{path}}",
+    "locationRow": "  {{location}} {{count}} mục {{size}} TB",
+    "total": "Tổng cộng",
+    "media": "\n  Thành phần đa phương tiện:",
+    "processing": "\n  Tiến độ xử lý ({{total}} video cục bộ):",
+    "measure": {
+      "duration": "Có thời lượng (ffprobe)",
+      "snapshot": "Có ảnh lưới 3×3",
+      "hash": "Có mã băm",
+      "creator": "Có thông tin ghi công nhà sáng tạo",
+      "activity": "Có lịch sử xem"
+    },
+    "context": "\n  Phân loại theo ngữ cảnh:",
+    "contextLength": "Nhóm thời lượng",
+    "contextOrient": "Hướng khung hình",
+    "contextQuality": "Chất lượng",
+    "contextValue": {
+      "landscape": "Ngang",
+      "long": "Dài",
+      "low": "Chất lượng thấp",
+      "medium": "Trung bình",
+      "portrait": "Dọc",
+      "quick": "Xem nhanh",
+      "short": "Ngắn"
+    },
+    "migrations": "\n  Di chuyển dữ liệu: tổng cộng {{total}} mục, {{pending}} mục chờ áp dụng",
+    "sync": "  Đồng bộ: {{action}} · {{reason}}; máy ghi dữ liệu chính {{writer}}",
+    "writerLocal": "Thiết bị này",
+    "writerUnknown": "Chưa xác định"
+  },
+  "mount": {
+    "badFormat": "--mount phải có định dạng ID nguồn=đường dẫn, đã nhận: {{value}}",
+    "unknownSource": "ID nguồn của --mount chưa được khai báo trong [media.locations]: {{key}} (đã biết: {{known}})",
+    "noneDeclared": "Chưa khai báo nguồn lưu trữ"
+  },
+  "init": {
+    "exists": "Tệp cài đặt đã tồn tại: {{path}}",
+    "forceHint": "Để tạo lại, thêm --force; tùy chọn này sẽ ghi đè tệp nhưng không thay đổi dữ liệu.",
+    "forceHintInteractive": "Để tạo lại, chạy `peach init --force`; lệnh này sẽ ghi đè tệp nhưng không thay đổi dữ liệu.",
+    "brokenNote": "Lưu ý: {{error}}",
+    "brokenRebuilt": "Tệp cài đặt mới sử dụng giá trị mặc định tích hợp và biến môi trường. Các giá trị tùy chỉnh trong tệp cũ không được giữ lại.",
+    "brokenRepeat": "Các thông số đã tùy chỉnh trong tệp cũ cần được cung cấp lại bằng tham số tương ứng trong lệnh này.",
+    "settingsFile": "Tệp cài đặt: {{path}}",
+    "interviewIntro": "Hỏi đáp khi chạy lần đầu: nhấn Enter trực tiếp ở mỗi câu để chấp nhận giá trị mặc định trong ngoặc vuông.",
+    "aborted": "{{reason}} Đã thoát, không ghi tệp nào.",
+    "dataRoot": "Thư mục dữ liệu Peach: {{path}}",
+    "scanSkipped": "{{reason}} Bỏ qua quét, có thể chạy `peach scan local` sau.",
+    "scanResult": "  Kết quả quét: {{summary}}"
+  },
+  "scan": {
+    "offline": "{{location}}: điểm gắn kết ngoại tuyến, chưa quét",
+    "unknownSource": "✗ Nguồn chưa khai báo {{location}}; đã biết trong [media.locations]: {{known}}",
+    "noneDeclared": "(Không có nguồn nào trong tệp cài đặt)"
+  },
+  "process": {
+    "progress": "{{stage}}: {{checked}}/{{total}}",
+    "discovered": "{{stage}}: đã phát hiện {{count}} tệp",
+    "cancelled": "Tác vụ đã hủy, kết quả đã lưu được giữ lại.",
+    "followups": "Tác vụ tiếp theo: khai báo {{declared}} mục, đưa vào hàng đợi {{queued}} mục, đã trong hàng đợi {{duplicates}} mục"
+  },
+  "tree": {
+    "dbExists": "Cơ sở dữ liệu đã tồn tại, bỏ qua tạo cơ sở dữ liệu: {{path}}",
+    "fromExistingHint": "Để tạo tệp cài đặt cho triển khai hiện có, dùng `peach init --from-existing`.",
+    "database": "Cơ sở dữ liệu: {{path}} (đã áp dụng {{count}} lượt di chuyển dữ liệu)",
+    "ca": "CA cục bộ: {{path}}",
+    "noCa": "Chưa tạo CA cục bộ ({{error}}). Cài openssl rồi chạy lại `peach init --force` để bổ sung."
+  },
+  "token": {
+    "path": "Token truy cập: {{path}}",
+    "reused": "(Dùng lại token hiện có)",
+    "lanHint": "Dịch vụ lắng nghe trên địa chỉ LAN phải đọc được token này; chạy `peach token` để xem nội dung.",
+    "file": "Tệp token: {{path}}",
+    "value": "Token: {{token}}",
+    "relogin": "Trình duyệt đã đăng nhập cần đăng nhập lại; dịch vụ đang chạy phải khởi động lại để đọc token này.",
+    "shared": "Hai thiết bị gửi token của chính mình khi lấy kết quả rà soát từ nhau; reader phải dùng cùng tệp với writer."
+  },
+  "tunnel": {
+    "state": "Trạng thái: {{state}}",
+    "url": "Địa chỉ: {{url}}",
+    "reason": "Nguyên nhân: {{reason}}",
+    "public": "Truy cập từ xa: {{url}}",
+    "stopping": "Đang dừng liên kết tạm thời…"
+  },
+  "blanks": {
+    "header": "Các mục chưa cấu hình (triển khai một máy có thể để trống):",
+    "row": "  {{field}} để trống → {{effect}}; để điền, chạy lại và thêm {{flag}}",
+    "writerOriginFlag": "--writer-origin https://<địa chỉ writer>",
+    "writerOriginEffect": "reader không tạo bản sao rà soát",
+    "smbHostFlag": "--smb-host <tên máy chủ writer>",
+    "smbUserFlag": "--smb-user <tài khoản trong keychain>",
+    "noSharedMount": "Không gắn kết điểm truyền dữ liệu dùng chung",
+    "mounts": "  [media.mounts] để trống → không thể đọc thư mục của nguồn lưu trữ; có thể dùng --mount <ID nguồn lưu trữ>=<thư mục đa phương tiện> để chỉ định thư mục (nguồn đã biết: {{known}})"
+  },
+  "next": {
+    "header": "\nBước tiếp theo:",
+    "existing1": "  1. Đối chiếu [media.mounts] và [replication] trong tệp cài đặt.",
+    "existing2": "  2. Khởi động lại dịch vụ để áp dụng. Trước bước này, hành vi khi chạy vẫn hoàn toàn giống hiện tại.",
+    "existing3": "  3. Dùng `peach token` để lấy token: dịch vụ lắng nghe trên địa chỉ LAN sẽ không khởi động được nếu không đọc được token; thiết bị đang sử dụng cũng cần đăng nhập lại.",
+    "open": "  2. Mở http://127.0.0.1:{{port}}/ trong trình duyệt để xác nhận trang khả dụng.",
+    "lanLoopback": "  3. Để truy cập qua LAN, đổi thành --host 0.0.0.0 và cài CA cục bộ vào danh sách tin cậy trên từng thiết bị. Mật khẩu truy cập là tùy chọn, có thể thiết lập trên trang Cài đặt.",
+    "lan": "  3. Thiết bị LAN phải cài CA cục bộ. Mật khẩu truy cập là tùy chọn, có thể thiết lập trên trang Cài đặt."
+  },
+  "sources": {
+    "intro": "Kiểm tra trang nguồn và CDN ảnh; kết nối được không có nghĩa siêu dữ liệu video hoặc phiên đăng nhập đã được xác minh."
+  },
+  "help": {
+    "localImage": "Đọc một ảnh đi kèm",
+    "mediaRead": "Đọc thư mục đa phương tiện và tệp đi kèm trong giới hạn thời gian",
+    "init": "Chạy lần đầu: không có tham số sẽ hỏi đáp trong terminal; có bất kỳ tham số nào hoặc --no-input thì chạy không tương tác",
+    "noInput": "Không vào hỏi đáp, tạo trực tiếp theo tham số và giá trị mặc định tích hợp",
+    "dataRoot": "Thư mục dữ liệu Peach; mặc định dùng kết quả phát hiện hiện tại",
+    "fromExisting": "Chỉ tạo tệp cài đặt cho triển khai đang chạy, không tạo thư mục hoặc cơ sở dữ liệu",
+    "force": "Ghi đè tệp cài đặt hiện có",
+    "host": "Địa chỉ lắng nghe của dịch vụ",
+    "port": "Cổng dịch vụ",
+    "mdnsName": "Tên thiết bị công bố trong LAN (<name>.local)",
+    "writerOrigin": "Nguồn writer mà bản sao rà soát của reader cần đọc",
+    "writerProxy": "Proxy HTTP chỉ áp dụng cho nguồn writer",
+    "sharedRoot": "Điểm truyền dữ liệu dùng chung để sao chép ledger",
+    "smbHost": "Máy chủ chứa điểm truyền dữ liệu dùng chung",
+    "smbShare": "Tên thư mục chia sẻ",
+    "smbUser": "Tài khoản dùng để gắn kết thư mục chia sẻ",
+    "mountMetavar": "ID nguồn=đường dẫn",
+    "mount": "Ánh xạ giữa ID nguồn lưu trữ và thư mục đa phương tiện cục bộ, ví dụ local=/mnt/media; có thể chỉ định nhiều lần",
+    "setup": "Chỉ cung cấp biểu mẫu chạy lần đầu: bỏ qua thư mục dữ liệu Peach phát hiện được và không cần token",
+    "noAuth": "Bỏ qua trang đăng nhập; chỉ khả dụng khi cho phép truy cập cục bộ, không đọc hoặc sửa tệp token",
+    "scan": "Quét thư mục của một nguồn lưu trữ, lưu thông tin tệp vào cơ sở dữ liệu",
+    "scanLocation": "ID nguồn (asset.location), phải được khai báo trong [media.locations]",
+    "scanRoot": "Thư mục đa phương tiện cần quét; nếu bỏ qua thì đọc cấu hình của nguồn đó (hệ thống không phải Windows dùng [media.mounts])",
+    "process": "Quét tệp và bổ sung siêu dữ liệu bộ sưu tập",
+    "token": "Xem token truy cập LAN, tạo mới nếu chưa có",
+    "rotate": "Đổi sang token mới, cookie đã cấp sẽ hết hiệu lực ngay",
+    "tunnel": "Chạy hoặc xem Cloudflare Tunnel (mặc định yêu cầu đã đặt mật khẩu truy cập)",
+    "httpsPort": "Cổng HTTPS thực tế của dịch vụ chạy từ mã nguồn (macOS mặc định 8443, nền tảng khác mặc định 443)",
+    "checkSources": "Kiểm tra có giới hạn nguồn siêu dữ liệu bên ngoài và CDN ảnh sau khi cài đặt, không đọc video",
+    "source": "Chỉ kiểm tra ID nguồn được chỉ định; có thể chỉ định nhiều lần, mặc định kiểm tra tất cả nguồn siêu dữ liệu",
+    "sourcesJson": "Xuất kết quả JSON không chứa thông tin xác thực",
+    "doctor": "Chẩn đoán từng mục cấu hình cục bộ, cơ sở dữ liệu, công cụ và điểm gắn kết, không thực hiện sửa lỗi",
+    "doctorJson": "Xuất báo cáo JSON đã ẩn thông tin nhạy cảm",
+    "doctorHost": "Chẩn đoán địa chỉ lắng nghe dịch vụ được chỉ định",
+    "doctorPort": "Chẩn đoán cổng dịch vụ được chỉ định",
+    "doctorStartupDiagnostics": "Xem chẩn đoán khởi động hoặc yêu cầu lưu bản ghi lần sau qua script",
+    "aiConfigure": "Lưu kết nối AI, ẩn khóa API khi nhập"
+  },
+  "chatgptTransfer": {
+    "manage": "Quản lý gói đăng ký ChatGPT của phiên bản Peach đang chạy này",
+    "disconnected": "Đã ngắt kết nối gói đăng ký và thu hồi quyền.",
+    "localDisconnect": "Đã gỡ kết nối của phiên bản đang chạy này. Chưa nhận được xác nhận thu hồi từ OpenAI.",
+    "shareFlag": "Cho phép thiết bị trong LAN sử dụng hạn mức ChatGPT được ủy quyền lần này khi không cần đăng nhập",
+    "shareOn": "Đã cho phép thiết bị LAN dùng gói đăng ký này trong chế độ không cần đăng nhập.",
+    "shareOff": "Đã tắt quyền truy cập gói đăng ký của thiết bị không cần đăng nhập.",
+    "shareFailed": "Không thay đổi được tùy chọn chia sẻ. Vui lòng kiểm tra kết nối gói đăng ký của phiên bản đang chạy này.",
+    "help": "Chuyển một ủy quyền ChatGPT mới vào container Peach qua SSH",
+    "sshHost": "Địa chỉ SSH của NAS hoặc bí danh máy chủ đã cấu hình",
+    "container": "Tên container Peach đang chạy",
+    "saved": "Di chuyển hoàn tất. Vui lòng làm mới mục 「Kết nối AI」 trên NAS.",
+    "destination": "Vui lòng nhập địa chỉ SSH và tên container hợp lệ.",
+    "alreadyConfigured": "NAS đã đăng ký ChatGPT, vui lòng ngắt kết nối cũ trong 「Kết nối AI」 trước.",
+    "expired": "Ủy quyền đã hết hạn, vui lòng bắt đầu di chuyển lại.",
+    "permission_required": "Phiên di chuyển cần được chấp thuận sử dụng hạn mức gói đăng ký ChatGPT trước.",
+    "failed": "Di chuyển thất bại, vui lòng kiểm tra kết nối SSH, quyền Docker và kết quả ủy quyền."
+  },
+  "aiConfigure": {
+    "provider": "ID nhà cung cấp tích hợp, custom hoặc ID kết nối tùy chỉnh hiện có",
+    "model": "ID mô hình",
+    "baseUrl": "Địa chỉ cơ sở API",
+    "protocol": "Giao thức API của kết nối tùy chỉnh",
+    "label": "Tên hiển thị của kết nối tùy chỉnh",
+    "prompt": "Khóa API AI (ẩn khi nhập):",
+    "terminal": "Vui lòng mở terminal tương tác và nhập khóa khi ô nhập được ẩn.",
+    "cancelled": "Chưa nhập khóa, kết nối chưa được lưu.",
+    "saveFailed": "Không lưu được kết nối, vui lòng kiểm tra quyền ghi thư mục dữ liệu Peach.",
+    "saved": "Đã lưu kết nối AI, có thể kiểm tra kết nối trong mục 「Kết nối AI」 của Cài đặt."
+  },
+  "server": {
+    "description": "Chạy dịch vụ Peach được quản lý qua trình duyệt",
+    "accessIgnored": "Đã có cài đặt truy cập, bỏ qua {{env}}; để sửa mật khẩu truy cập, hãy vào 「Mạng và truy cập」 trên trang Cài đặt.",
+    "accessRejected": "Không áp dụng {{env}}: {{error}}. Khi mở Peach trong trình duyệt, bạn sẽ vào cài đặt truy cập.",
+    "accessWriteFailed": "Không ghi được {{env}}: {{error}}",
+    "accessSet": "Đã đặt mật khẩu truy cập theo {{env}}.",
+    "processFailed": "Xử lý siêu dữ liệu thất bại, mã thoát {{code}}",
+    "updateTokenFailed": "Không tạo được token cập nhật một nhấp: {{error}}",
+    "listening": "Dịch vụ Peach lắng nghe tại: {{host}}:{{port}}. Địa chỉ truy cập bên ngoài container tuân theo ánh xạ cổng của máy chủ.",
+    "firstSetup": "Thiết lập lần đầu: mở Peach bằng trình duyệt trên máy triển khai hoặc trong LAN rồi hoàn tất thiết lập theo hướng dẫn trên trang.",
+    "firstOpen": "Mở lần đầu: mở Peach bằng trình duyệt trên máy triển khai hoặc trong LAN, đặt mật khẩu truy cập hoặc chọn không cần đăng nhập.",
+    "firstSignIn": "Đăng nhập lần đầu: chạy peach token trong môi trường chạy Peach để xem token, sau khi đăng nhập hãy đặt mật khẩu truy cập.",
+    "lanAccess": "Truy cập NAS / LAN: PEACH_BIND của Compose phải là IP LAN của máy chủ; 127.0.0.1 chỉ cho phép máy chủ truy cập."
+  },
+  "trayCommand": {
+    "description": "Khởi động Peach trong khay hệ thống (mục thanh menu trên macOS) và tiếp quản dịch vụ cục bộ; thường chạy trực tiếp không có tham số.",
+    "silent": "Chỉ hiển thị khay hệ thống sau khi khởi động",
+    "show": "Mở trình duyệt sau khi khởi động"
+  },
+  "nasSetup": {
+    "description": "Tạo Compose có thể nhập vào trình quản lý container NAS; không kết nối Docker, không khởi động hoặc ghi đè triển khai hiện có.",
+    "help": {
+      "bind": "IP LAN của NAS",
+      "media": "Thư mục đa phương tiện hiện có trên máy chủ, tương ứng /media chỉ đọc trong container",
+      "hostname": "Giữ tên này sau khi tạo lại container để tác vụ vẫn thuộc cùng một máy thực thi",
+      "uid": "UID dạng số để chạy Peach, mặc định 1000, dùng để giữ nguyên quyền của thư mục chia sẻ NAS",
+      "gid": "GID dạng số để chạy Peach, mặc định 1000",
+      "prepareRender": "Khi quyền nút render là 0600, điểm vào container sẽ chuyển nút đó cho nhóm của dịch vụ; không sửa nút trên máy chủ",
+      "output": "Lưu thành tệp mới, từ chối ghi đè nếu tệp đã tồn tại; mặc định ghi vào đầu ra chuẩn"
+    }
+  }
+}
